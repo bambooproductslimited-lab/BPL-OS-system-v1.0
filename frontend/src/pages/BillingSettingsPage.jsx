@@ -25,7 +25,7 @@ import './BillingSettingsPage.css';
 
 const EMPTY = {
   quotationIntro: '', quotationFooter: '', invoiceFooter: '', paymentTerms: '', terms: '', validityDays: '', invoiceDueDays: '', invoiceOnApproval: 'deposit',
-  bankName: '', accountName: '', accountType: '', accountNumber: '', branch: '', bankAddress: '', swift: '', sortCode: '', momoProvider: '', momoNumber: '', instructions: ''
+  bankName: '', accountName: '', accountType: '', accountNumber: '', branch: '', bankAddress: '', swift: '', sortCode: '', momoProvider: '', momoName: '', momoNumber: '', momoBranch: '', instructions: ''
 };
 function formFrom(s) {
   return {
@@ -35,7 +35,8 @@ function formFrom(s) {
     bankName: s.paymentDetails.bankName || '', accountName: s.paymentDetails.accountName || '', accountNumber: s.paymentDetails.accountNumber || '',
     accountType: s.paymentDetails.accountType || '', bankAddress: s.paymentDetails.bankAddress || '', sortCode: s.paymentDetails.sortCode || '',
     branch: s.paymentDetails.branch || '', swift: s.paymentDetails.swift || '', momoProvider: s.paymentDetails.momoProvider || '',
-    momoNumber: s.paymentDetails.momoNumber || '', instructions: s.paymentDetails.instructions || ''
+    momoNumber: s.paymentDetails.momoNumber || '', momoName: s.paymentDetails.momoName || '', momoBranch: s.paymentDetails.momoBranch || '',
+    instructions: s.paymentDetails.instructions || ''
   };
 }
 
@@ -85,7 +86,8 @@ export default function BillingSettingsPage() {
         },
         paymentDetails: {
           bankName: form.bankName, accountName: form.accountName, accountType: form.accountType, accountNumber: form.accountNumber, branch: form.branch,
-          bankAddress: form.bankAddress, swift: form.swift, sortCode: form.sortCode, momoProvider: form.momoProvider, momoNumber: form.momoNumber, instructions: form.instructions
+          bankAddress: form.bankAddress, swift: form.swift, sortCode: form.sortCode, momoProvider: form.momoProvider, momoName: form.momoName, momoNumber: form.momoNumber,
+          momoBranch: form.momoBranch, instructions: form.instructions
         }
       });
       setToast(tr('Billing settings saved.'));
@@ -256,6 +258,14 @@ export default function BillingSettingsPage() {
                 <label htmlFor="bs-mn">{tr('Mobile Money number')}</label>
                 <input id="bs-mn" className="input" type="tel" value={form.momoNumber} onChange={set('momoNumber')} maxLength={30} />
               </div>
+              <div className="field">
+                <label htmlFor="bs-mna">{tr('Mobile Money account name')}</label>
+                <input id="bs-mna" className="input" value={form.momoName} onChange={set('momoName')} maxLength={120} />
+              </div>
+              <div className="field">
+                <label htmlFor="bs-mb">{tr('Mobile Money branch')}</label>
+                <input id="bs-mb" className="input" value={form.momoBranch} onChange={set('momoBranch')} maxLength={120} />
+              </div>
               <div className="field tl-span">
                 <label htmlFor="bs-inst">{tr('Payment instructions')}</label>
                 <textarea id="bs-inst" className="input tl-textarea" value={form.instructions} onChange={set('instructions')} maxLength={1000} />
@@ -276,9 +286,14 @@ export default function BillingSettingsPage() {
                 </dl>
               ) : <p className="dk-muted tl-small">{tr('No bank account yet.')}</p>}
               {form.momoNumber ? (
-                <dl>
-                  <dt>{form.momoProvider || tr('Mobile Money')}</dt><dd className="bs2-mono">{form.momoNumber}</dd>
-                </dl>
+                <>
+                  <p className="bs2-slip-title">{tr('Mobile money') + (form.momoProvider ? ' · ' + form.momoProvider : '')}</p>
+                  <dl>
+                    {form.momoName && <><dt>{tr('Account name')}</dt><dd>{form.momoName}</dd></>}
+                    <dt>{tr('Number')}</dt><dd className="bs2-mono">{form.momoNumber}</dd>
+                    {form.momoBranch && <><dt>{tr('Branch')}</dt><dd>{form.momoBranch}</dd></>}
+                  </dl>
+                </>
               ) : <p className="dk-muted tl-small">{tr('No mobile money number yet.')}</p>}
               {form.instructions && <p className="bs2-slip-note">{form.instructions}</p>}
             </aside>

@@ -9501,6 +9501,8 @@ export default {
   "Mobile money": "Mobile money",
   "Mobile Money": "Mobile Money",
   "Mobile Money number": "Numéro Mobile Money",
+  "Mobile Money account name": "Nom du compte Mobile Money",
+  "Mobile Money branch": "Agence Mobile Money",
   "Mobile Money provider": "Opérateur Mobile Money",
   "Model": "Modèle",
   "Moisture": "Humidité",

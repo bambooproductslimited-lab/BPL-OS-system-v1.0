@@ -26,7 +26,7 @@ async function get(ctx) {
 // length, and the two day counts must be whole days between 1 and 365 —
 // they set every new quotation's valid-until and invoice's due date.
 var TEMPLATE_TEXT = { quotationIntro: 2000, quotationFooter: 2000, invoiceFooter: 2000, paymentTerms: 200, termsAndConditions: 8000 };
-var PAYMENT_TEXT = { bankName: 120, accountName: 120, accountType: 60, accountNumber: 60, branch: 120, bankAddress: 300, swift: 20, sortCode: 20, momoProvider: 60, momoNumber: 30, instructions: 1000 };
+var PAYMENT_TEXT = { bankName: 120, accountName: 120, accountType: 60, accountNumber: 60, branch: 120, bankAddress: 300, swift: 20, sortCode: 20, momoProvider: 60, momoName: 120, momoNumber: 30, momoBranch: 120, instructions: 1000 };
 function cleanDays(v, label) {
   var n = Number(v);
   if (!Number.isInteger(n) || n < 1 || n > 365) fail('invalid', label + ' must be a whole number of days from 1 to 365.');
@@ -60,14 +60,15 @@ async function save(ctx, p) {
   return c;
 }
 
-// The bank account printed in a box at the foot of every invoice (DocPreview,
-// SharePage, documentPdf.service.js), from "How clients pay" above: Bamboo
+// The bank account and the mobile money account, printed in a box at the
+// foot of every invoice (DocPreview, SharePage, documentPdf.service.js),
+// from "How clients pay" above: Bamboo
 // Products' own account, read when the invoice is shown, so every invoice —
 // old ones too — carries the account clients pay into now. A sister
 // company's bills (Poki) are paid into its own account, so they get none.
 // Only what is filled in; null when there is no account number or mobile
 // money number to pay to.
-var BANK_FIELDS = ['accountName', 'accountType', 'accountNumber', 'bankName', 'branch', 'bankAddress', 'swift', 'sortCode', 'momoProvider', 'momoNumber'];
+var BANK_FIELDS = ['accountName', 'accountType', 'accountNumber', 'bankName', 'branch', 'bankAddress', 'swift', 'sortCode', 'momoProvider', 'momoName', 'momoNumber', 'momoBranch'];
 async function bankDetailsFor(companyId) {
   if (companyId) {
     var co = (await pool.query('SELECT code FROM companies WHERE id = $1', [companyId])).rows[0];

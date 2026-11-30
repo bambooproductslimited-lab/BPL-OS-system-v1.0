@@ -107,7 +107,8 @@ test('an invoice from its preview: the draft to read, then the email with the PD
   assert.ok(link, 'a link to the invoice in the email');
   var shared = await shares.getSharedDocument(link[1]);
   assert.equal(shared.docNo, inv.invoiceNo);
-  assert.equal(shared.bankInstructions, undefined, 'the page behind the link shows what it always did');
+  assert.equal(shared.bankInstructions, (await pool.query('SELECT bank_instructions FROM invoices WHERE id = $1', [inv.id])).rows[0].bank_instructions,
+    'the payment instructions are on the customer\'s copy too, where they pay from');
 
   var again = await emails.draft(admin, 'invoice', inv.id);
   assert.equal(again.history.length, 1);

@@ -80,8 +80,10 @@ async function getSharedDocument(token) {
   if (share.expires_at && new Date(share.expires_at) < new Date()) fail('notfound', 'This link has expired — ask for a new one.');
   var view = await documentView(share.document_type, share.document_id);
   // What the emailed PDF also needs (documentPdf.service.js) but the page
-  // behind the link has never shown.
-  delete view.companyId; delete view.bankInstructions; delete view.documentId;
+  // behind the link has no use for. An invoice's payment instructions stay:
+  // the customer pays from that page, so it says how, as the PDF does.
+  delete view.companyId; delete view.documentId;
+  if (view.documentType !== 'invoice') delete view.bankInstructions;
   // Opened: the document says it was seen (a quotation sent becomes viewed).
   await require('./documentAnswers.service').seen(share.document_type, share.document_id);
   return view;

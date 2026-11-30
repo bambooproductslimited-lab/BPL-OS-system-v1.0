@@ -246,34 +246,51 @@ function section(doc, label, body) {
   doc.font('Helvetica').fontSize(9.5).fillColor(MUTED).text(clean(body), left(doc), doc.y + 4, { width: width(doc), lineGap: 1.5 });
 }
 
-// The bank account to pay into, boxed at the foot of an invoice (shares.service
-// documentView's bankDetails; frontend InvoiceBankBox.jsx): the account on
-// the left, the bank on the right, as on the bank's own confirmation letter.
+// How to pay, boxed at the foot of an invoice (shares.service documentView's
+// bankDetails; frontend InvoiceBankBox.jsx): the bank account — the account
+// on the left, the bank on the right, as on the bank's own confirmation
+// letter — then, under a line, the mobile money account the same way.
 var BANK_LEFT = [['accountName', 'Account name'], ['accountNumber', 'Account number'], ['accountType', 'Account type']];
 var BANK_RIGHT = [['bankName', 'Bank'], ['branch', 'Branch'], ['swift', 'SWIFT code'], ['sortCode', 'Sort code'], ['bankAddress', 'Bank address']];
+var MOMO_LEFT = [['momoName', 'Account name'], ['momoNumber', 'Number']];
+var MOMO_RIGHT = [['momoBranch', 'Branch']];
+function payBoxSections(b) {
+  var pick = function (spec) { return spec.filter(function (r) { return b[r[0]]; }).map(function (r) { return { label: r[1], value: b[r[0]] }; }); };
+  var out = [];
+  var bank = [pick(BANK_LEFT), pick(BANK_RIGHT)];
+  if (b.accountNumber && (bank[0].length || bank[1].length)) out.push({ title: 'Bank details', cols: bank });
+  if (b.momoNumber) out.push({ title: 'Mobile money' + (b.momoProvider ? ' · ' + b.momoProvider : ''), cols: [pick(MOMO_LEFT), pick(MOMO_RIGHT)] });
+  return out;
+}
 function bankBox(doc, b) {
   if (!b) return;
-  var pick = function (spec) { return spec.filter(function (r) { return b[r[0]]; }).map(function (r) { return { label: r[1], value: b[r[0]] }; }); };
-  var cols = [pick(BANK_LEFT), pick(BANK_RIGHT)];
-  if (b.momoNumber) cols[0].push({ label: b.momoProvider || 'Mobile money', value: b.momoNumber });
-  if (!cols[0].length && !cols[1].length) return;
-  var pad = 12, gap = 18, L = left(doc), W = width(doc), colW = (W - pad * 2 - gap) / 2, labelW = 84, valW = colW - labelW;
+  var sections = payBoxSections(b);
+  if (!sections.length) return;
+  var pad = 12, gap = 18, between = 22, L = left(doc), W = width(doc), colW = (W - pad * 2 - gap) / 2, labelW = 84, valW = colW - labelW;
   var rowH = function (c) { doc.font('Helvetica-Bold').fontSize(9); return doc.heightOfString(clean(c.value), { width: valW }) + 5; };
-  var colH = cols.map(function (col) { return col.reduce(function (h, c) { return h + rowH(c); }, 0); });
-  var h = pad + 18 + Math.max(colH[0], colH[1]) + pad - 5;
+  sections.forEach(function (sec) {
+    sec.h = 18 + Math.max.apply(null, sec.cols.map(function (col) { return col.reduce(function (h, c) { return h + rowH(c); }, 0); }));
+  });
+  var h = pad + sections.reduce(function (t, sec) { return t + sec.h; }, 0) + between * (sections.length - 1) + pad - 5;
   room(doc, h + 16);
   doc.y += 16;
-  var top = doc.y;
+  var top = doc.y, y0 = top + pad;
   doc.roundedRect(L, top, W, h, 4).lineWidth(0.8).strokeColor(LINE).stroke();
-  doc.font('Helvetica-Bold').fontSize(8).fillColor(FAINT).text('BANK DETAILS', L + pad, top + pad, { width: W - pad * 2, characterSpacing: 0.6 });
-  cols.forEach(function (col, j) {
-    var x = L + pad + j * (colW + gap), y = top + pad + 18;
-    col.forEach(function (c) {
-      var hh = rowH(c);
-      doc.font('Helvetica').fontSize(8.5).fillColor(FAINT).text(clean(c.label), x, y + 0.5, { width: labelW - 6 });
-      doc.font('Helvetica-Bold').fontSize(9).fillColor(INK).text(clean(c.value), x + labelW, y, { width: valW });
-      y += hh;
+  sections.forEach(function (sec, k) {
+    if (k > 0) {
+      doc.moveTo(L + pad, y0 - between / 2 - 2).lineTo(L + W - pad, y0 - between / 2 - 2).lineWidth(0.5).strokeColor(HAIR).stroke();
+    }
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(FAINT).text(clean(sec.title.toUpperCase()), L + pad, y0, { width: W - pad * 2, characterSpacing: 0.6 });
+    sec.cols.forEach(function (col, j) {
+      var x = L + pad + j * (colW + gap), y = y0 + 18;
+      col.forEach(function (c) {
+        var hh = rowH(c);
+        doc.font('Helvetica').fontSize(8.5).fillColor(FAINT).text(clean(c.label), x, y + 0.5, { width: labelW - 6 });
+        doc.font('Helvetica-Bold').fontSize(9).fillColor(INK).text(clean(c.value), x + labelW, y, { width: valW });
+        y += hh;
+      });
     });
+    y0 += sec.h + between;
   });
   doc.x = L;
   doc.y = top + h;

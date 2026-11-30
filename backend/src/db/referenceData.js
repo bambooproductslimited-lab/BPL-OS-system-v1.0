@@ -178,7 +178,7 @@ function defaultCommercial() {
     // one must never stand in for it (migration 0228 cleared the old one).
     paymentDetails: {
       bankName: '', accountName: '', accountType: '', accountNumber: '', branch: '', bankAddress: '', swift: '', sortCode: '',
-      momoProvider: '', momoNumber: '',
+      momoProvider: '', momoName: '', momoNumber: '', momoBranch: '',
       instructions: 'Please quote the invoice number as payment reference.'
     }
   };

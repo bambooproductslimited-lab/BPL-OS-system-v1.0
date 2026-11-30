@@ -20,7 +20,7 @@ var server, base, token, boss, had;
 var ZQ = {
   accountName: 'ZQ TEST PRODUCTS LTD', accountType: 'Current cedi account', accountNumber: '0000111122223',
   bankName: 'Zq Test Bank PLC', branch: 'Zq Main', bankAddress: '1 Test Lane, Zq Town', swift: 'ZQTBGHAC', sortCode: '990001',
-  momoProvider: '', momoNumber: ''
+  momoProvider: '', momoName: '', momoNumber: '', momoBranch: ''
 };
 
 test.before(async function () {
@@ -73,10 +73,19 @@ test('a sister company\'s bills are paid into its own account: no Bamboo Product
   assert.equal((await settings.bankDetailsFor(bpl.id)).accountNumber, ZQ.accountNumber);
 });
 
-test('mobile money alone is enough for a box', async function () {
-  await settings.save(boss, { paymentDetails: { accountNumber: '', bankName: '', momoProvider: 'Zq Money', momoNumber: '020 000 0000' } });
+test('the mobile money account, with its name and branch, under the bank; or alone', async function () {
+  await settings.save(boss, { paymentDetails: Object.assign({}, ZQ, { momoProvider: 'Zq Money', momoName: 'ZQ AND PARTNERS', momoNumber: '020 000 0000', momoBranch: 'Zq Comm. 1' }) });
+  var both = await settings.bankDetailsFor(null);
+  assert.deepEqual([both.accountNumber, both.momoProvider, both.momoName, both.momoNumber, both.momoBranch], [ZQ.accountNumber, 'Zq Money', 'ZQ AND PARTNERS', '020 000 0000', 'Zq Comm. 1']);
+  await assert.rejects(settings.save(boss, { paymentDetails: { momoBranch: 'x'.repeat(121) } }), /too long \(momoBranch/);
+  var inv = (await pool.query("SELECT id FROM invoices WHERE company_id IS NULL OR company_id = (SELECT id FROM companies WHERE code = 'BPL') ORDER BY issued_at, invoice_no LIMIT 1")).rows[0];
+  var made = await documentPdf.documentPdf('invoice', inv.id);
+  assert.equal(made.view.bankDetails.momoName, 'ZQ AND PARTNERS', 'both sections drawn');
+
+  await settings.save(boss, { paymentDetails: { accountNumber: '', bankName: '' } });
   var b = await settings.bankDetailsFor(null);
-  assert.deepEqual([b.momoProvider, b.momoNumber, b.accountNumber], ['Zq Money', '020 000 0000', undefined]);
+  assert.deepEqual([b.momoProvider, b.momoNumber, b.accountNumber], ['Zq Money', '020 000 0000', undefined], 'mobile money alone is enough for a box');
+  await documentPdf.documentPdf('invoice', inv.id);
 });
 
 test('migration 0228: the made-up starting account is cleared, a real one is left alone', async function () {

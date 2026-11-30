@@ -64,6 +64,9 @@ export default function SharePage() {
     : [{ key: '', rows: groupPackageItems(doc.items, cur) }];
   const schedule = choosing ? [] : formatPaymentSchedule(doc.paymentSchedule, cur);
   const isInvoice = doc.documentType === 'invoice';
+  // An invoice's payment instructions (Billing settings → How clients pay),
+  // with its own notes, as on the printed and emailed copy.
+  const notesText = isInvoice ? [doc.bankInstructions, doc.notes].filter(Boolean).join('\n\n') : doc.notes;
   // A Poki letting offer reads as it does in the OS (PokiEstimatesPage.jsx).
   const letting = doc.documentType === 'estimate' && doc.docKind === 'letting';
   const unitLine = doc.unit ? [doc.unit.propertyName, doc.unit.code].filter(Boolean).join(' \u00b7 ') : '';
@@ -238,10 +241,10 @@ export default function SharePage() {
             ))}
           </div>
         )}
-        {doc.notes && (
+        {notesText && (
           <div className="doc-preview-notes">
             <div className="doc-preview-notes-label">{isInvoice ? docTr('Payment instructions') : docTr('Notes')}</div>
-            <p className="doc-preview-notes-body">{doc.notes}</p>
+            <p className="doc-preview-notes-body">{notesText}</p>
           </div>
         )}
         {doc.terms && (

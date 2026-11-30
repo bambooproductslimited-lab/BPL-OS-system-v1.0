@@ -118,6 +118,7 @@
 
 /* The bank account at the foot of an invoice (InvoiceBankBox.jsx). */
 .doc-bank { margin-top: 24px; border: 1px solid #ccc; border-radius: 6px; padding: 12px 14px 10px; break-inside: avoid; page-break-inside: avoid; }
+.doc-bank-sec + .doc-bank-sec { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e6e6e6; }
 .doc-bank-title { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b6966; margin-bottom: 8px; }
 .doc-bank-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
 .doc-bank-col { margin: 0; }

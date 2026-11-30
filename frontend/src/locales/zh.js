@@ -9501,6 +9501,8 @@ export default {
   "Mobile money": "移动支付",
   "Mobile Money": "移动支付",
   "Mobile Money number": "移动支付账号",
+  "Mobile Money account name": "移动支付账户名",
+  "Mobile Money branch": "移动支付网点",
   "Mobile Money provider": "移动支付运营商",
   "Model": "型号",
   "Moisture": "含水率",
