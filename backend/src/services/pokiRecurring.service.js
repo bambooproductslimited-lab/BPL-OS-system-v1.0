@@ -411,5 +411,104 @@ async function run(ctx, opts) {
   });
 }
 
-module.exports = { CAM_DAY: CAM_DAY, cycleOnOrAfter: cycleOnOrAfter, GHS_KINDS: GHS_KINDS, CURRENCY_SQL: CURRENCY_SQL, list: list, create: create, update: update, setStatus: setStatus, remove: remove, run: run, periodFor: periodFor,
+// ── the service charge (CAM) of empty units ────────────────────────────
+//
+// A unit nobody was booked into for a whole CAM period (the 25th of one
+// month to the 25th of the next) has its service charge billed to Poki
+// itself (migration 0227, pokiBilling.ownCustomerId), so the cost is
+// recorded as one Poki carries. Nothing goes out by itself: someone picks
+// the month and the units, and the amount (it starts at the last service
+// charge that unit had). Each unit's period is billed once
+// (poki_empty_unit_charges); voiding or deleting its invoice frees it.
+
+var BOOKED = "('active', 'expired', 'terminated', 'renewed', 'moved')";
+function camPeriodOf(month) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))) fail('invalid', 'Choose a month, like 2026-11.');
+  var billDate = month + '-' + pad2(CAM_DAY);
+  return { billDate: billDate, start: poki.addMonths(billDate, -1), end: billDate };
+}
+
+// GET /poki/empty-units/cam?month=YYYY-MM — the units empty for that
+// month's CAM period, with what they'd be charged and whether it's billed.
+async function emptyUnits(ctx, month) {
+  poki.canRead(ctx);
+  var companyId = await poki.pokiCompanyId();
+  var per = camPeriodOf(month || todayISO().slice(0, 7));
+  var rows = (await pool.query(
+    'SELECT u.id, u.code, u.name, pr.name AS property_name, ' +
+    '  (SELECT max(COALESCE(b.terminated_on, b.end_date)) FROM poki_bookings b WHERE b.unit_id = u.id AND b.status IN ' + BOOKED + ' AND b.start_date < $2) AS empty_since, ' +
+    "  (SELECT c.amount FROM poki_recurring_charges c JOIN poki_bookings b ON b.id = c.booking_id WHERE b.unit_id = u.id AND c.kind = 'cam' ORDER BY c.created_at DESC LIMIT 1) AS last_cam, " +
+    "  (SELECT json_build_object('id', i.id, 'invoiceNo', i.invoice_no, 'amount', e.amount, 'status', i.status) FROM poki_empty_unit_charges e JOIN invoices i ON i.id = e.invoice_id " +
+    "     WHERE e.unit_id = u.id AND e.kind = 'cam' AND e.period_end = $3) AS billed " +
+    'FROM poki_units u JOIN poki_properties pr ON pr.id = u.property_id ' +
+    "WHERE pr.company_id = $1 AND pr.status = 'active' AND u.active " +
+    '  AND NOT EXISTS (SELECT 1 FROM poki_bookings b WHERE b.unit_id = u.id AND b.status IN ' + BOOKED +
+    '    AND b.start_date < $3 AND COALESCE(b.terminated_on, b.end_date) > $2) ' +
+    'ORDER BY pr.name, u.code', [companyId, per.start, per.end])).rows;
+  return {
+    month: per.billDate.slice(0, 7), billDate: per.billDate, periodStart: per.start, periodEnd: per.end,
+    units: rows.map(function (r) {
+      return {
+        unitId: r.id, unitCode: r.code, unitName: r.name || '', propertyName: r.property_name,
+        emptySince: r.empty_since ? dateOnly(r.empty_since) : null,
+        amount: r.billed ? Number(r.billed.amount) : r.last_cam === null || r.last_cam === undefined ? null : Number(r.last_cam),
+        billed: r.billed ? { invoiceId: r.billed.id, invoiceNo: r.billed.invoiceNo } : null
+      };
+    })
+  };
+}
+
+// POST /poki/empty-units/cam { month, units: [{ unitId, amount }] } — one
+// invoice per unit, to Poki itself.
+async function billEmptyUnits(ctx, body) {
+  poki.canManage(ctx);
+  body = body || {};
+  var per = camPeriodOf(body.month);
+  var asked = Array.isArray(body.units) ? body.units : [];
+  if (!asked.length) fail('invalid', 'Tick the empty units to bill.');
+  var empty = await emptyUnits(ctx, per.billDate.slice(0, 7));
+  var byId = {};
+  empty.units.forEach(function (u) { byId[u.unitId] = u; });
+  var chosen = asked.map(function (a) {
+    var u = byId[a && a.unitId];
+    if (!u) fail('conflict', 'One of those units had someone booked in it for that period, or is not a Poki unit. Reload and try again.');
+    if (u.billed) fail('conflict', u.unitCode + '\'s service charge for that period is already on ' + u.billed.invoiceNo + '.');
+    var amount = round2(Number(a.amount));
+    if (!(amount > 0) || amount > 1e7) fail('invalid', 'Give ' + u.unitCode + '\'s service charge (more than 0).');
+    return { unit: u, amount: amount };
+  });
+  var instructions = await billing.pokiPaymentInstructions();
+  var companyId = await poki.pokiCompanyId();
+  var out = await withTransaction(async function (client) {
+    var own = await billing.ownCustomerId(client);
+    var made = [];
+    for (var i = 0; i < chosen.length; i++) {
+      var c = chosen[i], u = c.unit;
+      var inv = await billing.insertPokiInvoice(client, {
+        customerId: own, companyId: companyId, docKind: 'cam', unitId: u.unitId, periodStart: per.start, periodEnd: per.end,
+        items: buildLineItems([{
+          description: DEFAULT_TEXT.cam + ' — ' + u.unitCode + ' (empty unit)',
+          notes: per.start + ' – ' + per.end + ' · ' + u.propertyName + '\nNobody was booked into the unit for this period: a cost Poki carries.',
+          qty: 1, unit: 'each', unitPrice: c.amount
+        }]),
+        issuedAt: todayISO(), dueDate: billing.dueDateFor(todayISO(), 14), currency: 'GHS', instructions: instructions,
+        notes: 'Service charge (CAM) for ' + u.propertyName + ' · ' + u.unitCode + ', an empty unit: a cost Poki carries.'
+      });
+      try {
+        await client.query('INSERT INTO poki_empty_unit_charges (unit_id, kind, period_start, period_end, amount, invoice_id) VALUES ($1, \'cam\', $2, $3, $4, $5)',
+          [u.unitId, per.start, per.end, c.amount, inv.id]);
+      } catch (e) {
+        if (e.code === '23505') fail('conflict', u.unitCode + '\'s service charge for that period was billed a moment ago. Reload to see it.');
+        throw e;
+      }
+      made.push({ invoiceId: inv.id, invoiceNo: inv.invoice_no, unitCode: u.unitCode, amount: Number(inv.grand_total) });
+    }
+    await audit(client, ctx, 'poki.cam.empty_units', 'invoice', made[0].invoiceId, 'Billed the service charge (CAM) of ' + made.length + ' empty unit(s) for ' +
+      per.start + ' – ' + per.end + ' to Poki: ' + made.map(function (m) { return m.unitCode + ' ' + m.invoiceNo; }).join(', ') + '.');
+    return made;
+  });
+  return { created: out.length, invoices: out, periodStart: per.start, periodEnd: per.end };
+}
+
+module.exports = { emptyUnits: emptyUnits, billEmptyUnits: billEmptyUnits, CAM_DAY: CAM_DAY, cycleOnOrAfter: cycleOnOrAfter, GHS_KINDS: GHS_KINDS, CURRENCY_SQL: CURRENCY_SQL, list: list, create: create, update: update, setStatus: setStatus, remove: remove, run: run, periodFor: periodFor,
   offerFor: offerFor, billAlong: billAlong, attachRuns: attachRuns, release: release };

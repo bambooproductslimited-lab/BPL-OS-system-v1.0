@@ -13,6 +13,8 @@ import './BillReadingsDialog.css';
 // invoice, so a tenant gets one bill for the month. Each line carries its
 // working (readings, units × rate, days). Once raised, each invoice opens
 // to send by WhatsApp or email, or to change; nothing is sent by itself.
+// A reading of an empty unit is billed to Poki itself (a cost it carries,
+// backend migration 0227), on a bill of its own, with nothing to send.
 
 export default function BillReadingsDialog({ readingIds, onClose, onBilled, onSend, onEdit }) {
   const [plan, setPlan] = useState(null);
@@ -33,7 +35,8 @@ export default function BillReadingsDialog({ readingIds, onClose, onBilled, onSe
     return () => { alive = false; };
   }, [readingIds]);
 
-  const totals = useMemo(() => Object.fromEntries((plan ? plan.groups : []).map((g) => [g.bookingId,
+  const keyOf = (g) => g.bookingId || 'unit:' + g.unitId;
+  const totals = useMemo(() => Object.fromEntries((plan ? plan.groups : []).map((g) => [g.bookingId || 'unit:' + g.unitId,
     g.readings.reduce((t, r) => t + r.amount, 0) + g.charges.filter((c) => pick[c.id]).reduce((t, c) => t + c.amount, 0)])), [plan, pick]);
 
   async function raise() {
@@ -43,8 +46,8 @@ export default function BillReadingsDialog({ readingIds, onClose, onBilled, onSe
       const r = await api.post('/poki/readings/bill', { readingIds, chargeIds });
       setDone(r);
       if (onBilled) onBilled(r);
-      // One bill: straight to sending it.
-      if (r.invoices.length === 1 && onSend) onSend(r.invoices[0]);
+      // One bill to a tenant: straight to sending it.
+      if (r.invoices.length === 1 && !r.invoices[0].emptyUnit && onSend) onSend(r.invoices[0]);
     } catch (e) { setError(e.message); }
     setSaving(false);
   }
@@ -76,30 +79,29 @@ export default function BillReadingsDialog({ readingIds, onClose, onBilled, onSe
             {done.invoices.map((i) => (
               <li key={i.invoiceId}>
                 <span className="brd-done-main">
-                  <strong>{i.tenantName}</strong>
+                  <strong>{i.emptyUnit ? tr('{unit}: empty, billed to Poki', { unit: i.unitCode }) : i.tenantName}</strong>
                   <small>{i.invoiceNo} · {tr('{n} lines', { n: i.lines })}{i.charges ? ' · ' + tr('with recurring charges') : ''}</small>
                 </span>
                 <strong className="brd-amt">{money(i.amount, i.currency)}</strong>
                 <span className="brd-done-acts">
                   {onEdit && <button type="button" className="btn btn-secondary tl-btn" onClick={() => onEdit(i)}>{tr('Change')}</button>}
-                  <button type="button" className="btn btn-primary tl-btn" onClick={() => onSend(i)}>{tr('Send')}</button>
+                  {!i.emptyUnit && <button type="button" className="btn btn-primary tl-btn" onClick={() => onSend(i)}>{tr('Send')}</button>}
                 </span>
               </li>
             ))}
-            {done.skippedUnits && done.skippedUnits.length > 0 && <li className="ed-note is-warn">{tr('Not billed: {units} — no active booking.', { units: done.skippedUnits.join(', ') })}</li>}
           </ul>
         ) : plan && (
           <>
-            {plan.skippedUnits.length > 0 && <div className="ed-note is-warn">{tr('{units} has no active booking, so there is nobody to bill. Its readings stay unbilled.', { units: plan.skippedUnits.join(', ') })}</div>}
+            {plan.groups.some((g) => g.emptyUnit) && <div className="ed-note">{tr('Nobody is booked into {units}, so their readings are billed to Poki itself: a cost Poki carries, kept out of what tenants owe.', { units: plan.groups.filter((g) => g.emptyUnit).map((g) => g.unitCode).join(', ') })}</div>}
             <ul className="brd-list">
               {plan.groups.map((g) => (
-                <li key={g.bookingId} className="brd-group">
+                <li key={keyOf(g)} className={'brd-group' + (g.emptyUnit ? ' is-empty' : '')}>
                   <div className="brd-head">
                     <span>
-                      <strong>{g.tenantName}</strong>
-                      <small>{g.propertyName} · {g.unitCode} · {g.bookingNo}</small>
+                      <strong>{g.tenantName}{g.emptyUnit && <span className="brd-empty-tag">{tr('Empty unit')}</span>}</strong>
+                      <small>{[g.propertyName, g.unitCode, g.bookingNo].filter(Boolean).join(' · ')}</small>
                     </span>
-                    <strong className="brd-amt">{money(totals[g.bookingId], g.currency)}</strong>
+                    <strong className="brd-amt">{money(totals[keyOf(g)], g.currency)}</strong>
                   </div>
                   <ul className="brd-lines">
                     {g.readings.map((r) => (

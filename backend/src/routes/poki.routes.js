@@ -262,6 +262,17 @@ router.get('/invoices/:id/credit-notes', async function (req, res, next) {
 router.post('/invoices/:id/credit-notes', async function (req, res, next) {
   try { res.status(201).json(await pokiInvoices.createCreditNote(req.ctx, req.params.id, req.body)); } catch (e) { next(e); }
 });
+// A bill raised by mistake, deleted (pokiInvoices.remove).
+router.delete('/invoices/:id', async function (req, res, next) {
+  try { res.json(await pokiInvoices.remove(req.ctx, req.params.id)); } catch (e) { next(e); }
+});
+// The service charge (CAM) of units nobody was booked into, billed to Poki itself.
+router.get('/empty-units/cam', async function (req, res, next) {
+  try { res.json(await require('../services/pokiRecurring.service').emptyUnits(req.ctx, req.query.month)); } catch (e) { next(e); }
+});
+router.post('/empty-units/cam', async function (req, res, next) {
+  try { res.json(await require('../services/pokiRecurring.service').billEmptyUnits(req.ctx, req.body)); } catch (e) { next(e); }
+});
 router.post('/invoices/:id/void', async function (req, res, next) {
   try { res.json(await pokiInvoices.voidInvoice(req.ctx, req.params.id)); } catch (e) { next(e); }
 });

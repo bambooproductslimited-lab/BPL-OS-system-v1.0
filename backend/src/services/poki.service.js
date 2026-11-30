@@ -1499,6 +1499,8 @@ async function overview(ctx) {
     '       COUNT(*) FILTER (WHERE i.due_date < $2 AND i.balance_due > 0)::int AS overdue_count, ' +
     '       COALESCE(SUM(i.balance_due) FILTER (WHERE i.due_date < $2), 0) AS overdue_amount ' +
     "FROM invoices i WHERE i.company_id = $1 AND i.status NOT IN ('paid', 'void') " +
+    // Poki's own bills (empty units, migration 0227) are costs it carries, not owed by tenants.
+    'AND i.customer_id IS DISTINCT FROM (SELECT own_customer_id FROM companies WHERE id = $1) ' +
     'GROUP BY i.currency ORDER BY i.currency',
     [companyId, today]
   );
@@ -1523,13 +1525,13 @@ async function overview(ctx) {
   twelveAgo = addMonths(twelveAgo, -11);
   var billed = await pool.query(
     "SELECT to_char(i.issued_at, 'YYYY-MM') AS month, i.currency, COALESCE(SUM(i.grand_total), 0) AS amount " +
-    "FROM invoices i WHERE i.company_id = $1 AND i.status <> 'void' AND i.issued_at >= $2 GROUP BY 1, 2",
+    "FROM invoices i WHERE i.company_id = $1 AND i.status <> 'void' AND i.issued_at >= $2 AND i.customer_id IS DISTINCT FROM (SELECT own_customer_id FROM companies WHERE id = $1) GROUP BY 1, 2",
     [companyId, twelveAgo]
   );
   var collected = await pool.query(
     "SELECT to_char(pm.date, 'YYYY-MM') AS month, pm.currency, COALESCE(SUM(pm.amount), 0) AS amount " +
     'FROM payments pm JOIN invoices i ON i.id = pm.invoice_id ' +
-    "WHERE i.company_id = $1 AND i.status <> 'void' AND pm.date >= $2 GROUP BY 1, 2",
+    "WHERE i.company_id = $1 AND i.status <> 'void' AND pm.date >= $2 AND i.customer_id IS DISTINCT FROM (SELECT own_customer_id FROM companies WHERE id = $1) GROUP BY 1, 2",
     [companyId, twelveAgo]
   );
 

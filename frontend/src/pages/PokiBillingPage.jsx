@@ -37,6 +37,27 @@ import { codeLabel } from '../lib/codeLabels.js';
 // metered units with no meter, meters not read for over a month), and two
 // views — Invoices (with a call or WhatsApp button to chase the tenant and
 // payment recorded in place) and Utilities (meters, readings, shared bills).
+//
+// Bills are shown month by month (the month a bill is for: its period's
+// end; rent and deposits, the day they were raised), so last month's utility and service
+// charge bills don't mix with this month's; readings too. A bill raised by
+// mistake can be deleted while nothing is paid or credited on it (rent and
+// deposits follow their booking). Empty units are billed to Poki itself
+// (backend migration 0227): their readings, their share of a shared bill,
+// and their service charge (CAM, from Recurring charges); those bills are
+// costs Poki carries, kept apart from what tenants owe.
+
+// The month a bill is for, and its name: a utility or service charge bill's
+// period end; rent and deposits (a whole booking, paid up front) the month
+// they were raised.
+function billMonth(i) { return String((['rent', 'deposit', 'sale'].includes(i.docKind) ? i.issuedAt : i.periodEnd) || i.issuedAt || '').slice(0, 7); }
+function monthName(m) { return m ? new Date(m + '-01T00:00').toLocaleDateString(activeIntlLocale(), { month: 'long', year: 'numeric' }) : tr('No date'); }
+// [{ month, items }] newest month first.
+function byMonth(list, monthOf) {
+  const m = new Map();
+  list.forEach((x) => { const k = monthOf(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+  return Array.from(m.entries()).sort((a, b) => b[0].localeCompare(a[0])).map(([month, items]) => ({ month, items }));
+}
 
 function fmtDate(iso) {
   if (!iso) return '—';
@@ -48,6 +69,87 @@ function fmtDate(iso) {
 // Kinds whose invoice can be changed after it is raised; rent and deposit
 // follow their booking (backend pokiInvoices.update).
 const EDITABLE = ['utility', 'cam', 'other', 'maintenance', 'sale'];
+// Kinds a bill raised by mistake can be deleted of (backend pokiInvoices.remove).
+const DELETABLE = ['utility', 'cam', 'other', 'maintenance'];
+
+// The service charge (CAM) of units nobody was booked into, for one CAM
+// month (the 25th before it to its 25th), billed to Poki itself — one bill
+// per unit (backend pokiRecurring.emptyUnits / billEmptyUnits).
+function camMonthNow() {
+  const d = new Date();
+  if (d.getDate() < 25) d.setMonth(d.getMonth() - 1, 1);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+function EmptyUnitsCam({ onClose, onDone }) {
+  const [month, setMonth] = useState(camMonthNow);
+  const [data, setData] = useState(null);
+  const [rows, setRows] = useState({}); // unitId -> { on, amount }
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setData(null); setErr(null);
+    api.get('/poki/empty-units/cam?month=' + month).then((d) => {
+      if (!live) return;
+      setData(d);
+      setRows(Object.fromEntries(d.units.map((u) => [u.unitId, { on: !u.billed && u.amount > 0, amount: u.amount === null ? '' : String(u.amount) }])));
+    }).catch((e) => live && setErr(e.message));
+    return () => { live = false; };
+  }, [month]);
+  const ticked = data ? data.units.filter((u) => !u.billed && rows[u.unitId] && rows[u.unitId].on) : [];
+  const total = ticked.reduce((t, u) => t + (Number(rows[u.unitId].amount) || 0), 0);
+  async function bill() {
+    setBusy(true); setErr(null);
+    try {
+      const r = await api.post('/poki/empty-units/cam', { month, units: ticked.map((u) => ({ unitId: u.unitId, amount: Number(rows[u.unitId].amount) })) });
+      onDone(r);
+    } catch (e) { setErr(e.message); setBusy(false); }
+  }
+  return (
+    <div className="dialog-backdrop" onClick={() => !busy && onClose()}>
+      <div className="dialog poki-dialog pk-empty-dlg" role="dialog" aria-modal="true" aria-labelledby="pk-empty-h" onClick={(e) => e.stopPropagation()}>
+        <h2 id="pk-empty-h" className="poki-dialog-title">{tr('Service charge (CAM) of empty units')}</h2>
+        <p className="poki-dialog-hint">{tr('Units nobody was booked into for the whole period. Their service charge is billed to Poki itself, one bill per unit: a cost Poki carries, kept apart from what tenants owe.')}</p>
+        <div className="field">
+          <label htmlFor="pk-empty-month">{tr('Month')}</label>
+          <input id="pk-empty-month" className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+          {data && <span className="dk-muted tl-small">{tr('The period {from} – {to}', { from: fmtDate(data.periodStart), to: fmtDate(data.periodEnd) })}</span>}
+        </div>
+        {err && <div className="error-banner poki-dialog-span" role="alert">{err}</div>}
+        {!data ? (!err && <p className="dk-muted tl-small">{tr('Loading…')}</p>) : !data.units.length ? (
+          <p className="dk-muted poki-dialog-span">{tr('Every unit had someone booked into it for that period.')}</p>
+        ) : (
+          <ul className="pk-empty-list poki-dialog-span">
+            {data.units.map((u) => {
+              const row = rows[u.unitId] || { on: false, amount: '' };
+              return (
+                <li key={u.unitId} className={u.billed ? 'is-billed' : row.on ? 'is-on' : ''}>
+                  <label className="pk-empty-pick">
+                    <input type="checkbox" disabled={!!u.billed} checked={!!u.billed || row.on} onChange={(e) => setRows((r) => ({ ...r, [u.unitId]: { ...row, on: e.target.checked } }))} />
+                    <span>
+                      <strong>{u.unitCode}{u.unitName ? ' · ' + u.unitName : ''}</strong>
+                      <small>{u.propertyName} · {u.emptySince ? tr('empty since {date}', { date: fmtDate(u.emptySince) }) : tr('never let')}</small>
+                    </span>
+                  </label>
+                  {u.billed ? <Status tone="good">{u.billed.invoiceNo}</Status> : (
+                    <input className="input pk-empty-amt" type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="GHS" value={row.amount}
+                      onChange={(e) => setRows((r) => ({ ...r, [u.unitId]: { on: true, amount: e.target.value } }))} aria-label={tr('Service charge for {unit}', { unit: u.unitCode })} />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="poki-dialog-actions">
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>{tr('Cancel')}</button>
+          <button type="button" className="btn btn-primary" disabled={busy || !ticked.length || ticked.some((u) => !(Number(rows[u.unitId].amount) > 0))} onClick={bill}>
+            {busy ? tr('Billing…') : ticked.length ? tr('Bill {n} to Poki ({amount})', { n: ticked.length, amount: money(total, 'GHS') }) : tr('Bill to Poki')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function PokiBillingPage() {
   const { can } = useAuth();
@@ -74,6 +176,9 @@ export default function PokiBillingPage() {
   const [selected, setSelected] = useState({});
   const [view, setView] = useState('invoices');
   const [chip, setChip] = useState('unpaid');
+  const [monthPick, setMonthPick] = useState(''); // '' = every month, grouped
+  const [openMonths, setOpenMonths] = useState({}); // month -> open (else the newest is)
+  const [emptyCam, setEmptyCam] = useState(null); // the empty units' service charge dialog
   const [search, setSearch] = useState('');
   const [overview, setOverview] = useState(null);
 
@@ -245,6 +350,18 @@ export default function PokiBillingPage() {
   }
 
   // A reading entered by mistake (not billed yet).
+  // A bill raised by mistake, deleted: what it billed goes back to not billed.
+  async function deleteInvoice(inv) {
+    if (!window.confirm(tr('Delete {invoiceNo}? Use this for a bill raised by mistake: it is taken off for good, and whatever it billed (meter readings, a service charge period, a share of a shared bill) goes back to not billed, to bill again correctly.', { invoiceNo: inv.invoiceNo }))) return;
+    setBusy(true);
+    try {
+      const r = await api.del('/poki/invoices/' + inv.id);
+      const back = r.released ? r.released.readings + r.released.periods + r.released.shared + r.released.emptyUnit : 0;
+      setToast(back ? tr('{invoiceNo} deleted. What it billed is back to not billed.', { invoiceNo: r.invoiceNo }) : tr('{invoiceNo} deleted.', { invoiceNo: r.invoiceNo }));
+      await load();
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+
   async function deleteReading(r) {
     if (!window.confirm(tr('Delete the {utility} reading for {unit} ({from} to {to})? The meter goes back to its reading before this one.', { utility: codeLabel(r.utilityType).toLowerCase(), unit: r.unitCode, from: r.previousReading, to: r.currentReading }))) return;
     setBusy(true);
@@ -269,7 +386,8 @@ export default function PokiBillingPage() {
     setBusy(true);
     try {
       const res = await api.post('/poki/master-bills/' + split.billId + '/bill');
-      setToast(tr('Apportioned to {created} tenant(s).', { created: res.created }));
+      const toPoki = res.invoices.filter((x) => x.emptyUnit).length;
+      setToast(toPoki ? tr('Charged to {n} unit(s); {e} empty, billed to Poki.', { n: res.created, e: toPoki }) : tr('Apportioned to {created} tenant(s).', { created: res.created }));
       setDialog(null);
       await load();
     } catch (err) {
@@ -319,7 +437,10 @@ export default function PokiBillingPage() {
   // ── what the page shows ────────────────────────────────────────────
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const daysSince = (d) => (d ? Math.round((today - new Date(String(d).slice(0, 10) + 'T00:00')) / 86400000) : null);
-  const live = invoices.filter((i) => i.status !== 'void');
+  // Poki's own bills (empty units) are costs it carries: not owed by tenants.
+  const tenantInvoices = invoices.filter((i) => !i.ownAccount);
+  const ownBills = invoices.filter((i) => i.ownAccount);
+  const live = tenantInvoices.filter((i) => i.status !== 'void');
   const unpaid = live.filter((i) => i.status !== 'paid' && i.balanceDue > 0);
   const overdue = unpaid.filter((i) => i.overdue).sort((x, y) => String(x.dueDate).localeCompare(String(y.dueDate)));
   const sumBy = (list, f) => { const m = {}; list.forEach((i) => { m[i.currency] = (m[i.currency] || 0) + f(i); }); return Object.entries(m).filter(([, a]) => a).map(([currency, amount]) => ({ currency, amount })); };
@@ -381,17 +502,24 @@ export default function PokiBillingPage() {
   if (!insights.length && invoices.length) insights.push({ tone: 'good', icon: 'check', text: tr('Everything billed is paid or in date, and every reading has been billed.') });
 
   const chipTest = {
-    unpaid: (i) => unpaid.includes(i), overdue: (i) => overdue.includes(i), paid: (i) => i.status === 'paid',
-    rent: (i) => i.docKind === 'rent', utility: (i) => i.docKind === 'utility', cam: (i) => i.docKind === 'cam', other: (i) => !['rent', 'utility', 'cam'].includes(i.docKind) && i.status !== 'void',
-    void: (i) => i.status === 'void', all: () => true
+    unpaid: (i) => unpaid.includes(i), overdue: (i) => overdue.includes(i), paid: (i) => !i.ownAccount && i.status === 'paid',
+    rent: (i) => i.docKind === 'rent', utility: (i) => !i.ownAccount && i.docKind === 'utility', cam: (i) => !i.ownAccount && i.docKind === 'cam', other: (i) => !i.ownAccount && !['rent', 'utility', 'cam'].includes(i.docKind) && i.status !== 'void',
+    empty: (i) => i.ownAccount && i.status !== 'void', void: (i) => i.status === 'void', all: () => true
   };
-  const visible = invoices.filter(chipTest[chip] || chipTest.unpaid)
+  const searched = invoices.filter(chipTest[chip] || chipTest.unpaid)
     .filter((i) => matchesQuery(search, i.invoiceNo, i.customerName, i.unitCode, i.propertyName, i.bookingNo));
+  const monthsThere = Array.from(new Set(searched.map(billMonth))).sort().reverse();
+  const visible = monthPick ? searched.filter((i) => billMonth(i) === monthPick) : searched;
   const chips = [
     ['unpaid', tr('Unpaid'), unpaid.length], ['overdue', tr('Overdue'), overdue.length], ['paid', tr('Paid'), live.filter(chipTest.paid).length],
     ['rent', tr('Rent'), live.filter(chipTest.rent).length], ['utility', tr('Utilities'), live.filter(chipTest.utility).length], ['cam', tr('Service charge (CAM)'), live.filter(chipTest.cam).length], ['other', tr('Other charges'), invoices.filter(chipTest.other).length],
+    ['empty', tr('Empty units (Poki)'), ownBills.filter(chipTest.empty).length],
     ['void', tr('Void'), invoices.filter(chipTest.void).length], ['all', tr('All'), invoices.length]
   ].filter(([k, , c]) => c > 0 || k === 'unpaid' || k === chip);
+  // Month by month, newest first; within a month, as the chip sorts.
+  const sortIn = (list) => list.slice().sort((x, y) => (chip === 'unpaid' || chip === 'overdue' ? String(x.dueDate).localeCompare(String(y.dueDate)) : String(y.issuedAt).localeCompare(String(x.issuedAt))));
+  const monthGroups = byMonth(visible, billMonth).map((g) => ({ ...g, items: sortIn(g.items) }));
+  const isOpen = (m, idx) => (openMonths[m] !== undefined ? openMonths[m] : idx === 0 || !!monthPick);
   function invState(i) {
     if (i.status === 'void') return { tone: 'muted', text: codeLabel('void') };
     if (i.status === 'paid') return { tone: 'good', text: codeLabel('paid') };
@@ -432,7 +560,13 @@ export default function PokiBillingPage() {
       {view === 'invoices' && (
         <Section title={tr('Invoices')} sub={tr('Rent, utility and repair invoices for Poki tenants, oldest due first.')}
           action={canMoveIn && <button type="button" className="btn btn-secondary" onClick={() => setMoveOpen(true)}>{tr('Bring over from Bamboo Products')}{rentSideCount ? ' (' + rentSideCount + ')' : ''}</button>}>
-          <div className="tl-tools"><div className="tl-search"><SearchInput value={search} onChange={setSearch} placeholder={tr('Search invoice, tenant, unit…')} /></div></div>
+          <div className="tl-tools">
+            <div className="tl-search"><SearchInput value={search} onChange={setSearch} placeholder={tr('Search invoice, tenant, unit…')} /></div>
+            <select className="input pk-month-pick" value={monthPick} onChange={(e) => setMonthPick(e.target.value)} aria-label={tr('Month')}>
+              <option value="">{tr('Every month')}</option>
+              {(monthPick && !monthsThere.includes(monthPick) ? [monthPick] : []).concat(monthsThere).map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+            </select>
+          </div>
           <div className="ppl-chips" role="radiogroup" aria-label={tr('Show')}>
             {chips.map(([key, label, c]) => (
               <button key={key} type="button" role="radio" aria-checked={chip === key} className={'ppl-chip' + (chip === key ? ' is-on' : '')} onClick={() => setChip(key)}>
@@ -443,20 +577,33 @@ export default function PokiBillingPage() {
           {!visible.length ? (
             <div className="dk-empty tl-empty"><p>{invoices.length ? tr('Nothing matches. Try another search or filter.') : tr('Rent, utility and repair invoices raised for Poki tenants appear here.')}</p></div>
           ) : (
-            <ul className="rs-list">
-              {visible.slice().sort((x, y) => (chip === 'unpaid' || chip === 'overdue' ? String(x.dueDate).localeCompare(String(y.dueDate)) : 0)).map((i) => {
+            monthGroups.map((g, idx) => {
+              const owed = sumBy(g.items.filter((i) => i.status !== 'void' && i.status !== 'paid' && !i.ownAccount), (i) => i.balanceDue);
+              const billed = sumBy(g.items.filter((i) => i.status !== 'void'), (i) => i.grandTotal);
+              const open = isOpen(g.month, idx);
+              return (
+                <section key={g.month || 'none'} className={'pk-month' + (open ? ' is-open' : '')}>
+                  <button type="button" className="pk-month-head" aria-expanded={open} onClick={() => setOpenMonths((o) => ({ ...o, [g.month]: !open }))}>
+                    <span className="pk-month-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
+                    <strong>{monthName(g.month)}</strong>
+                    <span className="dk-muted tl-small">{g.items.length === 1 ? tr('1 bill') : tr('{n} bills', { n: g.items.length })} · {tr('{amount} billed', { amount: moneyBreakdown(billed, money(0)) })}{owed.length ? ' · ' + tr('{amount} owed', { amount: moneyBreakdown(owed) }) : ''}</span>
+                  </button>
+                  {open && (
+                    <ul className="rs-list">
+                      {g.items.map((i) => {
                 const st = invState(i);
                 const t = tenantByCustomer.get(i.customerId);
+                const canDelete = canManage && DELETABLE.includes(i.docKind) && !i.paymentRows && !(i.creditTotal > 0);
                 return (
                   <li key={i.id} className={'rs-row' + (i.status === 'void' ? ' is-void' : '') + (st.tone === 'bad' ? ' is-short' : '')}>
                     <button type="button" className="rs-row-open" onClick={() => openPreview(i)}>
                       <span className="rs-row-main">
-                        <strong>{i.customerName}</strong>
+                        <strong>{i.emptyUnit ? tr('{unit}: empty unit', { unit: i.unitCode }) : i.customerName}{i.ownAccount && <span className="pk-own-tag">{tr('Poki carries it')}</span>}</strong>
                         <span className="dk-muted tl-small">{[i.invoiceNo, codeLabel(i.docKind), i.unitCode ? i.unitCode + ' · ' + i.propertyName : null, i.periodStart ? fmtDate(i.periodStart) + ' – ' + fmtDate(i.periodEnd) : null].filter(Boolean).join(' · ')}</span>
                       </span>
                       <span className="rs-row-side">
-                        <strong className={'rs-amount' + (i.balanceDue > 0 && i.status !== 'void' ? ' pk-owe' : '')}>{money(i.status === 'paid' || i.status === 'void' ? i.grandTotal : i.balanceDue, i.currency)}</strong>
-                        <Status tone={st.tone}>{st.text}</Status>
+                        <strong className={'rs-amount' + (i.balanceDue > 0 && i.status !== 'void' && !i.ownAccount ? ' pk-owe' : '')}>{money(i.status === 'paid' || i.status === 'void' ? i.grandTotal : i.balanceDue, i.currency)}</strong>
+                        <Status tone={i.ownAccount && st.tone === 'bad' ? 'muted' : st.tone}>{st.text}</Status>
                       </span>
                     </button>
                     <span className="pk-contact pk-inv-acts">
@@ -466,13 +613,18 @@ export default function PokiBillingPage() {
                         { label: tr('Print'), onClick: () => openPreview(i) },
                         { label: tr('Edit'), onClick: () => setEditId(i.id), hidden: !(canManage && i.status !== 'void' && EDITABLE.includes(i.docKind)) },
                         { label: tr('Credit note'), onClick: () => setCreditFor(i), hidden: !(canManage && i.status !== 'void' && (i.grandTotal - (i.creditTotal || 0) > 0.005 || i.amountPaid > i.grandTotal - (i.creditTotal || 0) + 0.005)) },
-                        { label: tr('Void'), onClick: () => voidInvoice(i), disabled: busy, danger: true, hidden: !(canManage && i.status !== 'void' && Number(i.amountPaid) === 0) }
+                        { label: tr('Void'), onClick: () => voidInvoice(i), disabled: busy, danger: true, hidden: !(canManage && i.status !== 'void' && Number(i.amountPaid) === 0) },
+                        { label: tr('Delete (raised by mistake)'), onClick: () => deleteInvoice(i), disabled: busy, danger: true, hidden: !canDelete }
                       ]} />
                     </span>
                   </li>
                 );
-              })}
-            </ul>
+                      })}
+                    </ul>
+                  )}
+                </section>
+              );
+            })
           )}
         </Section>
       )}
@@ -482,6 +634,7 @@ export default function PokiBillingPage() {
           action={canManage && (
             <div className="pk-actions">
               <button type="button" className="btn btn-secondary" disabled={busy || !dueCharges.length} onClick={() => chargeAction(() => api.post('/poki/recurring-charges/run'), billedText)}>{tr('Bill what is due')}</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setEmptyCam(true)}>{tr('Empty units’ service charge')}</button>
               <button type="button" className="btn btn-primary" onClick={() => openCharge(null)}>{tr('New recurring charge')}</button>
             </div>
           )}>
@@ -565,15 +718,20 @@ export default function PokiBillingPage() {
           </Section>
 
           {readings.length > 0 && (
-            <Section title={tr('Readings')} sub={tr('Tick the ones to bill. Each tenant gets one invoice with all their meters on it, and you can add their service charge (CAM) to the same invoice. A wrong reading can be deleted while it is not billed.')}
+            <Section title={tr('Readings')} sub={tr('Tick the ones to bill. Each tenant gets one invoice with all their meters on it, and you can add their service charge (CAM) to the same invoice. A reading of an empty unit is billed to Poki itself. A wrong reading can be deleted while it is not billed.')}
               action={canManage && unbilled.length > 0 && (
                 <span className="rs-actions">
                   <button type="button" className="btn btn-secondary tl-btn" onClick={() => setSelected(Object.fromEntries(unbilled.map((r) => ['r_' + r.id, true])))}>{tr('Tick all not billed')}</button>
                   <button type="button" className="btn btn-primary tl-btn" disabled={busy || !unbilled.some((r) => selected['r_' + r.id])} onClick={billSelectedReadings}>{tr('Bill selected')}</button>
                 </span>
               )}>
-              <ul className="rs-list">
-                {readings.map((r) => (
+              {byMonth(readings, (r) => String(r.periodEnd).slice(0, 7)).map((g) => {
+                const waiting = g.items.filter((r) => !r.invoiceId);
+                return (
+                  <div key={g.month} className="pk-month is-open">
+                    <h4 className="pk-month-title">{monthName(g.month)} <span className="dk-muted tl-small">{g.items.length === 1 ? tr('1 reading') : tr('{n} readings', { n: g.items.length })}{waiting.length ? ' · ' + tr('{amount} not billed', { amount: money(waiting.reduce((t, r) => t + r.amount, 0)) }) : ''}</span></h4>
+                    <ul className="rs-list">
+                {g.items.map((r) => (
                   <li key={r.id} className="rs-row">
                     <label className="rs-row-open pk-reading">
                       {!r.invoiceId && canManage
@@ -594,7 +752,10 @@ export default function PokiBillingPage() {
                     {canManage && <RowMenu actions={[{ label: r.hasPhoto ? tr('Meter photo') : tr('Add a photo of the meter'), onClick: () => setMeterPhoto(r) }].concat(!r.invoiceId ? [{ label: tr('Delete reading'), onClick: () => deleteReading(r), danger: true, disabled: busy }] : [])} />}
                   </li>
                 ))}
-              </ul>
+                    </ul>
+                  </div>
+                );
+              })}
             </Section>
           )}
 
@@ -626,13 +787,22 @@ export default function PokiBillingPage() {
 
       <Glossary items={[
         [tr('Rent'), tr('Invoiced once, when a booking is made, for the whole booking. There is no monthly rent run.')],
-        [tr('Sub-meter'), tr('A meter on one unit. Its readings are billed at the meter\'s rate to whoever is in the unit.')],
+        [tr('Sub-meter'), tr('A meter on one unit. Its readings are billed at the meter\'s rate to whoever is in the unit, or to Poki itself when nobody is.')],
+        [tr('Empty units (Poki)'), tr('Bills of units nobody was booked into: their readings, their share of a shared bill and their service charge (CAM), raised to Poki itself as costs it carries. They are kept out of what tenants owe.')],
         [tr('Shared (master) bill'), tr('One bill for the whole building, split across the units by their share, their floor area or equally.')],
-        [tr('Void'), tr('Cancels an invoice nothing has been paid on. The number stays used.')]
+        [tr('Void'), tr('Cancels an invoice nothing has been paid on. The number stays used.')],
+        [tr('Delete'), tr('For a bill raised by mistake, with nothing paid or credited on it: it is taken off for good, and what it billed (readings, a service charge period, a share of a shared bill) goes back to not billed. Rent and deposits follow their booking.')]
       ]} />
 
       {!invoices.length && !meters.length && <p className="dk-muted tl-small">{tr('Nothing billed yet.')} <Link to="/pokibookings">{tr('Bookings')}</Link></p>}
 
+      {emptyCam && (
+        <EmptyUnitsCam onClose={() => setEmptyCam(null)} onDone={async (r) => {
+          setEmptyCam(null);
+          setToast(r.created === 1 ? tr('Invoice {no} raised to Poki for {unit}.', { no: r.invoices[0].invoiceNo, unit: r.invoices[0].unitCode }) : tr('{n} invoices raised to Poki.', { n: r.created }));
+          await load();
+        }} />
+      )}
       {chargeForm && (
         <div className="dialog-backdrop" onClick={() => setChargeForm(null)}>
           <form className="dialog poki-dialog" onClick={(e) => e.stopPropagation()} onSubmit={saveCharge}>
@@ -864,14 +1034,15 @@ export default function PokiBillingPage() {
                 <p className="poki-muted">{split.note || tr('No apportioned units in this property.')}</p>
               ) : (
                 <table className="table">
-                  <thead><tr><th>{tr('Unit')}</th><th>{tr('Tenant')}</th><th className="poki-num">{tr('Share')}</th><th className="poki-num">{tr('Amount')}</th></tr></thead>
+                  <thead><tr><th>{tr('Unit')}</th><th>{tr('Billed to')}</th><th className="poki-num">{tr('Share')}</th><th className="poki-num">{tr('Amount')}</th><th>{tr('Invoice')}</th></tr></thead>
                   <tbody>
                     {split.lines.map((l) => (
                       <tr key={l.unitId}>
                         <td className="poki-strong">{l.unitCode}</td>
-                        <td>{l.tenantName || <span className="poki-muted">{tr('vacant — not billed')}</span>}</td>
+                        <td>{l.emptyUnit ? <span className="poki-muted">{tr('Poki (empty unit)')}</span> : l.tenantName}</td>
                         <td className="poki-num">{l.sharePercent}%</td>
                         <td className="poki-num">{money(l.amount, l.currency)}</td>
+                        <td>{l.invoice ? l.invoice.invoiceNo : <span className="poki-muted">{tr('not charged')}</span>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -880,9 +1051,9 @@ export default function PokiBillingPage() {
             </div>
             <div className="poki-dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setDialog(null)}>{tr('Close')}</button>
-              {canManage && !split.billedAt && split.lines.some((l) => l.billable) && (
+              {canManage && split.lines.some((l) => l.billable && !l.invoice && l.amount > 0) && (
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={billMaster}>
-                  {busy ? tr('Billing…') : tr('Charge to tenants')}
+                  {busy ? tr('Billing…') : split.lines.some((l) => l.invoice) ? tr('Charge the units not charged yet') : tr('Charge to the units')}
                 </button>
               )}
             </div>

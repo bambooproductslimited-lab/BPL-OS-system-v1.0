@@ -424,6 +424,10 @@ async function voidInvoice(ctx, id, reason, money) {
       readings: (await client.query('UPDATE poki_meter_readings SET invoice_id = NULL WHERE invoice_id = $1', [id])).rowCount,
       periods: await require('./pokiRecurring.service').release(client, id)
     };
+    // Poki: a unit's share of a shared building bill can be charged again,
+    // and an empty unit's service charge period is free again (migration 0227).
+    if (cur.poki_master_bill_id) await client.query('UPDATE poki_master_bills SET billed_at = NULL WHERE id = $1', [cur.poki_master_bill_id]);
+    await client.query('DELETE FROM poki_empty_unit_charges WHERE invoice_id = $1', [id]);
     // A shop order waiting on it, or being made from it, is cancelled with it.
     shopOrders = (await client.query("UPDATE shop_orders SET status = 'cancelled', steps = steps || jsonb_build_object('cancelled', to_jsonb(now())) " +
       "WHERE invoice_id = $1 AND status NOT IN ('done', 'cancelled') RETURNING id, order_no", [id])).rows;

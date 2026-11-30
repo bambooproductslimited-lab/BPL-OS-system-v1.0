@@ -132,3 +132,24 @@
   .mtr-facts { flex-direction: row; flex-wrap: wrap; }
   .mtr-facts div { flex: 1 1 40%; }
 }
+
+/* Bills month by month; empty units' bills to Poki; deleting a bill raised by mistake. */
+.pk-month-pick { width: auto; min-width: 170px; }
+.pk-month { margin-top: 10px; }
+.pk-month-head { width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg-subtle); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pk-month.is-open .pk-month-head { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.pk-month-head strong { font-size: 15px; }
+.pk-month-caret { width: 14px; color: var(--color-text-muted); }
+.pk-month > .rs-list { margin-top: 6px; }
+.pk-month-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 14px 0 6px; font-size: 14px; }
+.pk-own-tag { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: var(--color-text-muted); background: var(--color-bg-subtle); border: 1px solid var(--color-border); vertical-align: middle; }
+.pk-empty-dlg { width: min(620px, 100%); }
+.pk-empty-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.pk-empty-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--color-border); }
+.pk-empty-list li.is-on { border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border)); background: color-mix(in srgb, var(--color-accent) 6%, transparent); }
+.pk-empty-list li.is-billed { opacity: .75; }
+.pk-empty-pick { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
+.pk-empty-pick span { display: flex; flex-direction: column; min-width: 0; }
+.pk-empty-pick small { font-size: 12px; color: var(--color-text-muted); }
+.pk-empty-amt { width: 120px; flex: none; }
+

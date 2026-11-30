@@ -147,6 +147,48 @@ async function voidInvoice(ctx, id, reason) {
   });
 }
 
+// Deleting a bill raised by mistake (DELETE /poki/invoices/:id): a utility,
+// service charge (CAM), repair or other charge that nothing was ever paid
+// or credited on — rent and deposit invoices follow their booking, and a
+// bill with money on it keeps its record (void it). What it billed goes back
+// to not billed, as voiding does: its meter readings, its recurring periods
+// (the CAM falls due again), an empty unit's period, its unit's share of a
+// shared building bill, a repair's charge. The number is not used again;
+// the audit log keeps what it was.
+var DELETABLE_KINDS = ['utility', 'cam', 'other', 'maintenance'];
+async function remove(ctx, id) {
+  poki.canManage(ctx);
+  var inv = await assertPokiInvoice(id);
+  if (DELETABLE_KINDS.indexOf(inv.doc_kind) < 0) fail('conflict', 'A ' + (inv.doc_kind === 'deposit' ? 'deposit' : 'rent') + ' invoice follows its booking: void it instead, or change the booking.');
+  var { withTransaction } = require('../db/pool');
+  var { audit } = require('../utils/audit');
+  return withTransaction(async function (client) {
+    var cur = (await client.query('SELECT * FROM invoices WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    if (!cur) fail('notfound', 'Invoice not found.');
+    if ((await client.query('SELECT 1 FROM payments WHERE invoice_id = $1 LIMIT 1', [id])).rows[0]) {
+      fail('conflict', 'A payment is recorded on ' + cur.invoice_no + ', so it is kept for the record. Void it instead.');
+    }
+    if ((await client.query('SELECT 1 FROM credit_notes WHERE invoice_id = $1 LIMIT 1', [id])).rows[0]) {
+      fail('conflict', cur.invoice_no + ' has a credit note, so it is kept for the record. Void it instead.');
+    }
+    var released = {
+      readings: (await client.query('UPDATE poki_meter_readings SET invoice_id = NULL WHERE invoice_id = $1', [id])).rowCount,
+      periods: await require('./pokiRecurring.service').release(client, id),
+      shared: (await client.query('UPDATE poki_master_bills SET billed_at = NULL WHERE id = $1', [cur.poki_master_bill_id])).rowCount,
+      emptyUnit: (await client.query('DELETE FROM poki_empty_unit_charges WHERE invoice_id = $1', [id])).rowCount
+    };
+    await client.query("DELETE FROM document_shares WHERE document_type = 'invoice' AND document_id = $1", [id]);
+    await client.query("DELETE FROM document_line_items WHERE document_type = 'invoice' AND document_id = $1", [id]);
+    await client.query('DELETE FROM invoices WHERE id = $1', [id]);
+    await audit(client, ctx, 'poki.invoice.delete', 'invoice', id, 'Deleted ' + cur.invoice_no + ' (' + cur.doc_kind + ', ' + cur.currency + ' ' + Number(cur.grand_total).toFixed(2) +
+      (cur.period_start ? ', ' + String(cur.period_start instanceof Date ? cur.period_start.toISOString() : cur.period_start).slice(0, 10) + ' – ' + String(cur.period_end instanceof Date ? cur.period_end.toISOString() : cur.period_end).slice(0, 10) : '') +
+      '), raised by mistake' + (released.readings || released.periods || released.shared || released.emptyUnit
+        ? ': ' + [released.readings ? released.readings + ' reading(s)' : '', released.periods ? released.periods + ' recurring period(s)' : '', released.shared ? 'its shared-bill share' : '', released.emptyUnit ? 'the empty unit\'s period' : ''].filter(Boolean).join(', ') + ' back to not billed'
+        : '') + '.');
+    return { deleted: true, invoiceNo: cur.invoice_no, released: released };
+  });
+}
+
 async function createShareLink(ctx, id, expiresInDays) {
   return actingOnPokiInvoice(ctx, id, function (e) {
     return sharesService.createShareLink(e, 'invoice', id, expiresInDays);
@@ -282,6 +324,7 @@ async function createCreditNote(ctx, id, p) {
 }
 
 module.exports = {
+  remove: remove,
   get: get, recordPayment: recordPayment, voidInvoice: voidInvoice,
   listCreditNotes: listCreditNotes, createCreditNote: createCreditNote,
   createShareLink: createShareLink, shareViaWhatsApp: shareViaWhatsApp,

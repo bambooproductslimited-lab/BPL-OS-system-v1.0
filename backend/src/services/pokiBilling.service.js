@@ -15,6 +15,12 @@ var W = require('../utils/workings');
 // printable preview and the arrears maths all already exist there and are in
 // production use. A rent invoice is not a different KIND of thing from a
 // sales invoice — it's the same thing with a period and a booking attached.
+//
+// Empty units (migration 0227): a unit with nobody in it is billed to Poki
+// itself — its meter readings, its share of a shared building bill and its
+// service charge (CAM) — on Poki's own customer record (ownCustomerId), so
+// the cost is recorded as one Poki carries. Such a bill names its unit
+// (invoices.poki_unit_id) and stays out of what tenants owe (arrears).
 
 var addMonths = poki.addMonths;
 
@@ -77,18 +83,38 @@ async function insertPokiInvoice(client, opts) {
   var res = await client.query(
     'INSERT INTO invoices (invoice_no, customer_id, company_id, doc_kind, poki_booking_id, period_start, period_end, ' +
     'subtotal, discount_total, tax_total, grand_total, amount_paid, balance_due, status, issued_at, due_date, ' +
-    'bank_instructions, currency, notes, terms) ' +
-    "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0,$11,'unpaid',$12,$13,$14,$15,$16,$17) RETURNING *",
+    'bank_instructions, currency, notes, terms, poki_unit_id, poki_master_bill_id) ' +
+    "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0,$11,'unpaid',$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *",
     [
       invoiceNo, opts.customerId, opts.companyId, opts.docKind, opts.bookingId || null,
       opts.periodStart || null, opts.periodEnd || null,
       totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal,
       opts.issuedAt || todayISO(), opts.dueDate, opts.instructions || '', opts.currency || 'GHS',
-      opts.notes || '', opts.terms || ''
+      opts.notes || '', opts.terms || '', opts.unitId || null, opts.masterBillId || null
     ]
   );
   await insertLineItems(client, 'invoice', res.rows[0].id, opts.items);
   return res.rows[0];
+}
+
+// Poki's own customer record, for bills of empty units: made the first time,
+// named after the company, and kept on the company (own_customer_id).
+async function ownCustomerId(client) {
+  var db = client || pool;
+  var companyId = await poki.pokiCompanyId(db);
+  var co = (await db.query('SELECT c.name, c.own_customer_id, cu.id AS live FROM companies c LEFT JOIN customers cu ON cu.id = c.own_customer_id WHERE c.id = $1' + (client ? ' FOR UPDATE OF c' : ''), [companyId])).rows[0];
+  if (co.live) return co.live;
+  if (!client) return withTransaction(function (c) { return ownCustomerId(c); });
+  var made = (await db.query(
+    "INSERT INTO customers (name, category, status, notes, preferred_currency) VALUES ($1, 'active', 'active', $2, 'GHS') RETURNING id",
+    [co.name, 'Poki\'s own account: bills for empty units (their utilities, shared building bills and service charge) are raised to it, as costs Poki carries.'])).rows[0].id;
+  await db.query('UPDATE companies SET own_customer_id = $2 WHERE id = $1', [companyId, made]);
+  return made;
+}
+// The own customer's id if there is one yet (no record made), for reading.
+async function ownCustomerIdIfAny() {
+  var r = (await pool.query('SELECT own_customer_id FROM companies WHERE code = $1', ['PKI'])).rows[0];
+  return r ? r.own_customer_id : null;
 }
 
 // ── rent ────────────────────────────────────────────────────────────────
@@ -309,9 +335,8 @@ async function releaseReadings(client, invoiceId) {
 }
 
 // The ticked readings with who they'd bill: the tenant of the unit's active
-// booking. Readings on vacant units are left alone — there's nobody to
-// bill, and silently writing them off would hide consumption the landlord
-// is absorbing.
+// booking; on an empty unit, Poki itself (its own account), so the usage
+// is recorded as a cost Poki carries rather than left out.
 var READINGS_TO_BILL =
   'SELECT r.*, m.utility_type, m.measure_unit, m.meter_number, u.code AS unit_code, u.id AS unit_id, pr.name AS property_name, ' +
   '       l.id AS booking_id, l.booking_no, l.currency, c.id AS customer_id, c.name AS tenant_name, c.phone AS tenant_phone, c.email AS tenant_email ' +
@@ -324,15 +349,17 @@ var READINGS_TO_BILL =
   'LEFT JOIN customers c ON c.id = t.customer_id ' +
   'WHERE r.id = ANY($1::uuid[]) AND r.invoice_id IS NULL AND pr.company_id = $2 ';
 
+// One group per tenant's booking, and one per empty unit ('unit:<id>').
 function groupByBooking(rows) {
   var byBooking = {}, order = [], skipped = [];
   rows.forEach(function (r) {
-    if (!r.booking_id) { if (skipped.indexOf(r.unit_code) < 0) skipped.push(r.unit_code); return; }
-    if (!byBooking[r.booking_id]) { byBooking[r.booking_id] = []; order.push(r.booking_id); }
-    byBooking[r.booking_id].push(r);
+    var key = r.booking_id || 'unit:' + r.unit_id;
+    if (!byBooking[key]) { byBooking[key] = []; order.push(key); }
+    byBooking[key].push(r);
   });
   return { byBooking: byBooking, order: order, skipped: skipped };
 }
+function isEmptyGroup(key) { return String(key).indexOf('unit:') === 0; }
 
 function readingLine(r) {
   return {
@@ -354,12 +381,14 @@ async function previewReadingsBill(ctx, p) {
   var rows = (await pool.query(READINGS_TO_BILL + 'ORDER BY u.code, m.utility_type', [ids, companyId])).rows;
   if (!rows.length) fail('conflict', 'Those readings have already been billed, or no longer exist.');
   var g = groupByBooking(rows);
-  var offers = await require('./pokiRecurring.service').offerFor(g.order);
+  var offers = await require('./pokiRecurring.service').offerFor(g.order.filter(function (k) { return !isEmptyGroup(k); }));
+  var pokiName = (await pool.query('SELECT name FROM companies WHERE code = $1', ['PKI'])).rows[0].name;
   return {
     groups: g.order.map(function (bid) {
-      var rs = g.byBooking[bid], first = rs[0];
+      var rs = g.byBooking[bid], first = rs[0], empty = isEmptyGroup(bid);
       return {
-        bookingId: bid, bookingNo: first.booking_no, tenantName: first.tenant_name, phone: first.tenant_phone || '', email: first.tenant_email || '',
+        bookingId: empty ? null : bid, emptyUnit: empty, unitId: first.unit_id,
+        bookingNo: first.booking_no, tenantName: empty ? pokiName : first.tenant_name, phone: empty ? '' : first.tenant_phone || '', email: empty ? '' : first.tenant_email || '',
         propertyName: first.property_name, unitCode: first.unit_code, currency: UTILITY_CURRENCY,
         readings: rs.map(function (r) {
           return { id: r.id, utilityType: r.utility_type, unitCode: r.unit_code, consumption: Number(r.consumption), measureUnit: r.measure_unit,
@@ -406,10 +435,12 @@ async function billReadings(ctx, p) {
     }
 
     var out = [];
+    var own = g.order.some(isEmptyGroup) ? await ownCustomerId(client) : null;
     for (var i = 0; i < g.order.length; i++) {
       var bid = g.order[i];
       var rows = g.byBooking[bid];
       var first = rows[0];
+      var empty = isEmptyGroup(bid);
       var items = rows.map(readingLine);
       var starts = rows.map(function (r) { return dateOnly(r.period_start); });
       var ends = rows.map(function (r) { return dateOnly(r.period_end); });
@@ -427,19 +458,19 @@ async function billReadings(ctx, p) {
       starts.sort(); ends.sort();
 
       var inv = await insertPokiInvoice(client, {
-        customerId: first.customer_id, companyId: companyId, docKind: kinds.length === 1 ? 'utility' : 'other', bookingId: bid,
-        periodStart: starts[0], periodEnd: ends[ends.length - 1],
+        customerId: empty ? own : first.customer_id, companyId: companyId, docKind: kinds.length === 1 ? 'utility' : 'other', bookingId: empty ? null : bid,
+        unitId: first.unit_id, periodStart: starts[0], periodEnd: ends[ends.length - 1],
         items: buildLineItems(items), dueDate: dueDateFor(todayISO(), netDays),
         currency: UTILITY_CURRENCY, instructions: instructions,
-        notes: (along.lines.length ? 'Utilities and charges for ' : 'Utility charges for ') + first.property_name + ' · ' + first.unit_code + '.'
+        notes: (along.lines.length ? 'Utilities and charges for ' : 'Utility charges for ') + first.property_name + ' · ' + first.unit_code +
+          (empty ? ' (empty unit: a cost Poki carries).' : '.')
       });
       for (var j = 0; j < rows.length; j++) {
         await client.query('UPDATE poki_meter_readings SET invoice_id = $1 WHERE id = $2', [inv.id, rows[j].id]);
       }
       await recurring.attachRuns(client, along.claimed, inv.id);
-      out.push({ invoiceId: inv.id, invoiceNo: inv.invoice_no, tenantName: first.tenant_name, amount: Number(inv.grand_total), currency: inv.currency, lines: items.length, charges: along.lines.length });
+      out.push({ invoiceId: inv.id, invoiceNo: inv.invoice_no, tenantName: empty ? null : first.tenant_name, emptyUnit: empty, unitCode: first.unit_code, amount: Number(inv.grand_total), currency: inv.currency, lines: items.length, charges: along.lines.length });
     }
-    if (!out.length) fail('conflict', 'None of those readings belong to a unit with an active booking, so there is nobody to bill.');
     await audit(client, ctx, 'poki.utility.bill', 'invoice', out[0].invoiceId, 'Billed utilities: ' + out.length + ' invoice(s)' +
       (chargeIds.length ? ', with ' + chargeIds.length + ' recurring charge(s) on the same invoice' : '') + '.');
     return { invoices: out, skippedUnits: g.skipped };
@@ -506,13 +537,14 @@ async function masterBillSplit(ctx, id) {
 
   var units = await pool.query(
     'SELECT u.id, u.code, u.apportion_share, u.size_sqm, l.id AS booking_id, l.currency, ' +
-    '       c.id AS customer_id, c.name AS tenant_name ' +
+    '       c.id AS customer_id, c.name AS tenant_name, ' +
+    "       (SELECT json_build_object('id', i.id, 'invoiceNo', i.invoice_no) FROM invoices i WHERE i.poki_master_bill_id = $2 AND i.poki_unit_id = u.id AND i.status <> 'void' LIMIT 1) AS invoice " +
     'FROM poki_units u ' +
     "LEFT JOIN poki_bookings l ON l.unit_id = u.id AND l.status = 'active' " +
     'LEFT JOIN poki_tenants t ON t.id = l.tenant_id ' +
     'LEFT JOIN customers c ON c.id = t.customer_id ' +
     "WHERE u.property_id = $1 AND u.active AND u.utility_mode = 'apportioned' ORDER BY u.code",
-    [b.property_id]
+    [b.property_id, id]
   );
   if (!units.rows.length) {
     return { billId: id, propertyName: b.property_name, totalAmount: Number(b.total_amount), splitMethod: b.split_method, lines: [], note: 'No units in this property are set to apportioned utilities.' };
@@ -534,7 +566,8 @@ async function masterBillSplit(ctx, id) {
       unitId: u.id, unitCode: u.code, bookingId: u.booking_id, customerId: u.customer_id,
       tenantName: u.tenant_name, currency: UTILITY_CURRENCY,
       weight: weights[i], sharePercent: Math.round(share * 1000) / 10, amount: money(total * share),
-      billable: !!u.booking_id
+      // An empty unit's share is billed to Poki itself.
+      billable: true, emptyUnit: !u.booking_id, invoice: u.invoice || null
     };
   });
 
@@ -551,14 +584,15 @@ async function billMasterBill(ctx, id) {
   poki.canManage(ctx);
   var companyId = await poki.pokiCompanyId();
   var split = await masterBillSplit(ctx, id);
-  if (split.billedAt) fail('conflict', 'This master bill has already been apportioned to tenants.');
-  var billable = split.lines.filter(function (l) { return l.billable && l.amount > 0; });
-  if (!billable.length) fail('conflict', 'None of the apportioned units in this property currently have an active booking.');
+  // Each unit once: a unit whose invoice was voided or deleted is charged again; the others aren't.
+  var billable = split.lines.filter(function (l) { return l.billable && l.amount > 0 && !l.invoice; });
+  if (!billable.length) fail('conflict', split.lines.length ? 'Every unit\'s share of this bill is already charged.' : 'No units in this property are set to apportioned utilities.');
 
   var instructions = await pokiPaymentInstructions();
 
   var created = await withTransaction(async function (client) {
     var out = [];
+    var own = billable.some(function (l) { return l.emptyUnit; }) ? await ownCustomerId(client) : null;
     for (var i = 0; i < billable.length; i++) {
       var line = billable[i];
       var items = buildLineItems([{
@@ -571,17 +605,18 @@ async function billMasterBill(ctx, id) {
         qty: 1, unit: 'each', unitPrice: line.amount
       }]);
       var inv = await insertPokiInvoice(client, {
-        customerId: line.customerId, companyId: companyId, docKind: 'utility', bookingId: line.bookingId,
+        customerId: line.emptyUnit ? own : line.customerId, companyId: companyId, docKind: 'utility', bookingId: line.bookingId,
+        unitId: line.unitId, masterBillId: id,
         periodStart: String(split.periodStart).slice(0, 10), periodEnd: String(split.periodEnd).slice(0, 10),
         items: items, dueDate: dueDateFor(todayISO(), UTILITY_NET_DAYS), currency: line.currency,
         instructions: instructions,
-        notes: 'Shared utility charge for ' + split.propertyName + ' · ' + line.unitCode + '.'
+        notes: 'Shared utility charge for ' + split.propertyName + ' · ' + line.unitCode + (line.emptyUnit ? ' (empty unit: a cost Poki carries).' : '.')
       });
-      out.push({ invoiceId: inv.id, invoiceNo: inv.invoice_no, tenantName: line.tenantName, amount: Number(inv.grand_total) });
+      out.push({ invoiceId: inv.id, invoiceNo: inv.invoice_no, tenantName: line.emptyUnit ? null : line.tenantName, emptyUnit: line.emptyUnit, unitCode: line.unitCode, amount: Number(inv.grand_total) });
     }
     await client.query('UPDATE poki_master_bills SET billed_at = now() WHERE id = $1', [id]);
     await audit(client, ctx, 'poki.masterBill.bill', 'poki_master_bill', id,
-      'Apportioned master bill across ' + out.length + ' tenant(s).');
+      'Apportioned master bill across ' + out.length + ' unit(s)' + (out.some(function (o) { return o.emptyUnit; }) ? ', empty ones to Poki' : '') + '.');
     return out;
   });
 
@@ -607,6 +642,8 @@ async function arrears(ctx) {
     'LEFT JOIN poki_units u ON u.id = l.unit_id ' +
     'LEFT JOIN poki_properties p ON p.id = u.property_id ' +
     "WHERE i.company_id = $1 AND i.status NOT IN ('paid', 'void') AND i.balance_due > 0 " +
+    // Poki's own bills (empty units) are costs it carries, not arrears.
+    'AND i.customer_id IS DISTINCT FROM (SELECT own_customer_id FROM companies WHERE id = $1) ' +
     'ORDER BY days_overdue DESC, i.balance_due DESC',
     [companyId, today]
   );
@@ -635,11 +672,13 @@ async function listInvoices(ctx, filters) {
   var companyId = await poki.pokiCompanyId();
   var params = [companyId];
   var sql =
-    'SELECT i.*, c.name AS customer_name, l.booking_no, u.code AS unit_code, p.name AS property_name ' +
+    'SELECT i.*, c.name AS customer_name, l.booking_no, u.code AS unit_code, p.name AS property_name, ' +
+    '  (i.customer_id = co.own_customer_id) AS own_account, ' +
+    "  (SELECT count(*)::int FROM payments pa WHERE pa.invoice_id = i.id) AS payment_rows " +
     'FROM invoices i ' +
-    'JOIN customers c ON c.id = i.customer_id ' +
+    'JOIN customers c ON c.id = i.customer_id JOIN companies co ON co.id = i.company_id ' +
     'LEFT JOIN poki_bookings l ON l.id = i.poki_booking_id ' +
-    'LEFT JOIN poki_units u ON u.id = l.unit_id ' +
+    'LEFT JOIN poki_units u ON u.id = COALESCE(l.unit_id, i.poki_unit_id) ' +
     'LEFT JOIN poki_properties p ON p.id = u.property_id ' +
     'WHERE i.company_id = $1';
   if (filters && filters.docKind) {
@@ -660,7 +699,10 @@ async function listInvoices(ctx, filters) {
     out.push(await invoicesService.rowToInvoice(pool, r, {
       customerName: r.customer_name, bookingNo: r.booking_no, unitCode: r.unit_code, propertyName: r.property_name,
       docKind: r.doc_kind, periodStart: r.period_start, periodEnd: r.period_end,
-      overdue: r.status !== 'paid' && r.status !== 'void' && r.due_date && String(r.due_date).slice(0, 10) < today
+      overdue: r.status !== 'paid' && r.status !== 'void' && r.due_date && String(r.due_date).slice(0, 10) < today,
+      // A bill of an empty unit, to Poki itself; whether it may be deleted (no payment ever recorded).
+      ownAccount: !!r.own_account, emptyUnit: !!r.own_account && !r.poki_booking_id, unitId: r.poki_unit_id || null,
+      paymentRows: r.payment_rows
     }));
   }
   return out;
@@ -1020,6 +1062,7 @@ async function saveAgreement(ctx, bookingId, body) {
 }
 
 module.exports = {
+  ownCustomerId: ownCustomerId, ownCustomerIdIfAny: ownCustomerIdIfAny,
   listMeters: listMeters, createMeter: createMeter, updateMeter: updateMeter,
   listReadings: listReadings, recordReading: recordReading, setReadingPhoto: setReadingPhoto, readingPhoto: readingPhoto, billReadings: billReadings, previewReadingsBill: previewReadingsBill, deleteReading: deleteReading, releaseReadings: releaseReadings,
   listMasterBills: listMasterBills, createMasterBill: createMasterBill, masterBillSplit: masterBillSplit, billMasterBill: billMasterBill,
