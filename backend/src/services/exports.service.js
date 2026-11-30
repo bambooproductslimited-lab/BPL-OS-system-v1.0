@@ -284,6 +284,8 @@ async function seller() {
   var commercial = ((await pool.query('SELECT commercial FROM settings WHERE id = 1')).rows[0] || {}).commercial || {};
   var bank = (c.payment_details && c.payment_details.instructions) || ((commercial.paymentDetails || {}).instructions) || '';
   return {
+    // The account a buyer pays into, boxed as on every invoice (documentPdf bankBox).
+    bankDetails: await require('./commercialSettings.service').bankDetailsFor(null),
     name: c.legal_name || c.name || 'Bamboo Products Limited', tin: c.tax_id || '', bank: bank, email: c.email || '', phone: c.phone || '',
     address: [c.address, c.ghana_post_gps ? c.ghana_post_gps + ' (GhanaPostGPS)' : ''].filter(Boolean).join(', ') || 'Tema, Ghana'
   };
@@ -403,6 +405,7 @@ async function document(ctx, id, which) {
       doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#1d1d1b').text(pdf.clean(x[0]), L, doc.y + 6, { width: W });
       doc.font('Helvetica').fontSize(9).fillColor('#4a4a4a').text(pdf.clean(x[1]), L, doc.y + 2, { width: W });
     });
+    pdf.bankBox(doc, sell.bankDetails);
     doc.font('Helvetica').fontSize(8).fillColor('#6b6966').text('This proforma invoice is not a demand for payment of VAT. The commercial invoice follows on shipment.', L, doc.y + 10, { width: W });
     sign(doc, sell.name);
   } else if (which === 'packing') {

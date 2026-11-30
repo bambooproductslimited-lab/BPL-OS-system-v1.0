@@ -28,7 +28,7 @@ export default function DocWizard({
   items, onItemsChange, catalogOptions, stockProducts, currency,
   docDiscount, onDocDiscountChange, docTaxRate, onDocTaxRateChange, docTaxComponents, onDocTaxComponentsChange,
   paymentSchedule, onPaymentScheduleChange, options, onOptionsChange,
-  recapBlocks, submitLabel, saving, error, onSubmit, onClose
+  recapBlocks, submitLabel, saving, error, onSubmit, onClose, bankDetails
 }) {
   const [step, setStep] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -169,6 +169,7 @@ export default function DocWizard({
         notesLabel={messageLabel || docTr('Message to customer')}
         notesValue={message}
         paymentSchedule={previewSchedule}
+        bankDetails={bankDetails}
         onClose={() => setPreviewOpen(false)}
       />
     )}

@@ -148,6 +148,9 @@ export default function InvoicesPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [previewInv, setPreviewInv] = useState(null);
+  // The bank account at the foot of every invoice (InvoiceBankBox), from
+  // Billing settings → How clients pay.
+  const [bankDetails, setBankDetails] = useState(null);
   const [search, setSearch] = useState('');
   const [chip, setChip] = useState('owing');
   const [age, setAge] = useState('');
@@ -171,6 +174,7 @@ export default function InvoicesPage() {
     } finally {
       setLoading(false);
     }
+    api.get('/invoices/bank-details').then((r) => setBankDetails(r.bankDetails || null)).catch(() => setBankDetails(null));
     try {
       const settings = await api.get('/settings');
       if (settings.commercial && settings.commercial.currencies) setCurrencies(settings.commercial.currencies);
@@ -617,7 +621,7 @@ export default function InvoicesPage() {
 
       {dialogOpen && (
         <DocWizard
-          title={tr('New invoice')} docKind="invoice"
+          title={tr('New invoice')} docKind="invoice" bankDetails={bankDetails}
           detailsSlot={
             <div className="invoices-dialog-fields">
               <div className="field">
@@ -779,6 +783,7 @@ export default function InvoicesPage() {
           notesLabel={docTr('Payment instructions')}
           notesValue={previewInv.bankInstructions}
           paymentSchedule={formatPaymentSchedule(previewInv.paymentSchedule, previewInv.currency)}
+          bankDetails={bankDetails}
           onClose={() => setPreviewInv(null)}
         />
       )}

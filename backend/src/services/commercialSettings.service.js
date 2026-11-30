@@ -26,7 +26,7 @@ async function get(ctx) {
 // length, and the two day counts must be whole days between 1 and 365 —
 // they set every new quotation's valid-until and invoice's due date.
 var TEMPLATE_TEXT = { quotationIntro: 2000, quotationFooter: 2000, invoiceFooter: 2000, paymentTerms: 200, termsAndConditions: 8000 };
-var PAYMENT_TEXT = { bankName: 120, accountName: 120, accountNumber: 60, branch: 120, swift: 20, momoProvider: 60, momoNumber: 30, instructions: 1000 };
+var PAYMENT_TEXT = { bankName: 120, accountName: 120, accountType: 60, accountNumber: 60, branch: 120, bankAddress: 300, swift: 20, sortCode: 20, momoProvider: 60, momoNumber: 30, instructions: 1000 };
 function cleanDays(v, label) {
   var n = Number(v);
   if (!Number.isInteger(n) || n < 1 || n > 365) fail('invalid', label + ' must be a whole number of days from 1 to 365.');
@@ -58,6 +58,26 @@ async function save(ctx, p) {
   await saveParts({ templates: c.templates, paymentDetails: c.paymentDetails });
   await audit(pool, ctx, 'commercialSettings.save', 'settings', 'commercial', 'Updated quotations & invoicing settings.');
   return c;
+}
+
+// The bank account printed in a box at the foot of every invoice (DocPreview,
+// SharePage, documentPdf.service.js), from "How clients pay" above: Bamboo
+// Products' own account, read when the invoice is shown, so every invoice —
+// old ones too — carries the account clients pay into now. A sister
+// company's bills (Poki) are paid into its own account, so they get none.
+// Only what is filled in; null when there is no account number or mobile
+// money number to pay to.
+var BANK_FIELDS = ['accountName', 'accountType', 'accountNumber', 'bankName', 'branch', 'bankAddress', 'swift', 'sortCode', 'momoProvider', 'momoNumber'];
+async function bankDetailsFor(companyId) {
+  if (companyId) {
+    var co = (await pool.query('SELECT code FROM companies WHERE id = $1', [companyId])).rows[0];
+    if (co && co.code !== 'BPL') return null;
+  }
+  var row = (await pool.query('SELECT commercial FROM settings WHERE id = 1')).rows[0];
+  var pd = ((row && row.commercial) || {}).paymentDetails || {};
+  var out = {};
+  BANK_FIELDS.forEach(function (k) { var v = String(pd[k] == null ? '' : pd[k]).trim(); if (v) out[k] = v; });
+  return out.accountNumber || out.momoNumber ? out : null;
 }
 
 // The taxes set up here, for whoever makes quotations, estimates and
@@ -108,4 +128,4 @@ async function removeTaxRate(ctx, id) {
   return true;
 }
 
-module.exports = { get: get, save: save, taxRates: taxRates, addTaxRate: addTaxRate, removeTaxRate: removeTaxRate };
+module.exports = { get: get, save: save, taxRates: taxRates, addTaxRate: addTaxRate, removeTaxRate: removeTaxRate, bankDetailsFor: bankDetailsFor };

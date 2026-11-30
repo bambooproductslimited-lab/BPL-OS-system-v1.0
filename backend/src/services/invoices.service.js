@@ -456,8 +456,15 @@ async function markPaid(ctx, id) {
   return result.invoice;
 }
 
+// The bank account box at the foot of Bamboo Products' invoices, for the
+// invoice preview and the new-invoice preview (commercialSettings.bankDetailsFor).
+async function bankDetails(ctx) {
+  if (!ctx.can('invoice.read')) fail('forbidden', 'Your role does not allow this action (invoice.read).');
+  return { bankDetails: await require('./commercialSettings.service').bankDetailsFor(null) };
+}
+
 module.exports = {
-  list: list, createFromOrder: createFromOrder, createFromQuotation: createFromQuotation, createManual: createManual,
+  bankDetails: bankDetails, list: list, createFromOrder: createFromOrder, createFromQuotation: createFromQuotation, createManual: createManual,
   recordPayment: recordPayment, update: update, remove: remove, voidInvoice: voidInvoice, markPaid: markPaid, revive: revive,
   rowToInvoice: rowToInvoice, rowToPayment: rowToPayment, rowToReceipt: rowToReceipt
 };

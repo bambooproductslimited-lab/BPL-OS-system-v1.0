@@ -115,3 +115,17 @@
 .doc-preview-desc-adjust { font-size: 11px; color: #555; margin-top: 2px; }
 
 .doc-preview-pay-meta { color: #666; font-size: 11px; }
+
+/* The bank account at the foot of an invoice (InvoiceBankBox.jsx). */
+.doc-bank { margin-top: 24px; border: 1px solid #ccc; border-radius: 6px; padding: 12px 14px 10px; break-inside: avoid; page-break-inside: avoid; }
+.doc-bank-title { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b6966; margin-bottom: 8px; }
+.doc-bank-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+.doc-bank-col { margin: 0; }
+.doc-bank-row { display: grid; grid-template-columns: 112px 1fr; gap: 8px; padding: 3px 0; font-size: 12px; }
+.doc-bank-row dt { color: #6b6966; }
+.doc-bank-row dd { margin: 0; color: #1d1d1b; font-weight: 600; overflow-wrap: anywhere; }
+.doc-bank-key dd { letter-spacing: 0.04em; }
+@media (max-width: 560px) {
+  .doc-bank-cols { grid-template-columns: 1fr; }
+  .doc-bank-row { grid-template-columns: 104px 1fr; }
+}

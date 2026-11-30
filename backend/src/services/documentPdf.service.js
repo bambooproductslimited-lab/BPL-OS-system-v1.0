@@ -246,6 +246,39 @@ function section(doc, label, body) {
   doc.font('Helvetica').fontSize(9.5).fillColor(MUTED).text(clean(body), left(doc), doc.y + 4, { width: width(doc), lineGap: 1.5 });
 }
 
+// The bank account to pay into, boxed at the foot of an invoice (shares.service
+// documentView's bankDetails; frontend InvoiceBankBox.jsx): the account on
+// the left, the bank on the right, as on the bank's own confirmation letter.
+var BANK_LEFT = [['accountName', 'Account name'], ['accountNumber', 'Account number'], ['accountType', 'Account type']];
+var BANK_RIGHT = [['bankName', 'Bank'], ['branch', 'Branch'], ['swift', 'SWIFT code'], ['sortCode', 'Sort code'], ['bankAddress', 'Bank address']];
+function bankBox(doc, b) {
+  if (!b) return;
+  var pick = function (spec) { return spec.filter(function (r) { return b[r[0]]; }).map(function (r) { return { label: r[1], value: b[r[0]] }; }); };
+  var cols = [pick(BANK_LEFT), pick(BANK_RIGHT)];
+  if (b.momoNumber) cols[0].push({ label: b.momoProvider || 'Mobile money', value: b.momoNumber });
+  if (!cols[0].length && !cols[1].length) return;
+  var pad = 12, gap = 18, L = left(doc), W = width(doc), colW = (W - pad * 2 - gap) / 2, labelW = 84, valW = colW - labelW;
+  var rowH = function (c) { doc.font('Helvetica-Bold').fontSize(9); return doc.heightOfString(clean(c.value), { width: valW }) + 5; };
+  var colH = cols.map(function (col) { return col.reduce(function (h, c) { return h + rowH(c); }, 0); });
+  var h = pad + 18 + Math.max(colH[0], colH[1]) + pad - 5;
+  room(doc, h + 16);
+  doc.y += 16;
+  var top = doc.y;
+  doc.roundedRect(L, top, W, h, 4).lineWidth(0.8).strokeColor(LINE).stroke();
+  doc.font('Helvetica-Bold').fontSize(8).fillColor(FAINT).text('BANK DETAILS', L + pad, top + pad, { width: W - pad * 2, characterSpacing: 0.6 });
+  cols.forEach(function (col, j) {
+    var x = L + pad + j * (colW + gap), y = top + pad + 18;
+    col.forEach(function (c) {
+      var hh = rowH(c);
+      doc.font('Helvetica').fontSize(8.5).fillColor(FAINT).text(clean(c.label), x, y + 0.5, { width: labelW - 6 });
+      doc.font('Helvetica-Bold').fontSize(9).fillColor(INK).text(clean(c.value), x + labelW, y, { width: valW });
+      y += hh;
+    });
+  });
+  doc.x = L;
+  doc.y = top + h;
+}
+
 // The customer's answer on the link (documentAnswers.service.js): who
 // approved it and when, with the signature they drew; or who declined it.
 function answered(doc, a) {
@@ -359,6 +392,7 @@ async function documentPdf(documentType, documentId) {
   section(doc, 'Notes', v.notes);
   section(doc, 'Terms', v.terms);
   answered(doc, v.answer);
+  if (isInvoice) bankBox(doc, v.bankDetails);
   footer(doc, lh.name + ' · ' + docLabel);
   doc.end();
   return {
@@ -397,4 +431,4 @@ async function receiptPdf(receiptId) {
   };
 }
 
-module.exports = { documentPdf: documentPdf, receiptPdf: receiptPdf, letterheadFor: letterheadFor, money: money, docDate: docDate, clean: clean, adjustmentRows: adjustmentRows };
+module.exports = { documentPdf: documentPdf, receiptPdf: receiptPdf, letterheadFor: letterheadFor, money: money, docDate: docDate, clean: clean, adjustmentRows: adjustmentRows, bankBox: bankBox };

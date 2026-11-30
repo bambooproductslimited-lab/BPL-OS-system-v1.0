@@ -12,6 +12,11 @@ router.get('/', async function (req, res, next) {
   try { res.json(await invoicesService.list(req.ctx)); } catch (e) { next(e); }
 });
 
+// The bank account printed at the foot of every invoice.
+router.get('/bank-details', async function (req, res, next) {
+  try { res.json(await invoicesService.bankDetails(req.ctx)); } catch (e) { next(e); }
+});
+
 // kernel.js: handlers['invoices.createManual'] -> POST /api/invoices
 router.post('/', async function (req, res, next) {
   try { res.status(201).json(await invoicesService.createManual(req.ctx, req.body)); } catch (e) { next(e); }

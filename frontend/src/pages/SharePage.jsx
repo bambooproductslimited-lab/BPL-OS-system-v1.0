@@ -10,6 +10,7 @@ import { docTr, DOCUMENT_INTL_LOCALE } from '../lib/i18n.jsx';
 import { AnswerPanel, PayPanel } from './ShareActions';
 import { SignatureView } from '../components/SignaturePad';
 import '../components/DocPreview.css';
+import InvoiceBankBox from '../components/InvoiceBankBox';
 import './SharePage.css';
 
 // Public, unauthenticated view for a share link generated from the
@@ -249,6 +250,7 @@ export default function SharePage() {
             <p className="doc-preview-terms-body">{doc.terms}</p>
           </div>
         )}
+        {isInvoice && <InvoiceBankBox details={doc.bankDetails} />}
         {doc.answer && doc.answer.action === 'approved' && (
           <div className="doc-preview-notes share-approved">
             <div className="doc-preview-notes-label">{docTr('Approved online')}</div>

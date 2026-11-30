@@ -173,9 +173,12 @@ function defaultCommercial() {
       validityDays: 14,
       invoiceDueDays: 30
     },
+    // Blank until the company's own account is put in (Billing settings →
+    // How clients pay): it prints at the foot of every invoice, so a made-up
+    // one must never stand in for it (migration 0228 cleared the old one).
     paymentDetails: {
-      bankName: 'Ghana Commercial Bank', accountName: 'Bamboo Products Limited', accountNumber: '1021304050607',
-      branch: 'Tema Branch', swift: 'GHCBGHAC', momoProvider: 'MTN Mobile Money', momoNumber: '024 700 1122',
+      bankName: '', accountName: '', accountType: '', accountNumber: '', branch: '', bankAddress: '', swift: '', sortCode: '',
+      momoProvider: '', momoNumber: '',
       instructions: 'Please quote the invoice number as payment reference.'
     }
   };

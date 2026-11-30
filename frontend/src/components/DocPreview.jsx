@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import './DocPreview.css';
 import PrintLayer from './PrintLayer';
 import EmailDocumentDialog from './EmailDocumentDialog';
+import InvoiceBankBox from './InvoiceBankBox';
 
 import { activeIntlLocale, docTr, tr, msg } from '../lib/i18n.jsx';
 import { osOrigin } from '../lib/osOrigin';
@@ -30,7 +31,7 @@ const EXPIRY_OPTIONS = [
   { value: '30', label: msg('30 days') }
 ];
 
-export default function DocPreview({ docLabel, dateLabel, dateValue, heading, subHeading, blocks, items, subtotal, discountRows, taxRows, payments, isPartial, amountPaid, totalLabel, total, notesLabel, notesValue, termsLabel, termsValue, paymentSchedule, documentType, documentId, shareApi, company, onClose }) {
+export default function DocPreview({ docLabel, dateLabel, dateValue, heading, subHeading, blocks, items, subtotal, discountRows, taxRows, payments, isPartial, amountPaid, totalLabel, total, notesLabel, notesValue, termsLabel, termsValue, paymentSchedule, bankDetails, documentType, documentId, shareApi, company, onClose }) {
   const nodeRef = useRef(null);
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState(null);
@@ -260,6 +261,8 @@ export default function DocPreview({ docLabel, dateLabel, dateValue, heading, su
               <p className="doc-preview-terms-body">{termsValue}</p>
             </div>
           )}
+          {/* An invoice's bank account, at its foot (InvoiceBankBox). */}
+          <InvoiceBankBox details={bankDetails} />
           {documentType && documentId && (
             <div className="doc-preview-communication no-print">
               <div className="doc-preview-notes-label">{tr('Communication')}</div>

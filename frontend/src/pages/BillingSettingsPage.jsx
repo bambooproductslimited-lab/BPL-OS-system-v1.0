@@ -25,7 +25,7 @@ import './BillingSettingsPage.css';
 
 const EMPTY = {
   quotationIntro: '', quotationFooter: '', invoiceFooter: '', paymentTerms: '', terms: '', validityDays: '', invoiceDueDays: '', invoiceOnApproval: 'deposit',
-  bankName: '', accountName: '', accountNumber: '', branch: '', swift: '', momoProvider: '', momoNumber: '', instructions: ''
+  bankName: '', accountName: '', accountType: '', accountNumber: '', branch: '', bankAddress: '', swift: '', sortCode: '', momoProvider: '', momoNumber: '', instructions: ''
 };
 function formFrom(s) {
   return {
@@ -33,6 +33,7 @@ function formFrom(s) {
     paymentTerms: s.templates.paymentTerms || '', terms: s.templates.termsAndConditions || '', validityDays: String(s.templates.validityDays || ''), invoiceDueDays: String(s.templates.invoiceDueDays || ''),
     invoiceOnApproval: s.templates.invoiceOnApproval || 'deposit',
     bankName: s.paymentDetails.bankName || '', accountName: s.paymentDetails.accountName || '', accountNumber: s.paymentDetails.accountNumber || '',
+    accountType: s.paymentDetails.accountType || '', bankAddress: s.paymentDetails.bankAddress || '', sortCode: s.paymentDetails.sortCode || '',
     branch: s.paymentDetails.branch || '', swift: s.paymentDetails.swift || '', momoProvider: s.paymentDetails.momoProvider || '',
     momoNumber: s.paymentDetails.momoNumber || '', instructions: s.paymentDetails.instructions || ''
   };
@@ -83,8 +84,8 @@ export default function BillingSettingsPage() {
           invoiceOnApproval: form.invoiceOnApproval
         },
         paymentDetails: {
-          bankName: form.bankName, accountName: form.accountName, accountNumber: form.accountNumber, branch: form.branch,
-          swift: form.swift, momoProvider: form.momoProvider, momoNumber: form.momoNumber, instructions: form.instructions
+          bankName: form.bankName, accountName: form.accountName, accountType: form.accountType, accountNumber: form.accountNumber, branch: form.branch,
+          bankAddress: form.bankAddress, swift: form.swift, sortCode: form.sortCode, momoProvider: form.momoProvider, momoNumber: form.momoNumber, instructions: form.instructions
         }
       });
       setToast(tr('Billing settings saved.'));
@@ -212,7 +213,7 @@ export default function BillingSettingsPage() {
           </div>
         </Section>
 
-        <Section id="bs-pay" title={tr('How clients pay')} sub={tr('Shown at the foot of every invoice. The box on the right is how it prints.')} card>
+        <Section id="bs-pay" title={tr('How clients pay')} sub={tr('The bank details are printed in a box at the foot of every invoice. The box on the right is how it prints.')} card>
           <div className="bs2-pay">
             <div className="tl-form">
               <div className="field">
@@ -232,8 +233,20 @@ export default function BillingSettingsPage() {
                 <input id="bs-acc" className="input" value={form.accountNumber} onChange={set('accountNumber')} maxLength={60} />
               </div>
               <div className="field">
-                <label htmlFor="bs-sw">SWIFT</label>
+                <label htmlFor="bs-at">{tr('Account type')}</label>
+                <input id="bs-at" className="input" value={form.accountType} onChange={set('accountType')} maxLength={60} placeholder={tr('e.g. Current cedi account')} />
+              </div>
+              <div className="field">
+                <label htmlFor="bs-sw">{tr('SWIFT code')}</label>
                 <input id="bs-sw" className="input" value={form.swift} onChange={set('swift')} maxLength={20} />
+              </div>
+              <div className="field">
+                <label htmlFor="bs-sc">{tr('Sort code')}</label>
+                <input id="bs-sc" className="input" value={form.sortCode} onChange={set('sortCode')} maxLength={20} />
+              </div>
+              <div className="field tl-span">
+                <label htmlFor="bs-ba">{tr('Bank address')}</label>
+                <input id="bs-ba" className="input" value={form.bankAddress} onChange={set('bankAddress')} maxLength={300} />
               </div>
               <div className="field">
                 <label htmlFor="bs-mp">{tr('Mobile Money provider')}</label>
@@ -249,13 +262,17 @@ export default function BillingSettingsPage() {
               </div>
             </div>
             <aside className="bs2-slip" aria-label={tr('How it prints')}>
-              <p className="bs2-slip-title">{tr('How to pay')}</p>
+              <p className="bs2-slip-title">{tr('Bank details')}</p>
               {form.bankName || form.accountNumber ? (
                 <dl>
-                  {form.bankName && <><dt>{tr('Bank')}</dt><dd>{form.bankName}{form.branch ? ', ' + form.branch : ''}</dd></>}
                   {form.accountName && <><dt>{tr('Account name')}</dt><dd>{form.accountName}</dd></>}
                   {form.accountNumber && <><dt>{tr('Account number')}</dt><dd className="bs2-mono">{form.accountNumber}</dd></>}
-                  {form.swift && <><dt>SWIFT</dt><dd className="bs2-mono">{form.swift}</dd></>}
+                  {form.accountType && <><dt>{tr('Account type')}</dt><dd>{form.accountType}</dd></>}
+                  {form.bankName && <><dt>{tr('Bank')}</dt><dd>{form.bankName}</dd></>}
+                  {form.branch && <><dt>{tr('Branch')}</dt><dd>{form.branch}</dd></>}
+                  {form.swift && <><dt>{tr('SWIFT code')}</dt><dd className="bs2-mono">{form.swift}</dd></>}
+                  {form.sortCode && <><dt>{tr('Sort code')}</dt><dd className="bs2-mono">{form.sortCode}</dd></>}
+                  {form.bankAddress && <><dt>{tr('Bank address')}</dt><dd>{form.bankAddress}</dd></>}
                 </dl>
               ) : <p className="dk-muted tl-small">{tr('No bank account yet.')}</p>}
               {form.momoNumber ? (
