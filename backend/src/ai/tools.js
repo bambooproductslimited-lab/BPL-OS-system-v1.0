@@ -666,6 +666,98 @@ TOOLS.push({
   }
 });
 
+// Each person's pay as the payroll sheet's staff file has it (Staf ID,
+// Pay Period, Daily Rate, Contribution, Transport Allowance, Comm.
+// Allowance, Skills): set through the same code as Employees → Bring in
+// staff records (employeeRecords.service.js apply), all or nothing.
+var employeeRecords = require('../services/employeeRecords.service');
+var PAY_ROW_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Their employee ID (the sheet\'s Staf ID), e.g. "1049".' },
+    name: { type: 'string', description: 'Their name as the sheet has it; at least one word must match the OS\'s name for that ID.' },
+    pay_cycle: { type: 'string', enum: ['monthly', 'biweekly', 'daily'], description: 'From the sheet\'s Pay Period: "Monthly - 5th" is monthly, "BiWeekly" biweekly, "Daily" daily.' },
+    daily_rate: { type: 'number', description: 'The sheet\'s Daily Rate, unrounded (e.g. 107.6307). They are then paid by the day: a monthly salary in the OS is cleared.' },
+    ssnit_amount: { type: 'number', description: 'The sheet\'s Contribution: the SSNIT they pay each month (5.5% of their salary for SSNIT); 0 for none.' },
+    transport: { type: 'number', description: 'Transport allowance a pay run (0 for none).' },
+    comm: { type: 'number', description: 'Communication allowance a pay run.' },
+    skill: { type: 'number', description: 'Skill allowance a pay run (0 for none).' }
+  },
+  required: ['id', 'name'],
+  additionalProperties: false
+};
+TOOLS.push({
+  name: 'set_staff_pay',
+  kind: 'action',
+  destructive: true, // replaces the pay on their records
+  perm: 'payroll.manage',
+  description: 'Set people\'s pay from the payroll sheet\'s staff file: pay cycle, daily rate (and pay by the day), SSNIT, and the transport, communication and skill allowances. Give each person\'s employee ID and name, and only the values the sheet has. Nothing changes unless every line matches someone in the OS, unless skip_unknown is set, when IDs not in the OS are listed and left out.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      people: { type: 'array', minItems: 1, maxItems: 300, items: PAY_ROW_SCHEMA },
+      skip_unknown: { type: 'boolean', description: 'Leave out IDs no one in the OS has, instead of changing nothing.' }
+    },
+    required: ['people'],
+    additionalProperties: false
+  },
+  prepare: async function (ctx, input) {
+    var rows = Array.isArray(input.people) ? input.people : [];
+    if (!rows.length) fail('invalid', 'Give at least one person.');
+    if (rows.length > 300) fail('invalid', 'At most 300 people at once.');
+    var settings = (await pool.query('SELECT payroll FROM settings WHERE id = 1')).rows[0].payroll || {};
+    var staffRate = Number(settings.ssnitEmployeeRate) || 5.5;
+    var staff = (await pool.query("SELECT id, code, first_name, last_name, basic_salary, allowance, pay_cycle FROM employees WHERE status <> 'terminated'")).rows;
+    var byCode = {};
+    staff.forEach(function (e) { byCode[String(e.code).toUpperCase()] = e; });
+    var problems = [], left = [], lines = [], changes = [], seen = {};
+    var r2 = function (n) { return Math.round(Number(n) * 100) / 100; };
+    rows.forEach(function (x, i) {
+      var id = String(x.id || '').trim().toUpperCase();
+      var where = 'Line ' + (i + 1) + ' (' + (id || '?') + ', ' + (x.name || '?') + ')';
+      var e = byCode[id];
+      if (!e) { if (input.skip_unknown) left.push(id + ' ' + (x.name || '')); else problems.push(where + ': no one in the OS has ID ' + id + '.'); return; }
+      if (seen[e.id]) { problems.push(where + ': ' + id + ' is on another line too.'); return; }
+      seen[e.id] = true;
+      var full = e.first_name + ' ' + e.last_name;
+      var theirs = employeeCodes.words(full), given = employeeCodes.words(x.name);
+      if (!given.some(function (w) { return theirs.indexOf(w) >= 0; })) { problems.push(where + ': ' + id + ' is ' + full + ' in the OS.'); return; }
+      var c = { employeeId: e.id }, said = [];
+      if (x.pay_cycle) { c.payCycle = x.pay_cycle; if (x.pay_cycle !== e.pay_cycle) said.push(x.pay_cycle); }
+      if (x.daily_rate !== undefined && x.daily_rate !== null) {
+        if (!(x.daily_rate >= 0)) { problems.push(where + ': the daily rate must be zero or more.'); return; }
+        c.dailyRate = Math.round(x.daily_rate * 10000) / 10000;
+        if (e.basic_salary != null) { c.payByDay = true; said.push(c.dailyRate + ' a day instead of a monthly salary of ' + r2(Number(e.basic_salary) + Number(e.allowance || 0)).toFixed(2)); }
+        else said.push(c.dailyRate + ' a day');
+      }
+      if (x.ssnit_amount !== undefined && x.ssnit_amount !== null) {
+        if (!(x.ssnit_amount >= 0)) { problems.push(where + ': the SSNIT amount must be zero or more.'); return; }
+        c.ssnitSalary = r2(x.ssnit_amount / (staffRate / 100));
+        said.push(x.ssnit_amount ? 'SSNIT ' + r2(x.ssnit_amount).toFixed(2) : 'no SSNIT');
+      }
+      [['transport', 'transportAllowance'], ['comm', 'commAllowance'], ['skill', 'skillAllowance']].forEach(function (k) {
+        if (x[k[0]] === undefined || x[k[0]] === null) return;
+        if (!(x[k[0]] >= 0)) { problems.push(where + ': ' + k[0] + ' must be zero or more.'); return; }
+        c[k[1]] = r2(x[k[0]]);
+        if (x[k[0]]) said.push(k[0] + ' ' + r2(x[k[0]]).toFixed(2));
+      });
+      changes.push(c);
+      lines.push(full + ' (' + e.code + ')' + (said.length ? ': ' + said.join(', ') : ''));
+    });
+    if (problems.length) fail('invalid', 'Nothing was changed. ' + problems.join(' '));
+    if (!changes.length) fail('invalid', 'No one on the list is in the OS.');
+    return {
+      summary: 'Set the pay of ' + changes.length + (changes.length === 1 ? ' person' : ' people') + ' from the payroll sheet: ' + lines.join('; ') + '.' +
+        (left.length ? ' Not in the OS, left out: ' + left.join(', ') + '.' : ''),
+      payload: { changes: changes }
+    };
+  },
+  execute: async function (ctx, payload) {
+    var r = await employeeRecords.apply(ctx, payload.changes);
+    return { message: r.updated + (r.updated === 1 ? ' person\'s pay set' : ' people\'s pay set') + (r.unchanged ? ', ' + r.unchanged + ' already as the sheet has it' : '') + '.' };
+  }
+});
+
 // A day of the daily stock sheet, from the Finish Inventory workbook's day
 // tab (productImport.service.js previewDayRows / commitDayRows — the same
 // reading and matching as Products & inventory → Import).

@@ -152,7 +152,7 @@ function RunSheet({ run, slips }) {
   const cols = [
     { key: 'in', label: tr('Days In'), cell: (s) => days(s.daysWorked - (s.holidaysPaid || 0)) },
     ...(any((s) => s.holidaysPaid) ? [{ key: 'hol', label: tr('Holidays'), cell: (s) => (s.holidaysPaid ? days(s.holidaysPaid) : '') }] : []),
-    { key: 'bonus', label: tr('Bonus Days'), cell: (s) => (s.bonusDays + s.daysAdded ? days(s.bonusDays + s.daysAdded) : '') },
+    { key: 'bonus', label: tr('Bonus Days'), cell: (s) => (s.bonusDays + s.daysAdded + (s.attendanceBonus || 0) ? days(s.bonusDays + s.daysAdded + (s.attendanceBonus || 0)) : '') },
     ...(any((s) => s.lateDays) ? [{ key: 'late', label: tr('Late'), cell: (s) => (s.lateDays ? '−' + days(s.lateDays) : '') }] : []),
     { key: 'base', label: tr('Base Pay'), sum: (s) => s.basicPay + s.allowancePay },
     { key: 'tr', label: tr('Transport'), sum: (s) => s.transportPay },
@@ -424,7 +424,10 @@ export default function PayrollPage() {
     setRulesBusy(true);
     setError(null);
     try {
-      const r = await api.put('/payroll/settings', { periodStartDay: Number(rulesForm.periodStartDay), transportMinDays: Number(rulesForm.transportMinDays), commAllowance: rulesForm.commAllowance === '' ? 0 : Number(rulesForm.commAllowance) });
+      const r = await api.put('/payroll/settings', {
+        periodStartDay: Number(rulesForm.periodStartDay), transportMinDays: Number(rulesForm.transportMinDays), commAllowance: rulesForm.commAllowance === '' ? 0 : Number(rulesForm.commAllowance),
+        commMinDaysBiweekly: Number(rulesForm.commMinDaysBiweekly || 0), fullAttendanceBonus: Number(rulesForm.fullAttendanceBonus || 0)
+      });
       setRules(r); setRulesForm(r);
       setToast(tr('Pay rules saved.'));
     } catch (err) {
@@ -436,7 +439,7 @@ export default function PayrollPage() {
   // As the payroll sheet lays it out, then the rest of each payslip.
   function exportRun(run) {
     const rows = [[tr('Report group'), tr('ID'), tr('Employee'), tr('Days in'), tr('Bonus days'), tr('Days added'), tr('Late days'), tr('Public holidays'), tr('Days paid'), tr('Daily rate'), tr('Base pay'), tr('Transport allowance'), tr('Comm. allowance'), tr('Skill'), tr('Overtime'), tr('IOU'), 'SSNIT', 'PAYE', tr('PAYE paid by'), tr('Net pay'), tr('SSNIT (employer)'), tr('Salary for SSNIT'), tr('SSNIT number'), tr('TIN'), tr('Company'), tr('Department')]]
-      .concat(sheetRows(run).map((s) => [reportGroup(s, run.cycle), s.employeeCode, s.employeeName, s.daysWorked - (s.holidaysPaid || 0), s.bonusDays, s.daysAdded, s.lateDays, s.holidaysPaid || 0, s.paidDays, s.payBasis === 'salary' ? '' : s.dailyRate,
+      .concat(sheetRows(run).map((s) => [reportGroup(s, run.cycle), s.employeeCode, s.employeeName, s.daysWorked - (s.holidaysPaid || 0), s.bonusDays + (s.attendanceBonus || 0), s.daysAdded, s.lateDays, s.holidaysPaid || 0, s.paidDays, s.payBasis === 'salary' ? '' : s.dailyRate,
         Math.round((s.basicPay + s.allowancePay) * 100) / 100, s.transportPay, s.commPay, s.skillPay, s.overtimePay || 0, s.advanceDeduction || 0, s.ssnitEmployee, s.payeTax, s.payeByCompany ? tr('Company') : tr('Employee'), s.netPay, s.ssnitEmployer,
         s.ssnitSalary == null ? '' : s.ssnitSalary, s.ssnitNumber || '', s.tin || '', s.companyName, s.departmentName]));
     downloadCsv(run.runNo + '.csv', rowsToCsv(rows));
@@ -657,7 +660,11 @@ export default function PayrollPage() {
               <input className="input" type="number" min="0" max="31" step="1" value={rulesForm.transportMinDays} disabled={!canManage} onChange={(e) => setRulesForm({ ...rulesForm, transportMinDays: e.target.value })} /></label>
             <label className="field"><span>{tr('Communication allowance for the monthly cycle')}</span>
               <input className="input" type="number" min="0" step="0.01" value={rulesForm.commAllowance} disabled={!canManage} onChange={(e) => setRulesForm({ ...rulesForm, commAllowance: e.target.value })} /></label>
-            {canManage && <button type="button" className="btn btn-primary" disabled={rulesBusy || (rules && String(rules.periodStartDay) === String(rulesForm.periodStartDay) && String(rules.transportMinDays) === String(rulesForm.transportMinDays) && String(rules.commAllowance) === String(rulesForm.commAllowance))} onClick={saveRules}>{rulesBusy ? tr('Saving…') : tr('Save')}</button>}
+            <label className="field"><span>{tr('Every two weeks: communication from this many days in')}</span>
+              <input className="input" type="number" min="0" max="14" step="1" value={rulesForm.commMinDaysBiweekly} disabled={!canManage} onChange={(e) => setRulesForm({ ...rulesForm, commMinDaysBiweekly: e.target.value })} /></label>
+            <label className="field"><span>{tr('Every two weeks: bonus days for coming every day')}</span>
+              <input className="input" type="number" min="0" max="5" step="0.5" value={rulesForm.fullAttendanceBonus} disabled={!canManage} onChange={(e) => setRulesForm({ ...rulesForm, fullAttendanceBonus: e.target.value })} /></label>
+            {canManage && <button type="button" className="btn btn-primary" disabled={rulesBusy || (rules && ['periodStartDay', 'transportMinDays', 'commAllowance', 'commMinDaysBiweekly', 'fullAttendanceBonus'].every((k) => String(rules[k]) === String(rulesForm[k])))} onClick={saveRules}>{rulesBusy ? tr('Saving…') : tr('Save')}</button>}
           </div>
           <p className="dk-muted tl-small">{Number(rulesForm.periodStartDay) > 1
             ? tr('A month\'s pay runs from day {a} of one month to day {b} of the next.', { a: Number(rulesForm.periodStartDay), b: Number(rulesForm.periodStartDay) - 1 })
@@ -780,7 +787,7 @@ export default function PayrollPage() {
                             <button type="button" className="btn btn-secondary" onClick={() => setEditingSlip(null)}>{tr('Cancel')}</button>
                           </span>
                         ) : [
-                          ...(s.bonusDays || s.daysAdded || s.lateDays ? [[tr('{d} days in', { d: days(s.daysWorked) }), s.bonusDays ? tr('+{n} bonus', { n: days(s.bonusDays) }) : '', s.daysAdded ? tr('+{n} added', { n: days(s.daysAdded) }) : '', s.lateDays ? tr('−{n} late', { n: days(s.lateDays) }) : ''].filter(Boolean).join(' ')] : []),
+                          ...(s.bonusDays || s.daysAdded || s.lateDays || s.attendanceBonus ? [[tr('{d} days in', { d: days(s.daysWorked) }), s.attendanceBonus ? tr('+{n} for coming every day', { n: days(s.attendanceBonus) }) : '', s.bonusDays ? tr('+{n} bonus', { n: days(s.bonusDays) }) : '', s.daysAdded ? tr('+{n} added', { n: days(s.daysAdded) }) : '', s.lateDays ? tr('−{n} late', { n: days(s.lateDays) }) : ''].filter(Boolean).join(' ')] : []),
                           s.payBasis === 'salary'
                             ? (s.amountsEdited
                               ? tr('basic {basic} + allowance {allowance}, set for this run', { basic: money(s.basicPay), allowance: money(s.allowancePay) })

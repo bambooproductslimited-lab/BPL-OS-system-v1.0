@@ -64,7 +64,7 @@ test('the sheet\'s rules: read, set, and refused when out of range', async funct
   await assert.rejects(payroll.setSettings(boss, { commAllowance: -1 }), function (e) { return e.code === 'invalid'; });
   await assert.rejects(payroll.setSettings(Object.assign({}, boss, { can: function (p) { return p === 'payroll.read'; } }), { periodStartDay: 27 }), function (e) { return e.code === 'forbidden'; });
   var s = await payroll.setSettings(boss, { periodStartDay: 27, transportMinDays: 10, commAllowance: 10 });
-  assert.deepEqual(s, { periodStartDay: 27, transportMinDays: 10, commAllowance: 10 });
+  assert.deepEqual([s.periodStartDay, s.transportMinDays, s.commAllowance], [27, 10, 10]);
   assert.deepEqual(await payroll.settings(boss), s);
 });
 

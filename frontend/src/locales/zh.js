@@ -19310,7 +19310,6 @@ export default {
   "Transport allowance": "交通补贴",
   "Comm. allowance": "通讯补贴",
   "Skill": "技能",
-  "The payroll sheet's staff file works too: its Staf ID, Daily Rate, Contribution, Transport Allowance, Comm. Allowance and Skills columns are read. Download it from Google Sheets as Microsoft Excel (.xlsx).": "工资表的员工文件也可以：会读取其中的 Staf ID、Daily Rate、Contribution、Transport Allowance、Comm. Allowance 和 Skills 列。请从 Google 表格下载为 Microsoft Excel (.xlsx)。",
   "Paid by the day from now on: the monthly salary of {amount} goes.": "从现在起按日计薪：{amount} 的月薪将取消。",
   "Transport allowance (GHS)": "交通补贴（GHS）",
   "Communication allowance (GHS)": "通讯补贴（GHS）",
@@ -19374,4 +19373,8 @@ export default {
   "Makes one payslip for each person ticked below, with days worked taken from Attendance for the period. Set who is paid monthly and who every two weeks in the list.": "为下方勾选的每个人生成一张工资单，工作天数取自该期间的考勤。在列表中设置谁按月发薪、谁每两周发薪。",
   "Pay 1 person": "为 1 人发薪",
   "Pay {n} people": "为 {n} 人发薪",
+  "+{n} for coming every day": "+{n}（全勤）",
+  "Every two weeks: bonus days for coming every day": "每两周：全勤奖励天数",
+  "Every two weeks: communication from this many days in": "每两周：出勤满多少天发通讯补贴",
+  "The payroll sheet's staff file works too: its Staf ID, Pay Period, Daily Rate, Contribution, Transport Allowance, Comm. Allowance and Skills columns are read. Download it from Google Sheets as Microsoft Excel (.xlsx).": "工资表的员工文件也可以：会读取其中的 Staf ID、Pay Period、Daily Rate、Contribution、Transport Allowance、Comm. Allowance 和 Skills 列。请从 Google 表格下载为 Microsoft Excel (.xlsx)。",
 };

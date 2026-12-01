@@ -19310,7 +19310,6 @@ export default {
   "Transport allowance": "Indemnité de transport",
   "Comm. allowance": "Indemnité de communication",
   "Skill": "Compétence",
-  "The payroll sheet's staff file works too: its Staf ID, Daily Rate, Contribution, Transport Allowance, Comm. Allowance and Skills columns are read. Download it from Google Sheets as Microsoft Excel (.xlsx).": "Le fichier du personnel de la feuille de paie fonctionne aussi : ses colonnes Staf ID, Daily Rate, Contribution, Transport Allowance, Comm. Allowance et Skills sont lues. Téléchargez-le depuis Google Sheets au format Microsoft Excel (.xlsx).",
   "Paid by the day from now on: the monthly salary of {amount} goes.": "Payé à la journée désormais : le salaire mensuel de {amount} est retiré.",
   "Transport allowance (GHS)": "Indemnité de transport (GHS)",
   "Communication allowance (GHS)": "Indemnité de communication (GHS)",
@@ -19374,4 +19373,8 @@ export default {
   "Makes one payslip for each person ticked below, with days worked taken from Attendance for the period. Set who is paid monthly and who every two weeks in the list.": "Crée un bulletin pour chaque personne cochée ci-dessous, avec les jours travaillés pris dans les présences de la période. Indiquez dans la liste qui est payé au mois et qui toutes les deux semaines.",
   "Pay 1 person": "Payer 1 personne",
   "Pay {n} people": "Payer {n} personnes",
+  "+{n} for coming every day": "+{n} pour être venu chaque jour",
+  "Every two weeks: bonus days for coming every day": "Toutes les deux semaines : jours bonus pour être venu chaque jour",
+  "Every two weeks: communication from this many days in": "Toutes les deux semaines : communication à partir de ce nombre de jours de présence",
+  "The payroll sheet's staff file works too: its Staf ID, Pay Period, Daily Rate, Contribution, Transport Allowance, Comm. Allowance and Skills columns are read. Download it from Google Sheets as Microsoft Excel (.xlsx).": "Le fichier du personnel de la feuille de paie fonctionne aussi : ses colonnes Staf ID, Pay Period, Daily Rate, Contribution, Transport Allowance, Comm. Allowance et Skills sont lues. Téléchargez-le depuis Google Sheets au format Microsoft Excel (.xlsx).",
 };

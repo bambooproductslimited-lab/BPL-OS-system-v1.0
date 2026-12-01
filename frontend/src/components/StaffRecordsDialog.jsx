@@ -13,7 +13,8 @@ import './SetEmployeeIdsDialog.css';
 // whose styles it shares.
 
 const TONE = { match: 'good', maybe: 'warn', several: 'warn', none: 'muted' };
-const FIELDS = ['ssnitSalary', 'ssnitNumber', 'ghanaCard', 'tin', 'dailyRate', 'transportAllowance', 'commAllowance', 'skillAllowance'];
+const FIELDS = ['ssnitSalary', 'ssnitNumber', 'ghanaCard', 'tin', 'payCycle', 'dailyRate', 'transportAllowance', 'commAllowance', 'skillAllowance'];
+const CYCLE_LABEL = { monthly: 'Monthly', biweekly: 'Every two weeks', daily: 'Daily' };
 const AMOUNTS = ['ssnitSalary', 'dailyRate', 'transportAllowance', 'commAllowance', 'skillAllowance'];
 
 function differs(field, now, value) {
@@ -104,8 +105,8 @@ export default function StaffRecordsDialog({ onClose, onDone }) {
 
   const label = (s) => ({ match: tr('Matches'), maybe: tr('Check'), several: tr('Same name twice'), none: tr('Not in the OS') })[s];
   const fieldLabel = (f) => ({ ssnitSalary: tr('Salary for SSNIT'), ssnitAmount: tr('SSNIT'), ssnitNumber: tr('SSNIT number'), ghanaCard: tr('Ghana Card'), tin: tr('TIN'),
-    dailyRate: tr('Daily rate'), transportAllowance: tr('Transport allowance'), commAllowance: tr('Comm. allowance'), skillAllowance: tr('Skill') })[f];
-  const shown = (f, v) => (f === 'ssnitSalary' ? (Number(v) === 0 ? tr('None (no SSNIT)') : money(v))
+    dailyRate: tr('Daily rate'), transportAllowance: tr('Transport allowance'), commAllowance: tr('Comm. allowance'), skillAllowance: tr('Skill'), payCycle: tr('Pay cycle') })[f];
+  const shown = (f, v) => (f === 'payCycle' ? tr(CYCLE_LABEL[v] || v) : f === 'ssnitSalary' ? (Number(v) === 0 ? tr('None (no SSNIT)') : money(v))
     : f === 'dailyRate' ? money(v) + (Math.round(Number(v) * 100) / 100 !== Number(v) ? ' (' + Number(v) + ')' : '')
       : AMOUNTS.includes(f) ? money(v) : v);
   const problemText = (x) => (x.why === 'twice'
@@ -123,7 +124,7 @@ export default function StaffRecordsDialog({ onClose, onDone }) {
         {!result ? (
           <>
             <p className="dialog-body">{tr('Choose your HR sheet (.xlsx): a row per person with their name, and any of SSNIT ID, GH Card, TIN and SSNIT (the amount they pay each month). Empty or N/A cells are skipped. You will see who each row matches and what changes before anything is saved.')}</p>
-            <p className="dialog-body dk-muted">{tr('The payroll sheet\'s staff file works too: its Staf ID, Daily Rate, Contribution, Transport Allowance, Comm. Allowance and Skills columns are read. Download it from Google Sheets as Microsoft Excel (.xlsx).')}</p>
+            <p className="dialog-body dk-muted">{tr('The payroll sheet\'s staff file works too: its Staf ID, Pay Period, Daily Rate, Contribution, Transport Allowance, Comm. Allowance and Skills columns are read. Download it from Google Sheets as Microsoft Excel (.xlsx).')}</p>
             <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files[0] || null)} aria-label={tr('Staff sheet')} />
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={onClose}>{tr('Cancel')}</button>

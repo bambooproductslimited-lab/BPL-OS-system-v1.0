@@ -54,18 +54,28 @@ function sheetRules(payroll) {
   return {
     periodStartDay: start >= 1 && start <= 28 ? start : 1,
     transportMinDays: p.transportMinDays == null || p.transportMinDays === '' ? 10 : Math.max(0, Number(p.transportMinDays) || 0),
-    commAllowance: Math.max(0, Math.round((Number(p.commAllowance) || 0) * 100) / 100)
+    commAllowance: Math.max(0, Math.round((Number(p.commAllowance) || 0) * 100) / 100),
+    // Every two weeks (migration 0232): communication from this many days
+    // in, and bonus days for coming every day of the run.
+    commMinDaysBiweekly: Math.max(0, Math.round(Number(p.commMinDaysBiweekly) || 0)),
+    fullAttendanceBonus: Math.max(0, Number(p.fullAttendanceBonus) || 0)
   };
+}
+// The bonus for coming every day of a two-week run (the sheet: 14 days in,
+// one more day's pay).
+function attendanceBonus(rules, cycle, daysIn, periodStart, periodEnd) {
+  return cycle === 'biweekly' && rules.fullAttendanceBonus > 0 && daysIn >= periodDays(periodStart, periodEnd) ? rules.fullAttendanceBonus : 0;
 }
 // The allowances on one payslip: transport for someone in for at least
 // transportMinDays days, communication (their own, or the company's for
 // the monthly cycle) and skill; none for someone paid for no day.
-function allowancesFor(emp, rules, daysIn, paidDays) {
+function allowancesFor(emp, rules, daysIn, paidDays, cycle) {
   if (!(paidDays > 0)) return { transport: 0, comm: 0, skill: 0 };
   var r2 = function (n) { return Math.round(Number(n || 0) * 100) / 100; };
+  var commDue = !(cycle === 'biweekly' && daysIn < rules.commMinDaysBiweekly);
   return {
     transport: emp.transport_allowance != null && daysIn >= rules.transportMinDays ? r2(emp.transport_allowance) : 0,
-    comm: emp.comm_allowance != null ? r2(emp.comm_allowance) : emp.pay_cycle === 'monthly' ? rules.commAllowance : 0,
+    comm: !commDue ? 0 : emp.comm_allowance != null ? r2(emp.comm_allowance) : emp.pay_cycle === 'monthly' ? rules.commAllowance : 0,
     skill: r2(emp.skill_allowance)
   };
 }
@@ -113,7 +123,8 @@ function rowToPayslip(r, extra) {
     // The days typed in on top of those counted, the days paid for, and
     // the allowances (migration 0231).
     bonusDays: Number(r.bonus_days || 0), daysAdded: Number(r.days_added || 0), lateDays: Number(r.late_days || 0),
-    paidDays: Math.max(0, Math.round((Number(r.days_worked) + Number(r.bonus_days || 0) + Number(r.days_added || 0) - Number(r.late_days || 0)) * 100) / 100),
+    paidDays: Math.max(0, Math.round((Number(r.days_worked) + Number(r.bonus_days || 0) + Number(r.days_added || 0) - Number(r.late_days || 0)) * 100) / 100) + Number(r.attendance_bonus || 0),
+    attendanceBonus: Number(r.attendance_bonus || 0),
     transportPay: Number(r.transport_pay || 0), commPay: Number(r.comm_pay || 0), skillPay: Number(r.skill_pay || 0)
   }, extra || {});
 }
@@ -235,7 +246,7 @@ function slipValues(f) {
   return [f.days.daysWorked, f.dailyRate, s.grossPay, s.ssnitEmployee, s.ssnitEmployer, s.taxableIncome, s.payeTax, f.net, s.payeByCompany,
     b.basis, s.basicPay, s.allowancePay, b.monthlyBasic, b.monthlyAllowance, b.workingDays, b.monthWorkingDays, f.days.holidaysPaid, f.ssnitMonthly,
     f.advance, f.ot.hours, f.ot.pay, f.days.unpaidDays == null ? null : JSON.stringify(f.days.unpaidDays),
-    f.adj.bonusDays, f.adj.daysAdded, f.adj.lateDays, s.transportPay, s.commPay, s.skillPay];
+    f.adj.bonusDays, f.adj.daysAdded, f.adj.lateDays, s.transportPay, s.commPay, s.skillPay, f.attendanceBonus];
 }
 
 // One employee as a pay run reads them.
@@ -286,11 +297,13 @@ async function countDays(db, emp, periodStart, periodEnd) {
 // approved overtime not paid yet (attached to the run) and the salary
 // advance repaid (the sheet's IOU). adj: the days typed in on top of those
 // counted (adjustmentsOf), kept when a run is counted again.
-async function slipFigures(client, emp, runId, periodStart, periodEnd, adj) {
+async function slipFigures(client, emp, runId, periodStart, periodEnd, adj, cycle) {
   adj = adj || { bonusDays: 0, daysAdded: 0, lateDays: 0 };
   var rules = sheetRules(await getPayrollSettings(client));
   var days = await countDays(client, emp, periodStart, periodEnd);
-  var paidDays = paidDaysOf(days.daysWorked, adj);
+  var daysIn = days.daysWorked - days.holidaysPaid;
+  var bonus = attendanceBonus(rules, cycle || emp.pay_cycle, daysIn, periodStart, periodEnd);
+  var paidDays = Math.round((paidDaysOf(days.daysWorked, adj) + bonus) * 100) / 100;
   var dailyRate = Number(emp.daily_rate);
   var basis = { basis: 'daily', monthlyBasic: null, monthlyAllowance: null, workingDays: null, monthWorkingDays: null };
   var pay = { basic: dailyRate * paidDays, allowance: 0 };
@@ -301,7 +314,7 @@ async function slipFigures(client, emp, runId, periodStart, periodEnd, adj) {
       allowance: salaryShare(basis.monthlyAllowance, paidDays, days.workingDays, days.monthWorkingDays)
     };
   }
-  var extras = allowancesFor(emp, rules, days.daysWorked - days.holidaysPaid, paidDays);
+  var extras = allowancesFor(emp, rules, daysIn, paidDays, cycle || emp.pay_cycle);
   pay.transport = extras.transport; pay.comm = extras.comm; pay.skill = extras.skill;
   var ssnitMonthly = emp.ssnit_salary != null ? Number(emp.ssnit_salary) : days.salaried ? Number(emp.basic_salary) : null;
   var ot = await overtime.forSlip(client, emp, runId, periodEnd);
@@ -309,7 +322,7 @@ async function slipFigures(client, emp, runId, periodStart, periodEnd, adj) {
   var slip = await computeSlipFields(client, pay, periodScaleFor(periodStart, periodEnd), emp.pays_staff_paye, ssnitOnFor(ssnitMonthly, paidDays, periodStart, periodEnd));
   // A salary advance being repaid comes off the take-home pay (advances.service.js).
   var advance = await advances.forSlip(client, emp.id, slip.netPay);
-  return { days: days, adj: adj, dailyRate: days.salaried ? 0 : dailyRate, basis: basis, slip: slip, ssnitMonthly: ssnitMonthly, advance: advance, ot: ot,
+  return { days: days, adj: adj, attendanceBonus: bonus, dailyRate: days.salaried ? 0 : dailyRate, basis: basis, slip: slip, ssnitMonthly: ssnitMonthly, advance: advance, ot: ot,
     net: Math.round((slip.netPay - advance) * 100) / 100 };
 }
 
@@ -529,12 +542,12 @@ async function create(ctx, p) {
 
     for (var i = 0; i < people.length; i++) {
       var emp = people[i];
-      var f = await slipFigures(client, emp, run.id, periodStart, periodEnd);
+      var f = await slipFigures(client, emp, run.id, periodStart, periodEnd, null, cycle);
       await client.query(
         'INSERT INTO payslips (pay_run_id, employee_id, days_worked, daily_rate, gross_pay, ssnit_employee, ssnit_employer, taxable_income, paye_tax, net_pay, paye_by_company, ' +
         'pay_basis, basic_pay, allowance_pay, monthly_basic, monthly_allowance, working_days, month_working_days, holidays_paid, ssnit_salary, advance_deduction, overtime_hours, overtime_pay, unpaid_days, ' +
-        'bonus_days, days_added, late_days, transport_pay, comm_pay, skill_pay) ' +
-        'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)',
+        'bonus_days, days_added, late_days, transport_pay, comm_pay, skill_pay, attendance_bonus) ' +
+        'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)',
         [run.id, emp.id].concat(slipValues(f))
       );
     }
@@ -575,7 +588,10 @@ async function editSlip(ctx, payRunId, employeeId, daysWorked, amounts) {
   amounts = amounts || {};
   var kept = function (k, col) { return amounts[k] === undefined ? Number(slip[col]) : amounts[k]; };
   var adj = adjustmentsOf({ bonusDays: kept('bonusDays', 'bonus_days'), daysAdded: kept('daysAdded', 'days_added'), lateDays: kept('lateDays', 'late_days') });
-  var paidDays = paidDaysOf(days, adj);
+  var rules = sheetRules(await getPayrollSettings(pool));
+  var daysIn = days - Number(slip.holidays_paid || 0);
+  var bonus = attendanceBonus(rules, run.cycle, daysIn, run.period_start, run.period_end);
+  var paidDays = Math.round((paidDaysOf(days, adj) + bonus) * 100) / 100;
 
   // Salaried: basic and allowance typed for this run, or else worked out
   // again from the monthly amounts for the days paid. Daily: days x rate.
@@ -603,7 +619,7 @@ async function editSlip(ctx, payRunId, employeeId, daysWorked, amounts) {
   // The allowances, from their record as it is now: transport for the days
   // in (counted or typed, less the public holidays).
   var emp = (await pool.query(EMP_SQL + 'WHERE e.id = $1', [employeeId])).rows[0];
-  var extras = allowancesFor(emp || {}, sheetRules(await getPayrollSettings(pool)), days - Number(slip.holidays_paid || 0), paidDays > 0 || pay.basic > 0 ? Math.max(paidDays, 1) : 0);
+  var extras = allowancesFor(emp || {}, rules, daysIn, paidDays > 0 || pay.basic > 0 ? Math.max(paidDays, 1) : 0, run.cycle);
   pay.transport = extras.transport; pay.comm = extras.comm; pay.skill = extras.skill;
   pay.overtime = Number(slip.overtime_pay || 0);
   var periodScale = periodScaleFor(run.period_start, run.period_end);
@@ -617,10 +633,10 @@ async function editSlip(ctx, payRunId, employeeId, daysWorked, amounts) {
   await pool.query(
     'UPDATE payslips SET days_worked = $1, gross_pay = $2, ssnit_employee = $3, ssnit_employer = $4, taxable_income = $5, paye_tax = $6, net_pay = $7, ' +
     'basic_pay = $8, allowance_pay = $9, amounts_edited = $10, advance_deduction = $12, days_edited = $13, ' +
-    'bonus_days = $14, days_added = $15, late_days = $16, transport_pay = $17, comm_pay = $18, skill_pay = $19 WHERE id = $11',
+    'bonus_days = $14, days_added = $15, late_days = $16, transport_pay = $17, comm_pay = $18, skill_pay = $19, attendance_bonus = $20 WHERE id = $11',
     [days, computed.grossPay, computed.ssnitEmployee, computed.ssnitEmployer, computed.taxableIncome, computed.payeTax, Math.round((computed.netPay - advance) * 100) / 100,
       computed.basicPay, computed.allowancePay, edited, slip.id, advance, daysEdited,
-      adj.bonusDays, adj.daysAdded, adj.lateDays, computed.transportPay, computed.commPay, computed.skillPay]
+      adj.bonusDays, adj.daysAdded, adj.lateDays, computed.transportPay, computed.commPay, computed.skillPay, bonus]
   );
   var said = edited ? 'Changed basic/allowance' : adj.bonusDays || adj.daysAdded || adj.lateDays ? 'Adjusted days worked, bonus or late days' : 'Adjusted days worked';
   await audit(pool, ctx, 'payroll.editSlip', 'pay_run', payRunId, said + ' in ' + run.run_no + '.');
@@ -684,6 +700,16 @@ async function setSettings(ctx, p) {
     if (!(Number.isInteger(t) && t >= 0 && t <= 31)) fail('invalid', 'Days in for transport must be a whole number from 0 to 31.');
     next.transportMinDays = t;
   }
+  if (p.commMinDaysBiweekly !== undefined) {
+    var cm = Number(p.commMinDaysBiweekly);
+    if (!(Number.isInteger(cm) && cm >= 0 && cm <= 14)) fail('invalid', 'Days in for communication must be a whole number from 0 to 14.');
+    next.commMinDaysBiweekly = cm;
+  }
+  if (p.fullAttendanceBonus !== undefined) {
+    var fb = Number(p.fullAttendanceBonus);
+    if (!(fb >= 0 && fb <= 5)) fail('invalid', 'The bonus for coming every day is from 0 to 5 days.');
+    next.fullAttendanceBonus = Math.round(fb * 100) / 100;
+  }
   if (p.commAllowance !== undefined) {
     var c = p.commAllowance === '' || p.commAllowance === null ? 0 : Number(p.commAllowance);
     if (!(c >= 0)) fail('invalid', 'The communication allowance must be an amount of zero or more.');
@@ -723,11 +749,11 @@ async function recount(ctx, payRunId, who) {
       await client.query("UPDATE overtime_requests SET pay_run_id = NULL, amount = NULL, updated_at = now() WHERE pay_run_id = $1 AND employee_id = $2 AND status = 'approved'", [payRunId, emp.id]);
       // The days typed in on top stay; the counted days are counted again.
       var f = await slipFigures(client, emp, payRunId, periodStart, periodEnd,
-        { bonusDays: Number(slips[i].bonus_days), daysAdded: Number(slips[i].days_added), lateDays: Number(slips[i].late_days) });
+        { bonusDays: Number(slips[i].bonus_days), daysAdded: Number(slips[i].days_added), lateDays: Number(slips[i].late_days) }, run.cycle);
       await client.query(
         'UPDATE payslips SET days_worked = $3, daily_rate = $4, gross_pay = $5, ssnit_employee = $6, ssnit_employer = $7, taxable_income = $8, paye_tax = $9, net_pay = $10, paye_by_company = $11, ' +
         'pay_basis = $12, basic_pay = $13, allowance_pay = $14, monthly_basic = $15, monthly_allowance = $16, working_days = $17, month_working_days = $18, holidays_paid = $19, ssnit_salary = $20, ' +
-        'advance_deduction = $21, overtime_hours = $22, overtime_pay = $23, unpaid_days = $24, bonus_days = $25, days_added = $26, late_days = $27, transport_pay = $28, comm_pay = $29, skill_pay = $30, ' +
+        'advance_deduction = $21, overtime_hours = $22, overtime_pay = $23, unpaid_days = $24, bonus_days = $25, days_added = $26, late_days = $27, transport_pay = $28, comm_pay = $29, skill_pay = $30, attendance_bonus = $31, ' +
         'amounts_edited = false, days_edited = false, counted_at = clock_timestamp() ' +
         'WHERE pay_run_id = $1 AND employee_id = $2',
         [payRunId, emp.id].concat(slipValues(f)));
