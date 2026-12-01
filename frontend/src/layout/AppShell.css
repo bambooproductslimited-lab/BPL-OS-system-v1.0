@@ -126,6 +126,8 @@
 .shell-nav-items { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.22s ease; }
 .shell-nav-items-in { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; }
 .shell-nav-group.is-closed .shell-nav-items { grid-template-rows: 0fr; }
+/* A small heading inside a group where its items change section (navModel.js). */
+.shell-nav-section { display: block; padding: 10px 12px 3px 14px; font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.55; }
 .shell-nav-group.is-closed .shell-nav-items-in { visibility: hidden; padding-bottom: 0; transition: visibility 0s linear 0.22s, padding 0.22s ease; }
 @media (prefers-reduced-motion: reduce) {
   .shell-nav-items, .shell-nav-chevron, .shell-nav-group.is-closed .shell-nav-items-in { transition: none; }
@@ -356,6 +358,7 @@
   .shell-nav-group.is-closed .shell-nav-items-in { visibility: visible; padding-bottom: 0; }
   .shell-nav-items-in { padding-bottom: 0; }
   .shell-nav-label { display: none; }
+  .shell-nav-section { display: none; }
   .shell-nav-item { justify-content: center; padding: 10px 0; }
   .shell-user { padding: 10px 0; align-items: center; }
   .shell-user-text { display: none; }

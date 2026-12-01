@@ -228,6 +228,7 @@ app.use('/api/maint-work-orders', maintenanceWorkOrdersRoutes);
 // Purchase orders to suppliers and bamboo farmers (purchaseOrders.service.js).
 app.use('/api/purchase-orders', purchaseOrdersRoutes);
 app.use('/api/bills', require('./routes/bills.routes'));
+app.use('/api/finance-home', require('./routes/financeHome.routes'));
 app.use('/api/statements', require('./routes/statements.routes'));
 app.use('/api/cashflow', require('./routes/cashflow.routes'));
 app.use('/api/advances', require('./routes/advances.routes'));

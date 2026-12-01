@@ -106,6 +106,7 @@ import AssistantPage from './pages/AssistantPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 import PokiDashboardPage from './pages/PokiDashboardPage';
 import PokiUnitPage from './pages/PokiUnitPage';
+import FinanceHomePage from './pages/FinanceHomePage';
 import PokiPropertiesPage from './pages/PokiPropertiesPage';
 import PokiTenantsPage from './pages/PokiTenantsPage';
 import PokiBookingsPage from './pages/PokiBookingsPage';
@@ -162,7 +163,7 @@ const BUILT_SCREENS = {
   myspace: MySpacePage, tasks: WorkOrdersPage, projects: ProjectsPage, announcements: AnnouncementsPage,
   documents: DocumentsPage, messages: MessagesPage, suppliers: SuppliersPage, inventory: InventoryPage, stocksheet: StockSheetPage, stocksummary: StockSummaryPage, reminders: RemindersPage,
   assets: AssetsPage, waybills: WaybillsPage, toolroom: ToolRoomPage, itdevices: ItDevicesPage, restaurant: RestaurantsPage, restaurantcrm: RestaurantCrmPage, owner: OwnerPage, bills: BillsPage, statements: StatementsPage, cashflow: CashFlowPage, advances: AdvancesPage, vehicles: VehiclesPage, bank: BankPage, budgets: BudgetsPage, reviews: ReviewsPage, recruitment: RecruitmentPage, training: TrainingPage, onboarding: OnboardingPage, safety: SafetyPage, discipline: DisciplinePage, quality: QualityPage, voice: VoicePage, goals: GoalsPage, ppe: PpePage, licences: LicencesPage, kilns: KilnsPage, bom: BomPage, scorecards: ScorecardsPage, policies: PoliciesPage, 'production-jobs': ProductionJobsPage, outgrowers: OutgrowersPage, power: PowerPage, rfqs: RfqPage, 'monthly-report': ManagementReportPage, overtime: OvertimePage, agreements: AgreementsPage, 'id-cards': StaffCardsPage, warranty: WarrantyPage, exports: ExportsPage, returns: ReturnsPage, depreciation: DepreciationPage, visitors: VisitorsPage, 'report-problem': ReportProblemPage, 'purchase-orders': PurchaseOrdersPage, production: ProductionPage, procurement: ProcurementPage, approvals: ApprovalsPage,
-  expenses: ExpensesPage, expensesheets: ExpenseSheetsPage, reports: ReportsPage, financialreports: FinancialReportsPage, financedash: FinanceDashboardPage, payroll: PayrollPage, customers: CustomersPage,
+  expenses: ExpensesPage, expensesheets: ExpenseSheetsPage, reports: ReportsPage, financialreports: FinancialReportsPage, financedash: FinanceDashboardPage, financehome: FinanceHomePage, payroll: PayrollPage, customers: CustomersPage,
   catalog: CatalogPage, shoporders: ShopOrdersPage, bplvisits: VisitsPage, paymentlinks: PaymentLinksPage, contracts: ContractsPage, estimates: EstimatesPage, quotations: QuotationsPage, invoices: InvoicesPage,
   payments: PaymentsPage, receipts: ReceiptsPage, qioverview: QIOverviewPage, billingsettings: BillingSettingsPage,
   marketing: MarketingDashboardPage, socialtracker: SocialTrackerPage, salesorders: SalesOrdersPage, roles: RolesPage, users: UsersPage,

@@ -172,39 +172,45 @@ export const NAV_GROUPS = [
     { key: 'contracts', label: msg('Contracts'), perm: 'quotation.read', icon: 'pen' },
     { key: 'billingsettings', label: msg('Settings'), perm: 'settings.manage', icon: 'gear' }
   ] },
+  // Finance under small headings (section: drawn in the menu where it
+  // changes), Finance home first: what is waiting, and where everything is,
+  // in plain words (pages/FinanceHomePage.jsx).
   { label: msg('Finance'), items: [
+    { key: 'financehome', label: msg('Finance home'), perm: ['report.read', 'payroll.read', 'bill.read', 'expense.request', 'expensesheet.read.all', 'expensesheet.manage', 'bank.manage', 'returns.manage', 'advance.manage', 'agreement.manage', 'invoice.read'], icon: 'home' },
     { key: 'financedash', label: msg('Finance dashboard'), perm: 'report.read', icon: 'chart' },
-    { key: 'payroll', label: msg('Payroll'), perm: 'payroll.read', icon: 'cash' },
+    // What we owe suppliers, BPL and the restaurants (pages/BillsPage.jsx).
+    { key: 'bills', label: msg('Bills to pay'), perm: 'bill.read', icon: 'receipt', section: msg('Money in & out') },
     // Spending company money: each officer's float as their own running
     // sheet (pages/expenseSheets), and anyone who paid from their own pocket
     // records it there too. The older expense claims stay reachable as
     // history (hidden: a route and a page title, not in the menu).
-    { key: 'expensesheets', label: msg('Expenses'), perm: ['expense.request', 'expensesheet.read.all', 'expensesheet.manage'], icon: 'cash' },
+    { key: 'expensesheets', label: msg('Expenses'), perm: ['expense.request', 'expensesheet.read.all', 'expensesheet.manage'], icon: 'cash', section: msg('Money in & out') },
     { key: 'expenses', label: msg('Expense claims'), perm: 'expense.request', icon: 'receipt', hidden: true },
-    // What we owe suppliers, BPL and the restaurants (pages/BillsPage.jsx).
-    { key: 'bills', label: msg('Bills to pay'), perm: 'bill.read', icon: 'receipt' },
-    // Leases and contracts, their notice dates and renewals (pages/AgreementsPage.jsx).
-    { key: 'agreements', label: msg('Leases and contracts'), perm: 'agreement.manage', icon: 'folder' },
-    // The next 13 weeks of money in and out, by company (pages/CashFlowPage.jsx).
-    { key: 'cashflow', label: msg('Cash flow forecast'), perm: 'report.read', icon: 'chart' },
-    // Each month's budget by category against what was spent (pages/BudgetsPage.jsx).
-    { key: 'budgets', label: msg('Budgets'), perm: 'report.read', icon: 'target' },
-    // Bank statements matched to the money recorded (pages/BankPage.jsx).
-    { key: 'bank', label: msg('Bank reconciliation'), perm: 'bank.manage', icon: 'building' },
-    // PAYE, SSNIT, VAT and withholding by month; what the assets are still
-    // worth (pages/ReturnsPage, DepreciationPage).
-    { key: 'returns', label: msg('Statutory returns'), perm: 'returns.manage', icon: 'document' },
-    { key: 'depreciation', label: msg('Depreciation'), perm: ['asset.read', 'report.read'], icon: 'chart' },
+    { key: 'reminders', label: msg('Payment reminders'), perm: ['invoice.read', 'poki.read', 'poki.manage'], icon: 'bell', section: msg('Money in & out') },
+    // Sales reps' commission on paid-up deals (the CRM's figures; crm.read).
+    { key: 'crmcommissions', label: msg('Commissions'), perm: 'crm.read', icon: 'cash', section: msg('Money in & out') },
+    { key: 'payroll', label: msg('Payroll'), perm: 'payroll.read', icon: 'cash', section: msg('Staff pay') },
     // Staff asking for part of their pay early, repaid from payroll
     // (pages/AdvancesPage.jsx); staff ask from My space.
-    { key: 'advances', label: msg('Salary advances'), perm: 'advance.manage', icon: 'cash' },
-    // Sales reps' commission on paid-up deals (the CRM's figures; crm.read).
-    { key: 'crmcommissions', label: msg('Commissions'), perm: 'crm.read', icon: 'cash' },
-    { key: 'reminders', label: msg('Payment reminders'), perm: ['invoice.read', 'poki.read', 'poki.manage'], icon: 'bell' },
-    { key: 'reports', label: msg('Reports'), perm: 'report.read', icon: 'chart' },
-    { key: 'financialreports', label: msg('Financial reports'), perm: 'report.read', icon: 'chart' },
-    // The month for the owners as a PDF, emailed (pages/ManagementReportPage.jsx).
-    { key: 'monthly-report', label: msg('Monthly report'), perm: 'report.read', icon: 'document' }
+    { key: 'advances', label: msg('Salary advances'), perm: 'advance.manage', icon: 'cash', section: msg('Staff pay') },
+    // Bank statements matched to the money recorded (pages/BankPage.jsx).
+    { key: 'bank', label: msg('Bank reconciliation'), perm: 'bank.manage', icon: 'building', section: msg('Bank & planning') },
+    // The next 13 weeks of money in and out, by company (pages/CashFlowPage.jsx).
+    { key: 'cashflow', label: msg('Cash flow forecast'), perm: 'report.read', icon: 'chart', section: msg('Bank & planning') },
+    // Each month's budget by category against what was spent (pages/BudgetsPage.jsx).
+    { key: 'budgets', label: msg('Budgets'), perm: 'report.read', icon: 'target', section: msg('Bank & planning') },
+    // PAYE, SSNIT, VAT and withholding by month; what the assets are still
+    // worth (pages/ReturnsPage, DepreciationPage).
+    { key: 'returns', label: msg('Statutory returns'), perm: 'returns.manage', icon: 'document', section: msg('Tax & records') },
+    { key: 'depreciation', label: msg('Depreciation'), perm: ['asset.read', 'report.read'], icon: 'chart', section: msg('Tax & records') },
+    // Leases and contracts, their notice dates and renewals (pages/AgreementsPage.jsx).
+    { key: 'agreements', label: msg('Leases and contracts'), perm: 'agreement.manage', icon: 'folder', section: msg('Tax & records') },
+    // How a company did over a period (pages/ReportsPage.jsx); the
+    // statements (pages/FinancialReportsPage.jsx); the month for the owners
+    // as a PDF, emailed (pages/ManagementReportPage.jsx).
+    { key: 'reports', label: msg('Period summary'), perm: 'report.read', icon: 'chart', section: msg('Reports') },
+    { key: 'financialreports', label: msg('Profit & loss and balance sheet'), perm: 'report.read', icon: 'chart', section: msg('Reports') },
+    { key: 'monthly-report', label: msg('Monthly report for the owners'), perm: 'report.read', icon: 'document', section: msg('Reports') }
   ] },
   { label: msg('Insights'), items: [
     { key: 'salesorders', label: msg('Sales orders'), perm: 'sales.read', icon: 'cart' }

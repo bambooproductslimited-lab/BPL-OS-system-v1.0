@@ -128,7 +128,7 @@ export default function ReportsPage() {
 
       <FxHero theme="reports" art="chart"
         eyebrow={tr('Finance')}
-        title={tr('Reports')}
+        title={tr('Period summary')}
         sub={tr('How {company} did over {period}: what was invoiced and collected, what is still owed, and what went out on expenses and payroll.', { company: d.company.name, period: periodText })}
         actions={<button type="button" className="fnx-pill is-main" onClick={exportCsv}><Icon name="layers" /> {tr('Download CSV')}</button>}
         side={<FxRing value={share} size={160} tone={share !== null && share < 0.6 ? 'warn' : ''} big={share === null ? '—' : Math.round(share * 100) + '%'} label={tr('collected')} sub={tr('of what was invoiced in the period')} />}

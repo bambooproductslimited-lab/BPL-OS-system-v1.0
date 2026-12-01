@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { NAV_GROUPS, ALL_NAV_ITEMS } from './navModel';
@@ -124,16 +124,19 @@ export default function AppShell() {
                 </button>
                 <div className="shell-nav-items" id={listId}>
                   <div className="shell-nav-items-in">
-                    {visibleItems.map((item) => (
-                      <NavLink
-                        key={item.key}
-                        to={'/' + item.key}
-                        className={({ isActive }) => 'shell-nav-item' + (isActive ? ' is-active' : '')}
-                        title={tr(item.label)}
-                      >
-                        <span className="shell-nav-icon"><Icon name={item.icon} /></span>
-                        <span className="shell-nav-label">{tr(item.label)}</span>
-                      </NavLink>
+                    {visibleItems.map((item, i) => (
+                      <Fragment key={item.key}>
+                        {/* A small heading where an item's section changes (navModel.js section). */}
+                        {item.section && (i === 0 || visibleItems[i - 1].section !== item.section) && <span className="shell-nav-section">{tr(item.section)}</span>}
+                        <NavLink
+                          to={'/' + item.key}
+                          className={({ isActive }) => 'shell-nav-item' + (isActive ? ' is-active' : '')}
+                          title={tr(item.label)}
+                        >
+                          <span className="shell-nav-icon"><Icon name={item.icon} /></span>
+                          <span className="shell-nav-label">{tr(item.label)}</span>
+                        </NavLink>
+                      </Fragment>
                     ))}
                   </div>
                 </div>
