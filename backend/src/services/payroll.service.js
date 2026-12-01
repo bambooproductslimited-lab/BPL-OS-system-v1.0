@@ -475,17 +475,10 @@ async function create(ctx, p) {
     companyName = companyRes.rows[0].name;
   }
 
-  // Two runs on the same cycle over overlapping days would pay the same
-  // people twice: refused when either run covers every company, or both
-  // cover this one.
-  var clash = await pool.query(
-    'SELECT run_no, period_start, period_end FROM pay_runs WHERE cycle = $1 AND period_start <= $3 AND period_end >= $2 ' +
-    'AND ($4::uuid IS NULL OR company_id IS NULL OR company_id = $4) LIMIT 1',
-    [cycle, periodStart, periodEnd, companyId]);
-  if (clash.rows[0]) {
-    var c0 = clash.rows[0];
-    fail('conflict', c0.run_no + ' already pays the ' + cycle + ' staff for ' + String(c0.period_start).slice(0, 10) + ' to ' + String(c0.period_end).slice(0, 10) + '. Pick days it doesn\'t cover, or delete it if it is still a draft.');
-  }
+  // Only the people chosen for this run (p.employeeIds), when given: each
+  // must be active on this cycle (and at this company).
+  var chosen = p.employeeIds == null ? null : [].concat(p.employeeIds).map(String);
+  if (chosen && !chosen.length) fail('invalid', 'Choose at least one person for this run.');
 
   var employeesRes = companyId
     ? await pool.query(
@@ -497,8 +490,33 @@ async function create(ctx, p) {
         "SELECT e.id, e.daily_rate, e.hourly_rate, e.basic_salary, e.allowance, e.ssnit_salary, e.work_days, to_char(e.hire_date, 'YYYY-MM-DD') AS hire_date, e.pay_cycle, e.transport_allowance, e.comm_allowance, e.skill_allowance, c.id AS company_id, coalesce(c.pays_staff_paye, false) AS pays_staff_paye FROM employees e " +
         "LEFT JOIN departments d ON d.id = e.department_id LEFT JOIN companies c ON c.id = d.company_id " +
         "WHERE e.status = 'active' AND e.pay_cycle = $1", [cycle]);
-  if (!employeesRes.rows.length) {
+  var people = employeesRes.rows;
+  if (chosen) {
+    var onCycle = {};
+    people.forEach(function (e) { onCycle[e.id] = true; });
+    var wrong = chosen.filter(function (id) { return !onCycle[id]; });
+    if (wrong.length) {
+      var who = (await pool.query("SELECT first_name || ' ' || last_name AS n FROM employees WHERE id::text = ANY($1::text[]) ORDER BY 1", [wrong])).rows.map(function (r) { return r.n; });
+      fail('invalid', (who.length ? who.join(', ') : 'Someone chosen') + (wrong.length === 1 ? ' is' : ' are') + ' not active on the ' + cycle + ' pay cycle' + (companyName ? ' at ' + companyName : '') + '. Change their pay cycle first.');
+    }
+    people = people.filter(function (e) { return chosen.indexOf(e.id) >= 0; });
+  }
+  if (!people.length) {
     fail('invalid', 'No active employees are on the ' + cycle + ' pay cycle' + (companyName ? ' at ' + companyName : '') + '.');
+  }
+  // Nobody is paid twice for the same days: not on another run of any
+  // cycle that covers any of them. Two runs of one month for different
+  // people (the monthly staff, the officers) are fine.
+  var twice = (await pool.query(
+    "SELECT pr.run_no, array_agg(e.first_name || ' ' || e.last_name ORDER BY e.first_name, e.last_name) AS names FROM payslips p " +
+    'JOIN pay_runs pr ON pr.id = p.pay_run_id JOIN employees e ON e.id = p.employee_id ' +
+    'WHERE pr.period_start <= $2 AND pr.period_end >= $1 AND p.employee_id = ANY($3::uuid[]) GROUP BY pr.run_no ORDER BY pr.run_no',
+    [periodStart, periodEnd, people.map(function (e) { return e.id; })])).rows;
+  if (twice.length) {
+    fail('conflict', twice.map(function (t) {
+      var n = t.names.length;
+      return t.run_no + ' already pays ' + (n > 4 ? t.names.slice(0, 3).join(', ') + ' and ' + (n - 3) + ' more' : t.names.join(', '));
+    }).join('; ') + ' for some of these days. Leave them off this run, or delete that run if it is still a draft.');
   }
 
   var newId = await withTransaction(async function (client) {
@@ -509,8 +527,8 @@ async function create(ctx, p) {
     );
     var run = runRes.rows[0];
 
-    for (var i = 0; i < employeesRes.rows.length; i++) {
-      var emp = employeesRes.rows[i];
+    for (var i = 0; i < people.length; i++) {
+      var emp = people[i];
       var f = await slipFigures(client, emp, run.id, periodStart, periodEnd);
       await client.query(
         'INSERT INTO payslips (pay_run_id, employee_id, days_worked, daily_rate, gross_pay, ssnit_employee, ssnit_employer, taxable_income, paye_tax, net_pay, paye_by_company, ' +
@@ -523,7 +541,7 @@ async function create(ctx, p) {
 
     await audit(client, ctx, 'payroll.create', 'pay_run', run.id,
       'Created ' + cycle + ' pay run ' + run.run_no + ' for ' + periodStart + ' to ' + periodEnd +
-      (companyName ? ' — ' + companyName : '') + ' (' + employeesRes.rows.length + ' employees).');
+      (companyName ? ' — ' + companyName : '') + ' (' + people.length + ' employees' + (chosen ? ', chosen' : '') + ').');
     return run.id;
   });
 
@@ -607,6 +625,42 @@ async function editSlip(ctx, payRunId, employeeId, daysWorked, amounts) {
   var said = edited ? 'Changed basic/allowance' : adj.bonusDays || adj.daysAdded || adj.lateDays ? 'Adjusted days worked, bonus or late days' : 'Adjusted days worked';
   await audit(pool, ctx, 'payroll.editSlip', 'pay_run', payRunId, said + ' in ' + run.run_no + '.');
   return get(ctx, payRunId);
+}
+
+// payroll.eligible — who could be on a new run: every active employee (at
+// one company, if given) with their pay cycle, and the run that already
+// pays them for some of the days, if any (from periodStart to periodEnd).
+// The New pay run dialog ticks those on the run's cycle and lets their
+// cycle be changed there.
+async function eligible(ctx, q) {
+  if (!ctx.can('payroll.manage')) fail('forbidden', 'Your role does not allow this action (payroll.manage).');
+  q = q || {};
+  var from = q.periodStart ? V.date(q.periodStart, 'Period start') : null;
+  var to = q.periodEnd ? V.date(q.periodEnd, 'Period end') : null;
+  var params = [], where = ["e.status = 'active'"];
+  if (q.companyId) { params.push(q.companyId); where.push('d.company_id::text = $' + params.length); }
+  var rows = (await pool.query(
+    'SELECT e.id, e.code, e.first_name, e.last_name, e.position_title, e.pay_cycle, e.basic_salary, e.daily_rate, ' +
+    'd.name AS department_name, c.id AS company_id, c.name AS company_name, c.code AS company_code ' +
+    'FROM employees e LEFT JOIN departments d ON d.id = e.department_id LEFT JOIN companies c ON c.id = d.company_id ' +
+    'WHERE ' + where.join(' AND ') + ' ORDER BY e.first_name, e.last_name', params)).rows;
+  var paid = {};
+  if (from && to && rows.length) {
+    (await pool.query(
+      'SELECT p.employee_id, pr.id, pr.run_no, pr.cycle, pr.period_start, pr.period_end, pr.status FROM payslips p JOIN pay_runs pr ON pr.id = p.pay_run_id ' +
+      'WHERE pr.period_start <= $2 AND pr.period_end >= $1 AND p.employee_id = ANY($3::uuid[]) ORDER BY pr.period_start',
+      [from, to, rows.map(function (r) { return r.id; })])).rows.forEach(function (r) {
+      if (!paid[r.employee_id]) paid[r.employee_id] = { runId: r.id, runNo: r.run_no, cycle: r.cycle, periodStart: r.period_start, periodEnd: r.period_end, status: r.status };
+    });
+  }
+  return rows.map(function (r) {
+    return {
+      id: r.id, code: r.code, name: (r.first_name + ' ' + r.last_name).trim(), positionTitle: r.position_title || '',
+      departmentName: r.department_name || null, companyId: r.company_id || null, companyName: r.company_name || null, companyCode: r.company_code || null,
+      payCycle: r.pay_cycle, paidBy: r.basic_salary != null ? 'salary' : 'day', dailyRate: Number(r.daily_rate || 0),
+      onRun: paid[r.id] || null
+    };
+  });
 }
 
 // payroll.settings / setSettings — the payroll sheet's rules (sheetRules):
@@ -766,5 +820,5 @@ async function setPayePolicy(ctx, companyId, pays) {
 
 module.exports = {
   payePolicy: payePolicy, setPayePolicy: setPayePolicy,
-  list: list, get: get, create: create, editSlip: editSlip, recount: recount, settings: settings, setSettings: setSettings, approve: approve, markPaid: markPaid, remove: remove, payslipHistory: payslipHistory,
+  list: list, get: get, create: create, editSlip: editSlip, recount: recount, settings: settings, setSettings: setSettings, eligible: eligible, approve: approve, markPaid: markPaid, remove: remove, payslipHistory: payslipHistory,
   rowToPayslip: rowToPayslip };

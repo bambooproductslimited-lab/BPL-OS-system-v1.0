@@ -35,7 +35,7 @@ import './PayrollPage.css';
 // (payroll.service.js create), so nobody is paid twice for the same days.
 
 const STEPS = [{ key: 'draft', label: msg('Draft') }, { key: 'approved', label: msg('Approved') }, { key: 'paid', label: msg('Paid') }];
-const CYCLES = [['monthly', msg('Monthly')], ['biweekly', msg('Biweekly')], ['daily', msg('Daily')]];
+const CYCLES = [['monthly', msg('Monthly')], ['biweekly', msg('Every two weeks')], ['daily', msg('Daily')]];
 
 function readPref(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
 function writePref(key, value) { try { localStorage.setItem(key, value); } catch { /* remembered for this visit only */ } }
@@ -89,6 +89,60 @@ function Mark({ name, size = 36 }) {
 }
 
 const EMPTY_FORM = { cycle: 'monthly', periodStart: '', periodEnd: '', payDate: todayIso(), companyId: '' };
+
+// Who is on a new run: each active person with a tick (on this run) and
+// their pay cycle, which can be changed here. Only those on the run's cycle
+// can be ticked; someone already paid for these days by another run is
+// shown with it and left off.
+function RunPeople({ people, cycle, pick, setPick, tab, setTab, search, setSearch, setCycle, busy }) {
+  const count = (c) => people.filter((p) => p.payCycle === c).length;
+  const tabs = [['cycle', tr('On this run\'s cycle'), count(cycle)], ...CYCLES.filter(([k]) => k !== cycle).map(([k, l]) => [k, tr(l), count(k)]), ['all', tr('Everyone'), people.length]];
+  const can = (p) => p.payCycle === cycle && !p.onRun;
+  // Those who can be on the run first; those already paid for these days last.
+  const shown = people.filter((p) => (tab === 'all' ? true : tab === 'cycle' ? p.payCycle === cycle : p.payCycle === tab) && matchesQuery(search, p.name, p.code, p.departmentName, p.companyName, p.positionTitle))
+    .sort((a, b) => (can(b) - can(a)) || (!!a.onRun - !!b.onRun) || a.name.localeCompare(b.name));
+
+  const ticked = Object.keys(pick).length;
+  const all = (on) => setPick((cur) => { const next = { ...cur }; shown.forEach((p) => { if (on && can(p)) next[p.id] = true; if (!on) delete next[p.id]; }); return next; });
+  return (
+    <div className="prl-people">
+      <div className="prl-people-head">
+        <strong>{tr('Who is on this run')}</strong>
+        <span className="dk-muted tl-small">{ticked === 1 ? tr('1 person ticked') : tr('{n} people ticked', { n: ticked })}</span>
+        <div className="prl-people-search"><SearchInput value={search} onChange={setSearch} placeholder={tr('Search people…')} /></div>
+      </div>
+      <div className="ppl-view prl-people-tabs" role="tablist" aria-label={tr('Pay cycle')}>
+        {tabs.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}<span className="prl-tab-n">{n}</span></button>)}
+      </div>
+      {shown.some(can) && (
+        <div className="prl-people-tools">
+          <button type="button" className="prl-link" onClick={() => all(true)}>{tr('Tick all shown')}</button>
+          <button type="button" className="prl-link" onClick={() => all(false)}>{tr('Untick all shown')}</button>
+        </div>
+      )}
+      <ul className="prl-people-list">
+        {shown.map((p) => (
+          <li key={p.id} className={pick[p.id] ? 'is-on' : ''}>
+            <label className="prl-person">
+              <input type="checkbox" checked={!!pick[p.id]} disabled={!can(p)} onChange={(e) => setPick((cur) => { const next = { ...cur }; if (e.target.checked) next[p.id] = true; else delete next[p.id]; return next; })} />
+              <span className="prl-person-main">
+                <b>{p.name}</b>
+                <small className="dk-muted">{[p.code, p.departmentName, p.companyName].filter(Boolean).join(' · ')}</small>
+                {p.onRun
+                  ? <small className="pk-owe">{tr('Already paid for these days on {run}', { run: p.onRun.runNo })}</small>
+                  : p.payCycle !== cycle && <small className="dk-muted">{tr('Set their cycle to {cycle} to add them.', { cycle: cycleLabel(cycle) })}</small>}
+              </span>
+            </label>
+            <select className="input prl-person-cycle" value={p.payCycle} disabled={busy === p.id} onChange={(e) => setCycle(p, e.target.value)} aria-label={tr('Pay cycle of {name}', { name: p.name })}>
+              {CYCLES.map(([k, l]) => <option key={k} value={k}>{tr(l)}</option>)}
+            </select>
+          </li>
+        ))}
+        {!shown.length && <li className="prl-people-none dk-muted">{tr('Nobody here.')}</li>}
+      </ul>
+    </div>
+  );
+}
 
 // One run laid out as the payroll sheet: a row a person under their report
 // group, a total for each group and for the run.
@@ -150,6 +204,13 @@ export default function PayrollPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [dialogError, setDialogError] = useState(null);
+  // Who is on a new run: everyone who could be (payroll.eligible), the ones
+  // ticked, and the list's tab and search.
+  const [people, setPeople] = useState(null);
+  const [pick, setPick] = useState({});
+  const [peopleTab, setPeopleTab] = useState('cycle');
+  const [peopleSearch, setPeopleSearch] = useState('');
+  const [cycleBusy, setCycleBusy] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const [activeRun, setActiveRun] = useState(null);
@@ -230,12 +291,45 @@ export default function PayrollPage() {
     setForm({ ...EMPTY_FORM, cycle: cycle || 'monthly', periodStart: lm.start, periodEnd: lm.end, payDate: lm.pay < todayIso() ? todayIso() : lm.pay, companyId: companyFilter });
     setDialogOpen(true);
   }
+  // The people who could be on the run, as the cycle, company and days are
+  // chosen; those on its cycle and not already paid for the days ticked.
+  useEffect(() => {
+    if (!dialogOpen) { setPeople(null); return undefined; }
+    let live = true;
+    const qs = new URLSearchParams();
+    if (form.companyId) qs.set('companyId', form.companyId);
+    if (form.periodStart && form.periodEnd && form.periodEnd >= form.periodStart) { qs.set('periodStart', form.periodStart); qs.set('periodEnd', form.periodEnd); }
+    api.get('/payroll/eligible?' + qs.toString()).then((list) => {
+      if (!live) return;
+      setPeople(list);
+      const next = {};
+      list.forEach((p) => { if (p.payCycle === form.cycle && !p.onRun) next[p.id] = true; });
+      setPick(next);
+    }).catch((err) => { if (live) { setPeople(null); setDialogError(err.message); } });
+    return () => { live = false; };
+  }, [dialogOpen, form.companyId, form.periodStart, form.periodEnd, form.cycle]);
+  // A person's pay cycle, changed here and on their record.
+  async function setCycle(p, payCycle) {
+    setCycleBusy(p.id);
+    setDialogError(null);
+    try {
+      await api.patch('/employees/' + p.id, { payCycle });
+      setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, payCycle } : x)));
+      setEmployees((list) => list.map((x) => (x.id === p.id ? { ...x, payCycle } : x)));
+      setPick((cur) => { const next = { ...cur }; if (payCycle === form.cycle && !p.onRun) next[p.id] = true; else delete next[p.id]; return next; });
+    } catch (err) {
+      setDialogError(err.message);
+    } finally {
+      setCycleBusy(null);
+    }
+  }
   async function handleSubmit(e) {
     e.preventDefault();
     setSaving(true);
     setDialogError(null);
     try {
-      const created = await api.post('/payroll/runs', form);
+      const body = people ? { ...form, employeeIds: Object.keys(pick) } : form;
+      const created = await api.post('/payroll/runs', body);
       setToast(tr('{runNo} created with {n} payslip(s).', { runNo: created.runNo, n: created.payslips.length }));
       setDialogOpen(false);
       await load();
@@ -751,7 +845,7 @@ export default function PayrollPage() {
         <div className="dialog-backdrop" onClick={() => !saving && setDialogOpen(false)}>
           <form className="dialog tl-dialog" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
             <h2>{tr('New pay run')}</h2>
-            <p className="dk-muted tl-small">{tr('Makes one payslip for every active employee on the cycle, with days worked taken from Attendance for the period.')}</p>
+            <p className="dk-muted tl-small">{tr('Makes one payslip for each person ticked below, with days worked taken from Attendance for the period. Set who is paid monthly and who every two weeks in the list.')}</p>
             {dialogError && <div className="error-banner">{dialogError}</div>}
             <div className="tl-form">
               <div className="field tl-span">
@@ -783,10 +877,17 @@ export default function PayrollPage() {
             {form.periodEnd && form.periodEnd >= todayIso() && (
               <p className="prl-stale is-small" role="status"><Icon name="warn" /><span>{tr('This period isn\'t over until the end of {date}. Days from today on have no attendance yet, so they would be paid as not worked. Make the run after the period ends, or count it again from Attendance then.', { date: fmtDate(form.periodEnd) })}</span></p>
             )}
-            <p className={'tl-small ' + (newStaff.length ? 'dk-muted' : 'pk-owe')}>{newStaff.length === 1 ? tr('1 active employee is on this cycle.') : tr('{n} active employees are on this cycle.', { n: newStaff.length })}</p>
+            {people ? (
+              <RunPeople people={people} cycle={form.cycle} pick={pick} setPick={setPick} tab={peopleTab} setTab={setPeopleTab}
+                search={peopleSearch} setSearch={setPeopleSearch} setCycle={setCycle} busy={cycleBusy} />
+            ) : (
+              <p className={'tl-small ' + (newStaff.length ? 'dk-muted' : 'pk-owe')}>{newStaff.length === 1 ? tr('1 active employee is on this cycle.') : tr('{n} active employees are on this cycle.', { n: newStaff.length })}</p>
+            )}
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setDialogOpen(false)}>{tr('Cancel')}</button>
-              <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? tr('Generating…') : tr('Generate pay run')}</button>
+              <button type="submit" className="btn btn-primary" disabled={saving || (people && !Object.keys(pick).length)}>
+                {saving ? tr('Generating…') : people ? (Object.keys(pick).length === 1 ? tr('Pay 1 person') : tr('Pay {n} people', { n: Object.keys(pick).length })) : tr('Generate pay run')}
+              </button>
             </div>
           </form>
         </div>

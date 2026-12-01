@@ -24,6 +24,11 @@ router.get('/settings', async function (req, res, next) {
 router.put('/settings', async function (req, res, next) {
   try { res.json(await payrollService.setSettings(req.ctx, req.body)); } catch (e) { next(e); }
 });
+// Who could be on a new run, with their pay cycle and any run already
+// paying them for those days.
+router.get('/eligible', async function (req, res, next) {
+  try { res.json(await payrollService.eligible(req.ctx, req.query)); } catch (e) { next(e); }
+});
 router.get('/payslips', async function (req, res, next) {
   try { res.json(await payrollService.payslipHistory(req.ctx, req.query.employeeId, req.query.from, req.query.to)); } catch (e) { next(e); }
 });
