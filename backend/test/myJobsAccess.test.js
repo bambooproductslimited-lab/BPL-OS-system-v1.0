@@ -100,9 +100,8 @@ test('signed in with a kiosk code: own jobs only, no permissions; done needs a p
   assert.equal((await call('GET', '/api/myjobs/jobs/' + notMine.id, undefined, token)).status, 404, 'someone else\'s job is not there');
   assert.equal((await call('GET', '/api/myjobs/mine')).status, 401, 'no sign-in, nothing');
   assert.equal((await call('GET', '/api/myjobs/mine', undefined, 'f'.repeat(64))).status, 401);
-  r = await call('POST', '/api/myjobs/jobs/' + mine.id + '/status', { status: 'completed' }, token);
-  assert.equal(r.status, 400);
-  assert.match(r.data.error.message, /photo of the finished work/);
+  r = await call('POST', '/api/myjobs/jobs/' + mine.id + '/status', { status: 'completed', photos: ['data:image/png;base64,bm90IGEgcGhvdG8='] }, token);
+  assert.equal(r.status, 400, 'something that is not a photo is refused');
   r = await call('POST', '/api/myjobs/jobs/' + mine.id + '/status', { status: 'completed', photos: [PHOTO], note: 'Zqpin done' }, token);
   assert.equal(r.status, 200);
   assert.equal(r.data.status, 'completed');
@@ -251,7 +250,7 @@ test('the two switches: someone sees and works on every job; then gives jobs out
   assert.equal(r.status, 200, 'they work on it');
   assert.equal(r.data.status, 'in_progress');
   assert.equal((await call('POST', '/api/myjobs/jobs/' + other.id + '/status', { status: 'cancelled' }, wt)).status, 403, 'but do not call it off');
-  assert.equal((await call('POST', '/api/myjobs/jobs/' + other.id + '/status', { status: 'completed' }, wt)).status, 400, 'done still needs a photo');
+  assert.equal((await call('POST', '/api/myjobs/jobs/' + other.id + '/status', { status: 'completed', photos: ['data:image/png;base64,bm90IGEgcGhvdG8='] }, wt)).status, 400, 'something that is not a photo is refused');
   assert.equal((await call('POST', '/api/myjobs/jobs', { description: 'Zqpin nope', assignedToId: boss.employee.id }, wt)).status, 403);
   assert.equal((await call('POST', '/api/myjobs/jobs/' + other.id + '/give', { assignedToId: worker.employee.id }, wt)).status, 403);
 

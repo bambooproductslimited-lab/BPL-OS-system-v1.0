@@ -46,6 +46,14 @@
 .mj-group h2 small { font-weight: 600; }
 .mj-group.is-late h2 { color: var(--color-danger); }
 .mj-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+/* A day's jobs: its morning, afternoon and evening, by place. */
+.mj-day.is-today h2 { color: var(--color-accent); }
+.mj-part { margin: 0 0 12px; }
+.mj-part-title { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 13px; font-weight: 800; color: var(--color-text); }
+.mj-part-title::after { content: ''; flex: 1; height: 1px; background: var(--color-border); }
+.mj-place { margin: 0 0 10px; }
+.mj-place-title { margin: 0 0 6px; font-size: 12.5px; font-weight: 700; color: var(--color-text-muted); }
+.mj-place-title small { font-weight: 600; }
 
 .mj-card, .mj-routine {
   width: 100%; display: flex; align-items: flex-start; gap: 12px; padding: 14px; text-align: left;

@@ -76,7 +76,6 @@ function placeOf(r) {
   var lat = has ? Number(r.place_lat) : null, lng = has ? Number(r.place_lng) : null;
   return { lat: lat, lng: lng, link: r.place_link || '', mapUrl: has ? 'https://www.google.com/maps/search/?api=1&query=' + lat + '%2C' + lng : r.place_link };
 }
-var PHOTO_NEEDED = 'Take a photo of the finished work first: a job is marked done only with a photo of it.';
 // A routine becomes a work order this many days before its next day (less
 // for one that comes round sooner: a daily routine on the day itself).
 var LEAD_DAYS = 2;
@@ -88,6 +87,19 @@ function addDays(iso, n) { var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.
 function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 86400000); }
 function iso(v) { if (!v) return null; return v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10); }
 function text(v, max) { return String(v == null ? '' : v).replace(/[ \t]+/g, ' ').trim().slice(0, max); }
+// The factory is BPL: a job's place written as the factory is saved as BPL,
+// so the two never show as two places (migration 0229 did it for the jobs
+// and routines before).
+var FACTORY = /^(the\s+)?(bpl\s+)?factory(\s*\(?\s*bpl\s*\)?)?$/i;
+function placeText(v) { var t = text(v, 80); return FACTORY.test(t) ? 'BPL' : t; }
+// When in the day a job is to be done; none: any time that day.
+var DAY_PARTS = ['morning', 'afternoon', 'evening'];
+function partOr(v) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  if (DAY_PARTS.indexOf(v) < 0) fail('invalid', 'When in the day: morning, afternoon or evening.');
+  return v;
+}
 function longText(v, max) { return String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, max); }
 function isUuid(v) { return /^[0-9a-f-]{36}$/i.test(String(v || '')); }
 function isDay(v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(new Date(v + 'T00:00:00Z')); }
@@ -173,6 +185,8 @@ function shapeOrder(r, ctx) {
     id: r.id, ref: r.ref, requestedOn: asked,
     requestedBy: { id: r.requested_by_id || null, name: nameOf(r.req_first, r.req_last) || r.requested_by_name || '' },
     location: r.location, companyId: r.company_id || null, companyName: r.company_name || null, companyCode: r.company_code || null,
+    // Morning, afternoon or evening of its day; null: any time.
+    timeOfDay: r.time_of_day || null,
     category: r.category, description: r.description, priority: r.priority, status: r.status,
     assignedTo: r.assigned_to_id || r.assigned_to_name
       ? { id: r.assigned_to_id || null, name: nameOf(r.as_first, r.as_last) || r.assigned_to_name, photo: r.as_photo_key && r.as_photo_at ? new Date(r.as_photo_at).getTime() : null }
@@ -209,7 +223,7 @@ function shapeRoutine(r) {
   var next = r.next_day;
   return {
     id: r.id, ref: r.ref, name: r.name, description: r.description, location: r.location,
-    companyId: r.company_id || null, companyName: r.company_name || null, category: r.category, scheduleNote: r.schedule_note,
+    companyId: r.company_id || null, companyName: r.company_name || null, category: r.category, scheduleNote: r.schedule_note, timeOfDay: r.time_of_day || null,
     assignedTo: r.assigned_to_id || r.assigned_to_name ? { id: r.assigned_to_id || null, name: nameOf(r.as_first, r.as_last) || r.assigned_to_name } : null,
     everyDays: r.every_days, lastDoneOn: r.last_day, nextOn: next, notes: r.notes, link: r.link,
     archived: !!r.archived_at, openOrderId: r.open_order_id || null, timesDone: r.times_done || 0,
@@ -442,7 +456,7 @@ async function create(ctx, body) {
   if (!description) fail('invalid', 'Say what needs doing.');
   return withTransaction(async function (client) {
     var match = await companyMatcher(client);
-    var location = text(body.location, 80);
+    var location = placeText(body.location);
     var who = manage ? await personOr(client, body.assignedToId, body.assignedToName) : { id: null, name: '' };
     var asker = manage && (body.requestedById || body.requestedByName)
       ? await personOr(client, body.requestedById, body.requestedByName) : { id: ctx.employee.id, name: '' };
@@ -455,13 +469,13 @@ async function create(ctx, body) {
     var ref = await nextRef(client, 'maint_work_orders', 'WO', 1000, 4);
     var row = (await client.query(
       'INSERT INTO maint_work_orders (ref, requested_on, requested_by_id, requested_by_name, location, company_id, category, description, priority, status, ' +
-      'assigned_to_id, assigned_to_name, scheduled_on, completed_on, currency, estimated_cost, actual_cost, notes, created_by) ' +
-      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *',
+      'assigned_to_id, assigned_to_name, scheduled_on, completed_on, currency, estimated_cost, actual_cost, notes, created_by, time_of_day) ' +
+      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *',
       [ref, requestedOn, asker.id, asker.name, location, (manage && isUuid(body.companyId) ? body.companyId : null) || match(location),
         pick(body.category, CATEGORIES, 'Category', 'other'), description, pick(body.priority, PRIORITIES, 'Priority', 'medium'), status,
         who.id, who.name, scheduled, completed, currency,
         manage ? orNull(money(body.estimatedCost, 'Estimated cost')) : null, manage ? orNull(money(body.actualCost, 'Actual cost')) : null,
-        longText(body.notes, 2000), ctx.employee.id])).rows[0];
+        longText(body.notes, 2000), ctx.employee.id, manage ? partOr(body.timeOfDay) || null : null])).rows[0];
     await audit(client, ctx, 'maintwo.create', 'maint_work_order', row.id, (manage ? 'Recorded ' : 'Asked for ') + ref + ': ' + text(description, 120));
     await tellAssigned(client, ctx, row);
     // A job asked for by someone who does not plan the jobs: those who do hear.
@@ -485,7 +499,7 @@ async function update(ctx, id, body) {
     var f = {};
     if (body.description !== undefined) { f.description = longText(body.description, 2000); if (!f.description) fail('invalid', 'Say what needs doing.'); }
     if (body.location !== undefined) {
-      f.location = text(body.location, 80);
+      f.location = placeText(body.location);
       if (body.companyId === undefined) f.company_id = (await companyMatcher(client))(f.location);
     }
     if (body.companyId !== undefined) f.company_id = isUuid(body.companyId) ? body.companyId : null;
@@ -501,6 +515,7 @@ async function update(ctx, id, body) {
       f.assigned_to_id = who.id; f.assigned_to_name = who.name;
     }
     if (body.scheduledOn !== undefined) f.scheduled_on = dayOr(body.scheduledOn, 'Scheduled date');
+    if (body.timeOfDay !== undefined) f.time_of_day = partOr(body.timeOfDay);
     if (body.currency !== undefined) {
       f.currency = text(body.currency, 3).toUpperCase();
       if (!CURRENCIES.test(f.currency)) fail('invalid', 'Currency must be a three-letter code such as GHS.');
@@ -540,11 +555,11 @@ async function afterStatus(client, ctx, was, row, shots) {
   }
 }
 
-// POST /:id/status { status, completedOn?, actualCost?, note?, photos? } —
-// a work order manager, or whoever the job is given to; whoever asked may
-// call off a job not yet planned. Done takes 1 to 3 photos of the finished
-// work (JPEG data URLs): without one it is refused. A note added to a job
-// already done needs none.
+// POST /:id/status { status, completedOn?, actualCost?, note?, photos?,
+// scheduledOn?, timeOfDay? } — a work order manager, or whoever the job is
+// given to; whoever asked may call off a job not yet planned. Done may
+// take up to 3 photos of the finished work (JPEG data URLs); it is done
+// without one too.
 async function setStatus(ctx, id, body) {
   body = body || {};
   var status = pick(body.status, STATUSES, 'Status', null);
@@ -566,13 +581,13 @@ async function setStatus(ctx, id, body) {
       f.completed_on = dayOr(body.completedOn, 'Completed date') || (was.status === 'completed' ? was.done_day : todayISO());
       if (f.completed_on > todayISO()) fail('invalid', 'The day it was done cannot be in the future.');
       if (body.actualCost !== undefined && body.actualCost !== '') f.actual_cost = money(body.actualCost, 'Actual cost');
-      if (was.status !== 'completed') {
-        if (!Array.isArray(body.photos) || !body.photos.filter(Boolean).length) fail('invalid', PHOTO_NEEDED);
+      if (was.status !== 'completed' && Array.isArray(body.photos) && body.photos.filter(Boolean).length) {
         shots = await photosFrom(ctx, body.photos, String(was.ref || 'job').toLowerCase() + '-done');
         f.done_photos = JSON.stringify((was.done_photos || []).concat(shots).slice(-9));
       }
     } else f.completed_on = null;
     if (status === 'scheduled' && body.scheduledOn !== undefined) f.scheduled_on = dayOr(body.scheduledOn, 'Scheduled date');
+    if (status === 'scheduled' && body.timeOfDay !== undefined) f.time_of_day = partOr(body.timeOfDay);
     var note = text(body.note, 300);
     if (note) {
       var who = (ctx.employee.first_name || '').trim() || 'Note';
@@ -622,11 +637,12 @@ async function saveRoutine(ctx, id, body) {
     if (has('name')) { f.name = text(body.name, 120); if (!f.name) fail('invalid', 'Give the routine a name.'); }
     if (has('description')) f.description = longText(body.description, 1000);
     if (has('location')) {
-      f.location = text(body.location, 80);
+      f.location = placeText(body.location);
       f.company_id = (await companyMatcher(client))(f.location);
     }
     if (has('category')) f.category = pick(body.category, CATEGORIES, 'Category', 'other');
     if (has('scheduleNote')) f.schedule_note = text(body.scheduleNote, 80);
+    if (has('timeOfDay')) f.time_of_day = partOr(body.timeOfDay) || null;
     if (!was || body.assignedToId !== undefined || body.assignedToName !== undefined) {
       var who = await personOr(client, body.assignedToId, body.assignedToName);
       f.assigned_to_id = who.id; f.assigned_to_name = who.name;
@@ -675,9 +691,9 @@ async function markRoutineDone(client, ctx, id, on, note, workOrderId, photos) {
   }
 }
 
-// POST /routines/:id/done { on?, note?, photos } — a manager, or whoever
-// does it, with 1 to 3 photos of the finished work. A routine with a work
-// order open is done by marking that work order done.
+// POST /routines/:id/done { on?, note?, photos? } — a manager, or whoever
+// does it, with up to 3 photos of the finished work, or none. A routine with
+// a work order open is done by marking that work order done.
 async function routineDone(ctx, id, body) {
   body = body || {};
   return withTransaction(async function (client) {
@@ -689,8 +705,8 @@ async function routineDone(ctx, id, body) {
     }
     var on = dayOr(body.on, 'Done on') || todayISO();
     if (on > todayISO()) fail('invalid', 'The day it was done cannot be in the future.');
-    if (!Array.isArray(body.photos) || !body.photos.filter(Boolean).length) fail('invalid', PHOTO_NEEDED);
-    var shots = await photosFrom(ctx, body.photos, String(r.ref || 'routine').toLowerCase() + '-done');
+    var shots = Array.isArray(body.photos) && body.photos.filter(Boolean).length
+      ? await photosFrom(ctx, body.photos, String(r.ref || 'routine').toLowerCase() + '-done') : [];
     await markRoutineDone(client, ctx, id, on, body.note, null, shots);
     await audit(client, ctx, 'maintwo.routine.done', 'maint_routine', id, 'Routine ' + r.ref + ' "' + r.name + '" done on ' + on + ', with ' + shots.length + ' photo(s).');
     return shapeRoutine(await loadRoutine(id, client));
@@ -709,10 +725,10 @@ async function routineOrder(ctx, id, body) {
     var ref = await nextRef(client, 'maint_work_orders', 'WO', 1000, 4);
     var row = (await client.query(
       'INSERT INTO maint_work_orders (ref, requested_on, requested_by_id, location, company_id, category, description, priority, status, ' +
-      "assigned_to_id, assigned_to_name, scheduled_on, notes, routine_id, created_by, photos, place_lat, place_lng, place_link) VALUES ($1, CURRENT_DATE, $2, $3, $4, $5, $6, 'medium', 'scheduled', $7, $8, $9, $10, $11, $2, $12, $13, $14, $15) RETURNING *",
+      "assigned_to_id, assigned_to_name, scheduled_on, notes, routine_id, created_by, photos, place_lat, place_lng, place_link, time_of_day) VALUES ($1, CURRENT_DATE, $2, $3, $4, $5, $6, 'medium', 'scheduled', $7, $8, $9, $10, $11, $2, $12, $13, $14, $15, $16) RETURNING *",
       [ref, ctx.employee.id, r.location, r.company_id, r.category, (r.name + (r.description ? ' — ' + r.description : '')).slice(0, 2000),
         r.assigned_to_id, r.assigned_to_name, on, r.schedule_note ? 'When: ' + r.schedule_note : '', r.id, JSON.stringify(r.photos || []),
-        r.place_lat, r.place_lng, r.place_link || ''])).rows[0];
+        r.place_lat, r.place_lng, r.place_link || '', r.time_of_day || null])).rows[0];
     await audit(client, ctx, 'maintwo.create', 'maint_work_order', row.id, 'Made ' + ref + ' from routine ' + r.ref + ' "' + r.name + '".');
     await tellAssigned(client, ctx, row, '🔁 Routine job');
     return (await loadOrder(ctx, row.id, client)).order;
@@ -725,6 +741,8 @@ async function routineOrder(ctx, id, body) {
 // first, then by their day and how urgent), those I finished this week, and
 // my routines with their next day.
 var PRIORITY_RANK = { urgent: 0, high: 1, medium: 2, low: 3 };
+// In a day: the morning's first, then the afternoon's, the evening's, then any time.
+function partRank(o) { var n = DAY_PARTS.indexOf(o.timeOfDay); return n < 0 ? 3 : n; }
 async function mine(ctx) {
   var me = ctx.employee.id, today = todayISO();
   var rows = (await pool.query(SELECT_WO +
@@ -733,7 +751,8 @@ async function mine(ctx) {
   var orders = rows.map(function (r) { return shapeOrder(r, ctx); });
   var dayOf = function (o) { return o.scheduledOn || o.requestedOn || today; };
   var todo = orders.filter(function (o) { return o.open; }).sort(function (a, b) {
-    return (dayOf(a) < dayOf(b) ? -1 : dayOf(a) > dayOf(b) ? 1 : 0) || ((PRIORITY_RANK[a.priority] || 2) - (PRIORITY_RANK[b.priority] || 2)) || (a.ref < b.ref ? -1 : 1);
+    return (dayOf(a) < dayOf(b) ? -1 : dayOf(a) > dayOf(b) ? 1 : 0) || (partRank(a) - partRank(b)) ||
+      ((PRIORITY_RANK[a.priority] || 2) - (PRIORITY_RANK[b.priority] || 2)) || (a.ref < b.ref ? -1 : 1);
   });
   var done = orders.filter(function (o) { return o.status === 'completed'; }).sort(function (a, b) { return a.completedOn < b.completedOn ? 1 : a.completedOn > b.completedOn ? -1 : 0; });
   var routines = (await pool.query(SELECT_RT + 'WHERE r.assigned_to_id = $1 AND r.archived_at IS NULL ORDER BY r.next_on NULLS LAST, r.name', [me])).rows
@@ -894,7 +913,7 @@ async function addJob(ctx, body) {
     var to = body.assignedToId ? (await personOr(client, body.assignedToId)).id : null;
     var forMe = !to && body.forMe !== false;
     var who = to || (forMe ? ctx.employee.id : null);
-    var location = text(body.location, 80);
+    var location = placeText(body.location);
     var day = dayOr(body.scheduledOn, 'The day') || (who ? todayISO() : null);
     if (day && day < addDays(todayISO(), -30)) fail('invalid', 'The day is too far back.');
     var ref = await nextRef(client, 'maint_work_orders', 'WO', 1000, 4);
@@ -902,10 +921,10 @@ async function addJob(ctx, body) {
     var pl = placeFrom(body) || { place_lat: null, place_lng: null, place_link: '' };
     var row = (await client.query(
       'INSERT INTO maint_work_orders (ref, requested_on, requested_by_id, location, company_id, category, description, priority, status, ' +
-      'assigned_to_id, scheduled_on, notes, created_by, photos, place_lat, place_lng, place_link) VALUES ($1, CURRENT_DATE, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $2, $12, $13, $14, $15) RETURNING *',
+      'assigned_to_id, scheduled_on, notes, created_by, photos, place_lat, place_lng, place_link, time_of_day) VALUES ($1, CURRENT_DATE, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $2, $12, $13, $14, $15, $16) RETURNING *',
       [ref, ctx.employee.id, location, (await companyMatcher(client))(location), pick(body.category, CATEGORIES, 'Kind of job', 'other'), description,
         pick(body.priority, PRIORITIES, 'How urgent', 'medium'), who || day ? 'scheduled' : 'new',
-        who, day, longText(body.notes, 2000), JSON.stringify(shots), pl.place_lat, pl.place_lng, pl.place_link])).rows[0];
+        who, day, longText(body.notes, 2000), JSON.stringify(shots), pl.place_lat, pl.place_lng, pl.place_link, partOr(body.timeOfDay) || null])).rows[0];
     await audit(client, ctx, 'maintwo.create', 'maint_work_order', row.id, 'Added ' + ref + ' from My Jobs' +
       (to ? ', given to someone' : forMe ? ', given to themselves' : ', for the managers to give out') +
       (shots.length ? ', with ' + shots.length + ' photo(s)' : '') + ': ' + text(description, 120));
@@ -941,9 +960,10 @@ async function saveMyRoutine(ctx, id, body) {
     var f = {};
     if (has('name')) { f.name = text(body.name, 120); if (!f.name) fail('invalid', 'Say what is done each time.'); }
     if (has('description')) f.description = longText(body.description, 1000);
-    if (has('location')) { f.location = text(body.location, 80); f.company_id = (await companyMatcher(client))(f.location); }
+    if (has('location')) { f.location = placeText(body.location); f.company_id = (await companyMatcher(client))(f.location); }
     if (has('category')) f.category = pick(body.category, CATEGORIES, 'Kind of job', 'other');
     if (has('scheduleNote')) f.schedule_note = text(body.scheduleNote, 80);
+    if (has('timeOfDay')) f.time_of_day = partOr(body.timeOfDay) || null;
     if (has('everyDays')) {
       var n = Number(body.everyDays);
       if (!(Number.isInteger(n) && n >= 1 && n <= 3660)) fail('invalid', 'Say every how many days it comes round: a whole number from 1 to 3660.');
@@ -1031,10 +1051,10 @@ async function runDue(on) {
       var ref = await nextRef(client, 'maint_work_orders', 'WO', 1000, 4);
       var row = (await client.query(
         'INSERT INTO maint_work_orders (ref, requested_on, requested_by_name, location, company_id, category, description, priority, status, ' +
-        "assigned_to_id, assigned_to_name, scheduled_on, notes, routine_id, auto_made, photos, place_lat, place_lng, place_link) VALUES ($1, $2::date, 'Routine', $3, $4, $5, $6, 'medium', 'scheduled', $7, $8, $9, $10, $11, true, $12, $13, $14, $15) RETURNING *",
+        "assigned_to_id, assigned_to_name, scheduled_on, notes, routine_id, auto_made, photos, place_lat, place_lng, place_link, time_of_day) VALUES ($1, $2::date, 'Routine', $3, $4, $5, $6, 'medium', 'scheduled', $7, $8, $9, $10, $11, true, $12, $13, $14, $15, $16) RETURNING *",
         [ref, today, r.location, r.company_id, r.category, (r.name + (r.description ? ' — ' + r.description : '')).slice(0, 2000),
           r.assigned_to_id, r.assigned_to_name, r.next_day, r.schedule_note ? 'When: ' + r.schedule_note : '', r.id, JSON.stringify(r.photos || []),
-          r.place_lat, r.place_lng, r.place_link || ''])).rows[0];
+          r.place_lat, r.place_lng, r.place_link || '', r.time_of_day || null])).rows[0];
       await audit(client, null, 'maintwo.create', 'maint_work_order', row.id, 'Made ' + ref + ' by itself from routine ' + r.ref + ' "' + r.name + '", due ' + r.next_day + '.');
       if (row.assigned_to_id) {
         await notify(client, row.assigned_to_id, '🔁 Routine job ' + ref + (row.location ? ' · ' + row.location : ''),
@@ -1077,7 +1097,7 @@ async function morning(now) {
       if (!first) return false;
       var extra = [p.late_n ? p.late_n + ' late' : '', p.urgent_n ? p.urgent_n + ' urgent' : ''].filter(Boolean).join(', ');
       await notify(client, p.id, '🔧 ' + (p.now_n === 1 ? '1 job for you today' : p.now_n + ' jobs for you today') + (extra ? ' (' + extra + ')' : ''),
-        'Open My Jobs to see them. When one is done, take a photo of the finished work and mark it done.', '/myjobs');
+        'Open My Jobs to see them, morning, afternoon and evening, and mark each one done when it is finished.', '/myjobs');
       return true;
     });
     if (ok) told++;
@@ -1109,6 +1129,6 @@ module.exports = {
   list: list, get: get, create: create, update: update, setStatus: setStatus, setAudited: setAudited, remove: remove,
   saveRoutine: saveRoutine, routineDone: routineDone, routineOrder: routineOrder, archiveRoutine: archiveRoutine, removeRoutine: removeRoutine,
   mine: mine, addJob: addJob, saveMyRoutine: saveMyRoutine, stopMyRoutine: stopMyRoutine, photoOf: photoOf, routinePhotoOf: routinePhotoOf, reportPhotoOf: reportPhotoOf, myJobsRights: myJobsRights, setMyJobsRight: setMyJobsRight, giveJob: giveJob, routineRefPhotoOf: routineRefPhotoOf, runDue: runDue, morning: morning, leadOf: leadOf,
-  companyMatcher: companyMatcher, summarize: summarize,
+  companyMatcher: companyMatcher, summarize: summarize, placeText: placeText, DAY_PARTS: DAY_PARTS,
   CATEGORIES: CATEGORIES, PRIORITIES: PRIORITIES, STATUSES: STATUSES
 };

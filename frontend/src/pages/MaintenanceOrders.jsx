@@ -8,6 +8,7 @@ import { KINDS, PRIORITIES, STATUSES, jobPhotoPaths, jobReportPhotoPaths, kindIc
 import { WoBanner } from './WorkOrdersFun.jsx';
 import MaintenancePresent from './MaintenancePresent';
 import { DonePhotoField, DonePhotoStrip } from '../components/DonePhotos';
+import { DAY_PARTS, byDayPartPlace, partIcon, partName } from '../lib/dayParts.js';
 import './MaintenanceOrders.css';
 
 // Maintenance and IT work orders — the jobs the maintenance team does
@@ -31,6 +32,15 @@ const TABS = [
 const PAGE = 60;
 // The mark in front of a job to do, in its status colour (as the tick in front of a job done).
 const STATUS_MARK = { new: '+', scheduled: '◷', in_progress: '▶', on_hold: '❚❚' };
+// Morning, afternoon or evening of its day ('' : any time).
+function PartSelect({ value, onChange, id }) {
+  return (
+    <select id={id} className="input" value={value || ''} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{partIcon(null)} {partName(null)}</option>
+      {DAY_PARTS.map((k) => <option key={k} value={k}>{partIcon(k)} {partName(k)}</option>)}
+    </select>
+  );
+}
 const CURRENCIES = ['GHS', 'USD', 'EUR', 'GBP', 'CNY'];
 
 function readPref(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
@@ -105,6 +115,7 @@ function JobPanel({ job, can, myId, busy, onAct, onEdit, onDelete, onClose }) {
   const [cost, setCost] = useState(job.actualCost === null ? '' : String(job.actualCost));
   const [note, setNote] = useState('');
   const [photos, setPhotos] = useState([]);
+  const [part, setPart] = useState(job.timeOfDay || '');
   const given = job.assignedTo && job.assignedTo.id === myId;
   const moves = can.manage || given;
   const asked = job.requestedBy && job.requestedBy.id === myId;
@@ -125,7 +136,7 @@ function JobPanel({ job, can, myId, busy, onAct, onEdit, onDelete, onClose }) {
           <div><dt>{tr('Place')}</dt><dd>📍 {job.location || '—'}{job.companyName && job.companyName !== job.location ? <small> · {job.companyName}</small> : null}{job.map && job.map.mapUrl ? <> · <a href={job.map.mapUrl} target="_blank" rel="noopener noreferrer">🗺️ {tr('Open in Google Maps')}</a></> : null}</dd></div>
           <div><dt>{tr('Asked for by')}</dt><dd><Person p={job.requestedBy && job.requestedBy.name ? job.requestedBy : null} /> <small>{fmtDate(job.requestedOn)}</small></dd></div>
           <div><dt>{tr('Given to')}</dt><dd><Person p={job.assignedTo} /></dd></div>
-          <div><dt>{tr('Scheduled')}</dt><dd className={job.overdue ? 'is-late' : ''}>{job.scheduledOn ? fmtDate(job.scheduledOn) : '—'}</dd></div>
+          <div><dt>{tr('Scheduled')}</dt><dd className={job.overdue ? 'is-late' : ''}>{job.scheduledOn ? fmtDate(job.scheduledOn) : '—'}{job.timeOfDay && <small> · {partIcon(job.timeOfDay)} {partName(job.timeOfDay)}</small>}</dd></div>
           <div><dt>{tr('Completed')}</dt><dd>{job.completedOn ? fmtDate(job.completedOn) : '—'}</dd></div>
           <div><dt>{tr('Days open')}</dt><dd>{job.daysOpen === null ? '—' : job.daysOpen}{job.daysTaken !== null && <small> · {job.daysTaken === 0 ? tr('done on its planned day') : tr('{n} days from its planned day', { n: job.daysTaken })}</small>}</dd></div>
           {(job.estimatedCost !== null || job.actualCost !== null) && <div><dt>{tr('Cost')}</dt><dd>{job.estimatedCost !== null && <span>{tr('Estimated')} {money(job.estimatedCost, job.currency)}</span>}{job.actualCost !== null && <strong> {tr('Actual')} {money(job.actualCost, job.currency)}</strong>}</dd></div>}
@@ -150,14 +161,15 @@ function JobPanel({ job, can, myId, busy, onAct, onEdit, onDelete, onClose }) {
             <label><span>{tr('Done on')}</span><input type="date" className="input" value={day} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDay(e.target.value)} /></label>
             <label><span>{tr('Actual cost')} ({job.currency})</span><input className="input" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0.00" /></label>
             <label className="is-wide"><span>{tr('Note (optional)')}</span><input className="input" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
-            <div className="is-wide"><DonePhotoField value={photos} onChange={setPhotos} disabled={busy} /></div>
-            <button type="button" className="btn btn-primary" disabled={busy || !photos.length} onClick={() => go('completed', { completedOn: day, actualCost: cost, note, photos })}>✓ {tr('Mark done')}</button>
+            <div className="is-wide"><DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} takeLabel={tr('Take a photo of the finished work (optional)')} /></div>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('completed', { completedOn: day, actualCost: cost, note, photos })}>✓ {tr('Mark done')}</button>
           </div>
         )}
         {doing === 'schedule' && (
           <div className="mw-inline">
             <label><span>{tr('Planned for')}</span><input type="date" className="input" value={day} onChange={(e) => setDay(e.target.value)} /></label>
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('scheduled', { scheduledOn: day })}>📅 {tr('Schedule')}</button>
+            <label><span>{tr('Time of day')}</span><PartSelect value={part} onChange={setPart} /></label>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('scheduled', { scheduledOn: day, timeOfDay: part || null })}>📅 {tr('Schedule')}</button>
           </div>
         )}
         {doing === 'note' && (
@@ -188,7 +200,7 @@ function JobPanel({ job, can, myId, busy, onAct, onEdit, onDelete, onClose }) {
   );
 }
 
-// A routine done by hand: a photo of the finished work, required.
+// A routine done by hand: a photo of the finished work if one is taken.
 function RoutineDoneDialog({ routine, busy, onDone, onClose }) {
   const [photos, setPhotos] = useState([]);
   const [note, setNote] = useState('');
@@ -197,15 +209,15 @@ function RoutineDoneDialog({ routine, busy, onDone, onClose }) {
     <div className="dialog-backdrop" onClick={onClose}>
       <div className="dialog mw-job" role="dialog" aria-modal="true" aria-labelledby="mw-rtd-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="mw-rtd-title" className="mw-job-title">✓ {routine.name}</h2>
-        <p className="dk-muted">{tr('Take or add a photo of the finished work: the routine is marked done only with one, and its next day moves on.')}</p>
+        <p className="dk-muted">{tr('Mark it done and its next day moves on. A photo of the finished work is welcome, but not needed.')}</p>
         <div className="mw-inline">
           <label><span>{tr('Done on')}</span><input type="date" className="input" value={day} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDay(e.target.value)} /></label>
           <label className="is-wide"><span>{tr('Note (optional)')}</span><input className="input" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
-          <div className="is-wide"><DonePhotoField value={photos} onChange={setPhotos} disabled={busy} /></div>
+          <div className="is-wide"><DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} takeLabel={tr('Take a photo of the finished work (optional)')} /></div>
         </div>
         <div className="dialog-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{tr('Cancel')}</button>
-          <button type="button" className="btn btn-primary" disabled={busy || !photos.length} onClick={() => onDone({ on: day, note, photos })}>✓ {tr('Mark done')}</button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => onDone({ on: day, note, photos })}>✓ {tr('Mark done')}</button>
         </div>
       </div>
     </div>
@@ -257,7 +269,7 @@ function MyJobsRights({ onClose }) {
         <h2 id="mw-rights-title">👀 {tr('Who sees every job in My Jobs')}</h2>
         <p className="mw-rights-intro">{tr('Everyone sees the jobs given to them. Switch someone on to let them do more in My Jobs, on their phone:')}</p>
         <ul className="mw-rights-key">
-          <li><b>{tr('Every job')}</b> — {tr('the Team tab shows every open job, and they can start it, put it on hold, add notes and mark it done with the photo.')}</li>
+          <li><b>{tr('Every job')}</b> — {tr('the Team tab shows every open job, and they can start it, put it on hold, add notes and mark it done.')}</li>
           <li><b>{tr('Gives jobs out')}</b> — {tr('also adds jobs and routines for others and hands a job to someone else, like a supervisor (in My Jobs only).')}</li>
         </ul>
         <SearchInput value={q} onChange={setQ} placeholder={tr('Search people…')} />
@@ -321,8 +333,8 @@ function MyJobsCard({ manage }) {
       <div className="mw-app-text">
         <strong>{tr('My Jobs: the team’s phone app')}</strong>
         <small>{manage
-          ? tr('Send the team the link: on their phone it brings the team code, and each person signs in with their kiosk code (the 4 digits they clock in with), then adds it to the home screen. Every morning they see the jobs given to them, and mark each one done with a photo of the finished work. Routines become work orders by themselves as their day comes close.')
-          : tr('Each person opens {link} on their phone, signs in once and adds it to the home screen. Every morning they see the jobs given to them, and mark each one done with a photo of the finished work. Routines become work orders by themselves as their day comes close.', { link: plain.replace(/^https?:\/\//, '') })}</small>
+          ? tr('Send the team the link: on their phone it brings the team code, and each person signs in with their kiosk code (the 4 digits they clock in with), then adds it to the home screen. Every morning they see the jobs given to them, by morning, afternoon and evening, and mark each one done when it is finished. Routines become work orders by themselves as their day comes close.')
+          : tr('Each person opens {link} on their phone, signs in once and adds it to the home screen. Every morning they see the jobs given to them, by morning, afternoon and evening, and mark each one done when it is finished. Routines become work orders by themselves as their day comes close.', { link: plain.replace(/^https?:\/\//, '') })}</small>
         {manage && team && (
           <span className="mw-app-code">{tr('Team code')}: <b>{team.code}</b> <button type="button" className="pos-link" disabled={busy} onClick={renew}>{tr('Make a new one')}</button></span>
         )}
@@ -340,13 +352,13 @@ function MyJobsCard({ manage }) {
 
 // ── asking for a job, or recording one in full ──
 const EMPTY = { description: '', location: '', category: 'other', priority: 'medium', status: '', requestedById: '', requestedByName: '', requestedOn: '',
-  assignedToId: '', assignedToName: '', scheduledOn: '', completedOn: '', currency: 'GHS', estimatedCost: '', actualCost: '', notes: '' };
+  assignedToId: '', assignedToName: '', scheduledOn: '', timeOfDay: '', completedOn: '', currency: 'GHS', estimatedCost: '', actualCost: '', notes: '' };
 function JobForm({ job, can, employees, places, busy, onSave, onClose }) {
   const [f, setF] = useState(() => job ? {
     ...EMPTY, description: job.description, location: job.location, category: job.category, priority: job.priority, status: job.status,
     requestedById: job.requestedBy && job.requestedBy.id ? job.requestedBy.id : '', requestedByName: job.requestedBy && !job.requestedBy.id ? job.requestedBy.name : '',
     requestedOn: job.requestedOn || '', assignedToId: job.assignedTo && job.assignedTo.id ? job.assignedTo.id : '', assignedToName: job.assignedTo && !job.assignedTo.id ? job.assignedTo.name : '',
-    scheduledOn: job.scheduledOn || '', completedOn: job.completedOn || '', currency: job.currency, estimatedCost: job.estimatedCost === null ? '' : String(job.estimatedCost),
+    scheduledOn: job.scheduledOn || '', timeOfDay: job.timeOfDay || '', completedOn: job.completedOn || '', currency: job.currency, estimatedCost: job.estimatedCost === null ? '' : String(job.estimatedCost),
     actualCost: job.actualCost === null ? '' : String(job.actualCost), notes: job.notes
   } : EMPTY);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -355,7 +367,7 @@ function JobForm({ job, can, employees, places, busy, onSave, onClose }) {
   function save() {
     const body = { description: f.description, location: f.location, category: f.category, priority: f.priority, notes: f.notes };
     if (full) Object.assign(body, {
-      status: f.status || undefined, requestedOn: f.requestedOn || undefined, scheduledOn: f.scheduledOn, completedOn: f.status === 'completed' ? f.completedOn : undefined,
+      status: f.status || undefined, requestedOn: f.requestedOn || undefined, scheduledOn: f.scheduledOn, timeOfDay: f.timeOfDay || null, completedOn: f.status === 'completed' ? f.completedOn : undefined,
       requestedById: f.requestedById || null, requestedByName: f.requestedById ? '' : f.requestedByName,
       assignedToId: f.assignedToId || null, assignedToName: f.assignedToId ? '' : f.assignedToName,
       currency: f.currency, estimatedCost: f.estimatedCost, actualCost: f.actualCost
@@ -397,7 +409,10 @@ function JobForm({ job, can, employees, places, busy, onSave, onClose }) {
         {full && <>
           <div className="mw-two">
             {personField('assignedToId', 'assignedToName', tr('Given to'))}
-            <label className="mw-field"><span>{tr('Scheduled for')}</span><input type="date" className="input" value={f.scheduledOn} onChange={(e) => set('scheduledOn', e.target.value)} /></label>
+            <div className="mw-two">
+              <label className="mw-field"><span>{tr('Scheduled for')}</span><input type="date" className="input" value={f.scheduledOn} onChange={(e) => set('scheduledOn', e.target.value)} /></label>
+              <label className="mw-field"><span>{tr('Time of day')}</span><PartSelect value={f.timeOfDay} onChange={(v) => set('timeOfDay', v)} /></label>
+            </div>
           </div>
           <div className="mw-two">
             {personField('requestedById', 'requestedByName', tr('Asked for by'))}
@@ -437,7 +452,7 @@ function JobForm({ job, can, employees, places, busy, onSave, onClose }) {
 function RoutineForm({ routine, employees, places, busy, onSave, onClose }) {
   const r = routine || {};
   const [f, setF] = useState({
-    name: r.name || '', description: r.description || '', location: r.location || '', category: r.category || 'other', scheduleNote: r.scheduleNote || '',
+    name: r.name || '', description: r.description || '', location: r.location || '', category: r.category || 'other', scheduleNote: r.scheduleNote || '', timeOfDay: r.timeOfDay || '',
     assignedToId: r.assignedTo && r.assignedTo.id ? r.assignedTo.id : '', assignedToName: r.assignedTo && !r.assignedTo.id ? r.assignedTo.name : '',
     everyDays: r.everyDays ? String(r.everyDays) : '', lastDoneOn: r.lastDoneOn || '', nextOn: '', notes: r.notes || '', link: r.link || ''
   });
@@ -445,7 +460,7 @@ function RoutineForm({ routine, employees, places, busy, onSave, onClose }) {
   const staff = employees.slice().sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
   const next = f.nextOn || (f.everyDays && f.lastDoneOn ? addDays(f.lastDoneOn, Number(f.everyDays) || 0) : '');
   function save() {
-    const body = { ...f, everyDays: f.everyDays === '' ? null : Number(f.everyDays), assignedToId: f.assignedToId || null, assignedToName: f.assignedToId ? '' : f.assignedToName };
+    const body = { ...f, timeOfDay: f.timeOfDay || null, everyDays: f.everyDays === '' ? null : Number(f.everyDays), assignedToId: f.assignedToId || null, assignedToName: f.assignedToId ? '' : f.assignedToName };
     if (!f.nextOn) delete body.nextOn;
     onSave(body);
   }
@@ -469,8 +484,9 @@ function RoutineForm({ routine, employees, places, busy, onSave, onClose }) {
               {staff.map((e) => <option key={e.id} value={e.id}>{e.firstName} {e.lastName}</option>)}
             </select>
           </label>
-          <label className="mw-field"><span>{tr('When in the day or week')}</span><input className="input" value={f.scheduleNote} maxLength={80} placeholder={tr('Such as Wednesday morning')} onChange={(e) => set('scheduleNote', e.target.value)} /></label>
+          <label className="mw-field"><span>{tr('Time of day')}</span><PartSelect value={f.timeOfDay} onChange={(v) => set('timeOfDay', v)} /></label>
         </div>
+        <label className="mw-field"><span>{tr('When in the day or week')}</span><input className="input" value={f.scheduleNote} maxLength={80} placeholder={tr('Such as Wednesday morning')} onChange={(e) => set('scheduleNote', e.target.value)} /></label>
         <div className="mw-three">
           <label className="mw-field"><span>{tr('Every how many days')}</span><input className="input" inputMode="numeric" value={f.everyDays} onChange={(e) => set('everyDays', e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="30" /></label>
           <label className="mw-field"><span>{tr('Last done')}</span><input type="date" className="input" value={f.lastDoneOn} onChange={(e) => set('lastDoneOn', e.target.value)} /></label>
@@ -665,14 +681,22 @@ export default function MaintenanceOrders({ myId }) {
   const oldest = open.slice().sort((a, b) => b.daysOpen - a.daysOpen)[0];
   if (oldest && oldest.daysOpen >= 14) insights.push({ tone: 'info', icon: 'clock', text: tr('The oldest open job, {ref} at {place}, has waited {n} days.', { ref: oldest.ref, place: oldest.location || '—', n: oldest.daysOpen }), action: { label: tr('Open it'), run: () => setOpenId(oldest.id) } });
 
-  // Open jobs, by place as the last 7 days are; in each place the oldest request first.
+  // Open jobs by their planned day (no day yet: last), then the morning,
+  // afternoon and evening of it, then by place in boxes as the last 7 days
+  // are; in each place the oldest request first.
   const openShown = open.filter((o) => openChip === 'all' || (openChip === 'late' && o.overdue) || (openChip === 'nobody' && !o.assignedTo) || (openChip === 'urgent' && (o.priority === 'urgent' || o.priority === 'high')) || o.status === openChip)
     .sort((a, b) => a.requestedOn.localeCompare(b.requestedOn) || a.ref.localeCompare(b.ref));
-  const openPlaces = {};
-  openShown.forEach((o) => { (openPlaces[o.location || '—'] = openPlaces[o.location || '—'] || []).push(o); });
-  const openKeys = Object.keys(openPlaces).sort((a, b) => a.localeCompare(b));
+  const openDays = byDayPartPlace(openShown, (o) => o.scheduledOn || null);
+  const dayTitle = (d) => {
+    if (!d) return tr('No day set yet');
+    const name = d === today ? tr('Today') : d === addDays(today, 1) ? tr('Tomorrow') : d === addDays(today, -1) ? tr('Yesterday')
+      : new Date(d + 'T00:00:00Z').toLocaleDateString(activeIntlLocale(), { weekday: 'long', timeZone: 'UTC' });
+    return name + ' · ' + fmtDate(d);
+  };
+  const dayCount = (d) => d.parts.reduce((n, pt) => n + pt.places.reduce((m, pl) => m + pl.jobs.length, 0), 0);
   function copyOpen() {
-    const text = tr('Jobs to do') + ' (' + fmtDate(today) + ')\n' + openKeys.map((p) => '\n' + p + '\n' + openPlaces[p].map((o) => '• ' + o.description + ' — ' + statusName(o.status).toLowerCase() + (o.assignedTo ? ', ' + o.assignedTo.name : '')).join('\n')).join('\n');
+    const text = tr('Jobs to do') + ' (' + fmtDate(today) + ')\n' + openDays.map((d) => '\n== ' + dayTitle(d.day) + (d.day && d.day < today ? ' (' + tr('Late') + ')' : '') + ' ==' +
+      d.parts.map((pt) => '\n' + partName(pt.part) + pt.places.map((pl) => '\n  ' + pl.place + '\n' + pl.jobs.map((o) => '  • ' + o.description + ' — ' + statusName(o.status).toLowerCase() + (o.assignedTo ? ', ' + o.assignedTo.name : '')).join('\n')).join('')).join('')).join('\n');
     navigator.clipboard.writeText(text).then(() => say(tr('Copied: paste it in WhatsApp or an email.'))).catch(() => setError(tr('Could not copy here: select the list and copy it by hand.')));
   }
   // Routine work orders open but not on a routine card (its routine put away, or an older one).
@@ -793,7 +817,7 @@ export default function MaintenanceOrders({ myId }) {
       )}
 
       {tab === 'open' && (
-        <Section title={tr('Jobs to do')} sub={tr('Everything not done yet, by place, as the sheet’s Incomplete tab. Routine jobs are on the Routine jobs tab. Press a job to move it along.')}
+        <Section title={tr('Jobs to do')} sub={tr('Everything not done yet, by day, then morning, afternoon and evening, then place. Routine jobs are on the Routine jobs tab. Press a job to move it along.')}
           action={<div className="mw-open-acts">
             <select className="input" value={openChip} onChange={(e) => setOpenChip(e.target.value)} aria-label={tr('Show')}>
               {[['all', tr('All')], ['late', tr('Overdue')], ['urgent', tr('Urgent and high')], ['nobody', tr('Not given to anyone')], ['new', statusName('new')], ['scheduled', statusName('scheduled')], ['in_progress', statusName('in_progress')], ['on_hold', statusName('on_hold')]].map(([k, label]) => (
@@ -803,21 +827,33 @@ export default function MaintenanceOrders({ myId }) {
             {openShown.length > 0 && <button type="button" className="btn btn-secondary" onClick={copyOpen}>📋 {tr('Copy as text')}</button>}
           </div>}>
           {!openShown.length ? <p className="mw-empty">🎉 {tr('Nothing here: every job like this is done.')}</p> : (
-            <div className="mw-week">
-              {openKeys.map((p) => (
-                <article key={p} className="mw-week-place is-open">
-                  <h4>📍 {p} <small>{openPlaces[p].length}</small></h4>
-                  <ul>
-                    {openPlaces[p].map((o) => (
-                      <li key={o.id}><button type="button" onClick={() => setOpenId(o.id)}>
-                        <span className={'mw-week-tick is-' + o.status} aria-hidden="true">{STATUS_MARK[o.status] || '•'}</span>
-                        <span><strong>{o.description}</strong><small>{kindIcon(o.category)} {kindName(o.category)} · {o.assignedTo ? o.assignedTo.name : tr('Nobody yet')} · {statusName(o.status)}
-                          {o.priority === 'urgent' || o.priority === 'high' ? <> · <b className="mw-week-prio">{priorityName(o.priority)}</b></> : null}
-                          {' · '}{o.overdue ? <b className="mw-week-late">{tr('Late')}: {tr('planned for {date}', { date: fmtDate(o.scheduledOn) })}</b> : o.scheduledOn ? tr('planned for {date}', { date: fmtDate(o.scheduledOn) }) : tr('asked {date}', { date: fmtDate(o.requestedOn) })}</small></span>
-                      </button></li>
-                    ))}
-                  </ul>
-                </article>
+            <div className="mw-days">
+              {openDays.map((d) => (
+                <section key={d.day || 'none'} className={'mw-day' + (d.day && d.day < today ? ' is-late' : '') + (d.day === today ? ' is-today' : '')}>
+                  <h3 className="mw-day-title">📅 {dayTitle(d.day)} <small>{dayCount(d)}</small>{d.day && d.day < today && <span className="mw-late-tag">{tr('Late')}</span>}</h3>
+                  {d.parts.map((pt) => (
+                    <div key={pt.part || 'any'} className={'mw-part is-' + (pt.part || 'any')}>
+                      <h4 className="mw-part-title"><span aria-hidden="true">{partIcon(pt.part)}</span> {partName(pt.part)}</h4>
+                      <div className="mw-week">
+                        {pt.places.map((pl) => (
+                          <article key={pl.place} className="mw-week-place is-open">
+                            <h4>📍 {pl.place} <small>{pl.jobs.length}</small></h4>
+                            <ul>
+                              {pl.jobs.map((o) => (
+                                <li key={o.id}><button type="button" onClick={() => setOpenId(o.id)}>
+                                  <span className={'mw-week-tick is-' + o.status} aria-hidden="true">{STATUS_MARK[o.status] || '•'}</span>
+                                  <span><strong>{o.description}</strong><small>{kindIcon(o.category)} {kindName(o.category)} · {o.assignedTo ? o.assignedTo.name : tr('Nobody yet')} · {statusName(o.status)}
+                                    {o.priority === 'urgent' || o.priority === 'high' ? <> · <b className="mw-week-prio">{priorityName(o.priority)}</b></> : null}
+                                    {!o.scheduledOn && <> · {tr('asked {date}', { date: fmtDate(o.requestedOn) })}</>}</small></span>
+                                </button></li>
+                              ))}
+                            </ul>
+                          </article>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </section>
               ))}
             </div>
           )}

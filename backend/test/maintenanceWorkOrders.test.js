@@ -94,8 +94,8 @@ test('planned and given to someone, moved along by them, done: the sheet’s sum
   assert.match(started.notes, /waiting for the Zq part/);
   await rejects(mwo.setAudited(boss, wo.id, true), 'invalid');
   await rejects(mwo.setStatus(worker, wo.id, { status: 'completed', completedOn: addDays(today(), 1) }), 'invalid');
-  // Done only with a photo of the finished work.
-  await assert.rejects(mwo.setStatus(worker, wo.id, { status: 'completed', completedOn: today() }), function (e) { return e.code === 'invalid' && /photo of the finished work/.test(e.message); });
+  // Done with a photo of the finished work if one is taken (it may be left
+  // out: jobsTimeOfDay.test.js); something that is not a photo is refused.
   await rejects(mwo.setStatus(worker, wo.id, { status: 'completed', completedOn: today(), photos: ['data:image/png;base64,bm90IGEgcGhvdG8='] }), 'invalid');
   var done = await mwo.setStatus(worker, wo.id, { status: 'completed', completedOn: today(), actualCost: '480.50', photos: [PHOTO] });
   assert.equal(done.completedOn, today());
@@ -156,7 +156,7 @@ test('routines come round every so many days; a work order made from one marks i
 
   // Marked done by hand by whoever does it; a late record of an earlier
   // time does not move the dates back.
-  await rejects(mwo.routineDone(worker, rt.id, { on: addDays(today(), -10) }), 'invalid');
+  await rejects(mwo.routineDone(worker, rt.id, { on: addDays(today(), 1), photos: [PHOTO] }), 'invalid');
   await mwo.routineDone(worker, rt.id, { on: addDays(today(), -10), photos: [PHOTO, PHOTO] });
   var still = (await mwo.list(boss, {})).routines.find(function (r) { return r.id === rt.id; });
   assert.equal(still.lastDoneOn, today());

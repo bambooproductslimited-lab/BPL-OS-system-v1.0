@@ -121,7 +121,7 @@ function readSheet(ws) {
         var description = clean(get('description'), 2000);
         if (!description) continue;
         rows.push({
-          line: rr, ref: clean(get('ref'), 20), requestedOn: day(get('asked')), requestedBy: clean(get('askedBy'), 80), location: clean(get('location'), 80),
+          line: rr, ref: clean(get('ref'), 20), requestedOn: day(get('asked')), requestedBy: clean(get('askedBy'), 80), location: mwo.placeText(clean(get('location'), 80)),
           category: categoryOf(get('category')), description: description, priority: priorityOf(get('priority')), status: statusOf(get('status')),
           assignedTo: clean(get('assigned'), 80), scheduledOn: day(get('scheduled')), completedOn: day(get('completed')),
           est: amount(cell('est')), actual: amount(cell('actual')), notes: clean(get('notes'), 2000)
@@ -131,7 +131,7 @@ function readSheet(ws) {
         if (!name && !desc) continue;
         var every = Number(clean(get('every')));
         rows.push({
-          line: rr, ref: clean(get('ref'), 20), name: name || desc.slice(0, 120), description: name ? desc : '', location: clean(get('location'), 80),
+          line: rr, ref: clean(get('ref'), 20), name: name || desc.slice(0, 120), description: name ? desc : '', location: mwo.placeText(clean(get('location'), 80)),
           scheduleNote: clean(get('when'), 80), who: clean(get('who'), 80), everyDays: Number.isInteger(every) && every >= 1 && every <= 3660 ? every : null,
           nextOn: day(get('next')), lastDoneOn: day(get('last')), notes: clean(get('notes'), 1000), link: clean(get('link'), 500)
         });

@@ -128,7 +128,10 @@ test('bills to pay: entered, approved over the limit, paid in parts, files kept,
   // The list: open first by due date, the summary.
   var l = await bills.list(ctx.abena, { company: co.id });
   assert.deepEqual(l.bills.map(function (b) { return b.supplierName; }), ['Zqfv Gas Ltd']);
-  assert.deepEqual([l.summary.week.n, l.summary.week.amount, l.summary.overdue.n, l.summary.paidThisMonth], [1, 450, 0, 6800]);
+  // Paid this month: both parts, but the first (paid yesterday) only when
+  // yesterday was this month too — not on the 1st.
+  var bothThisMonth = day(-1).slice(0, 7) === day(0).slice(0, 7);
+  assert.deepEqual([l.summary.week.n, l.summary.week.amount, l.summary.overdue.n, l.summary.paidThisMonth], [1, 450, 0, bothThisMonth ? 6800 : 2800]);
   assert.equal(l.canApprove, true);
   assert.equal((await bills.list(ctx.kwesi, { company: co.id, status: 'paid' })).bills[0].ref, big.ref);
   // The approval limit, set by an approver.

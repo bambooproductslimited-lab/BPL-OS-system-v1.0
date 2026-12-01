@@ -12,11 +12,12 @@ var path = require('path');
 var app = require('../src/app');
 var { pool } = require('../src/db/pool');
 var settings = require('../src/services/commercialSettings.service');
+var invoices = require('../src/services/invoices.service');
 var shares = require('../src/services/shares.service');
 var documentPdf = require('../src/services/documentPdf.service');
 var { buildContext } = require('../src/services/context.service');
 
-var server, base, token, boss, had;
+var server, base, token, boss, had, invId;
 var ZQ = {
   accountName: 'ZQ TEST PRODUCTS LTD', accountType: 'Current cedi account', accountNumber: '0000111122223',
   bankName: 'Zq Test Bank PLC', branch: 'Zq Main', bankAddress: '1 Test Lane, Zq Town', swift: 'ZQTBGHAC', sortCode: '990001',
@@ -30,9 +31,18 @@ test.before(async function () {
   token = (await (await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'kelvin.duho@bplghana.com', password: 'bamboo123' }) })).json()).token;
   boss = await buildContext((await pool.query("SELECT id FROM users WHERE email = 'kelvin.duho@bplghana.com'")).rows[0].id);
   had = (await pool.query("SELECT commercial->'paymentDetails' AS pd FROM settings WHERE id = 1")).rows[0].pd;
+  // Its own invoice of Bamboo Products, for a made-up customer (ZBB), so no
+  // other test takes it away mid-run.
+  var cust = (await pool.query("INSERT INTO customers (name, email) VALUES ('ZBB Box Buyers', 'zbb@example.com') RETURNING id")).rows[0].id;
+  invId = (await invoices.createManual(boss, { customerId: cust, items: [{ description: 'ZBB poles', qty: 2, unitPrice: 50 }] })).id;
 });
 test.after(async function () {
   if (server) server.close();
+  var zbb = "(SELECT id FROM invoices WHERE customer_id IN (SELECT id FROM customers WHERE name LIKE 'ZBB%'))";
+  await pool.query("DELETE FROM document_line_items WHERE document_type = 'invoice' AND document_id IN " + zbb);
+  await pool.query('DELETE FROM document_emails WHERE document_id IN ' + zbb).catch(function () {});
+  await pool.query('DELETE FROM invoices WHERE id IN ' + zbb);
+  await pool.query("DELETE FROM customers WHERE name LIKE 'ZBB%'");
   await pool.query("UPDATE settings SET commercial = jsonb_set(commercial, '{paymentDetails}', $1::jsonb) WHERE id = 1", [JSON.stringify(had || {})]);
   await pool.end();
 });
@@ -53,7 +63,7 @@ test('the account from Billing settings, on the invoice preview and the customer
   var b = (await res.json()).bankDetails;
   assert.deepEqual(b, { accountName: ZQ.accountName, accountType: ZQ.accountType, accountNumber: ZQ.accountNumber, bankName: ZQ.bankName, branch: ZQ.branch, bankAddress: ZQ.bankAddress, swift: ZQ.swift, sortCode: ZQ.sortCode });
 
-  var inv = (await pool.query("SELECT id FROM invoices WHERE company_id IS NULL OR company_id = (SELECT id FROM companies WHERE code = 'BPL') ORDER BY issued_at, invoice_no LIMIT 1")).rows[0];
+  var inv = { id: invId };
   assert.ok(inv, 'an invoice of Bamboo Products to look at');
   var view = await shares.documentView('invoice', inv.id);
   assert.equal(view.bankDetails.accountNumber, ZQ.accountNumber);
@@ -78,7 +88,7 @@ test('the mobile money account, with its name and branch, under the bank; or alo
   var both = await settings.bankDetailsFor(null);
   assert.deepEqual([both.accountNumber, both.momoProvider, both.momoName, both.momoNumber, both.momoBranch], [ZQ.accountNumber, 'Zq Money', 'ZQ AND PARTNERS', '020 000 0000', 'Zq Comm. 1']);
   await assert.rejects(settings.save(boss, { paymentDetails: { momoBranch: 'x'.repeat(121) } }), /too long \(momoBranch/);
-  var inv = (await pool.query("SELECT id FROM invoices WHERE company_id IS NULL OR company_id = (SELECT id FROM companies WHERE code = 'BPL') ORDER BY issued_at, invoice_no LIMIT 1")).rows[0];
+  var inv = { id: invId };
   var made = await documentPdf.documentPdf('invoice', inv.id);
   assert.equal(made.view.bankDetails.momoName, 'ZQ AND PARTNERS', 'both sections drawn');
 

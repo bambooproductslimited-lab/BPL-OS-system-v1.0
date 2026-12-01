@@ -117,6 +117,17 @@
 .mw-week-place.is-open h4 small { background: color-mix(in srgb, var(--mw-scheduled) 14%, transparent); color: var(--mw-scheduled); }
 .mw-week-place.is-open .mw-week-tick { background: var(--st, var(--mw-scheduled)); font-size: 10px; }
 .mw-week-late { color: var(--mw-urgent); }
+/* Jobs to do: by day, then morning, afternoon and evening, then place. */
+.mw-days { display: grid; gap: 22px; }
+.mw-day { display: grid; gap: 12px; padding-top: 4px; }
+.mw-day + .mw-day { border-top: 1px solid var(--wo-line); padding-top: 18px; }
+.mw-day-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; font-weight: 800; }
+.mw-day-title small { padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, var(--mw-scheduled) 14%, transparent); color: var(--mw-scheduled); font-size: 12px; }
+.mw-day.is-late .mw-day-title { color: var(--mw-urgent); }
+.mw-day.is-today .mw-day-title small { background: var(--mw-scheduled); color: #fff; }
+.mw-part { display: grid; gap: 8px; }
+.mw-part-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); }
+.mw-part-title::after { content: ''; flex: 1; height: 1px; background: var(--wo-line); }
 .mw-week-prio { color: var(--mw-high); }
 .mw-open-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .mw-open-acts select { width: auto; min-width: 170px; }

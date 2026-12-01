@@ -7,14 +7,15 @@ import ForcedPasswordChangePage from './ForcedPasswordChangePage';
 import { DonePhotoField, DonePhotoStrip } from '../components/DonePhotos';
 import { KINDS, PRIORITIES, jobPhotoPaths, jobReportPhotoPaths, kindIcon, kindName, priorityName, routinePhotoPaths, statusName } from '../lib/maintenance';
 import { tr, activeIntlLocale } from '../lib/i18n.jsx';
+import { DAY_PARTS, byDayPartPlace, partIcon, partName } from '../lib/dayParts.js';
 import './MyJobsPage.css';
 
 // My Jobs: the maintenance & IT team's phone app (installed from /myjobs,
 // myjobs.html and myjobs-manifest.webmanifest). Each person signs in once
-// and sees the jobs given to them — late ones first, then today's, then
-// those coming up — starts them, puts them on hold, adds notes, and marks
-// them done with a photo of the finished work (required: the button stays
-// off until a photo is taken). Their routines are there too; a routine
+// and sees the jobs given to them — late ones first, then day by day, each
+// day's morning, afternoon and evening, by place — starts them, puts them on
+// hold, adds notes, and marks them done, with a photo of the finished work
+// if they take one (not needed). Their routines are there too; a routine
 // close to its day is already a work order (backend runDue). Every morning
 // a notification says how many jobs they have (backend morning).
 //
@@ -149,6 +150,7 @@ function JobCard({ job, today, onOpen, showWho }) {
             {job.location && <span>📍 {job.location}</span>}
             {job.map && <span>🗺️ {tr('On the map')}</span>}
             {day && <span className={job.overdue ? 'is-late' : ''}>📅 {niceDay(day)} · {dayWords(day, today)}</span>}
+            {job.timeOfDay && <span>{partIcon(job.timeOfDay)} {partName(job.timeOfDay)}</span>}
             {job.status === 'completed' && job.completedOn && <span>✅ {niceDay(job.completedOn)}</span>}
           </span>
         </span>
@@ -192,7 +194,7 @@ function JobSheet({ job, today, busy, client, meId, crew, onMove, onGive, onClos
         <h2 id="mj-sheet-title" className="mj-sheet-what">{job.description}</h2>
         <dl className="mj-facts">
           <div><dt>{tr('Place')}</dt><dd>📍 {job.location || '—'}{job.companyName && job.companyName !== job.location ? ' · ' + job.companyName : ''} <MapLink map={job.map} /></dd></div>
-          <div><dt>{tr('Planned for')}</dt><dd className={job.overdue ? 'is-late' : ''}>{job.scheduledOn ? niceDay(job.scheduledOn) + ' · ' + dayWords(job.scheduledOn, today) : tr('No day set')}</dd></div>
+          <div><dt>{tr('Planned for')}</dt><dd className={job.overdue ? 'is-late' : ''}>{job.scheduledOn ? niceDay(job.scheduledOn) + ' · ' + dayWords(job.scheduledOn, today) : tr('No day set')}{job.timeOfDay ? ' · ' + partIcon(job.timeOfDay) + ' ' + partName(job.timeOfDay) : ''}</dd></div>
           {job.assignedTo && job.assignedTo.id !== meId && <div><dt>{tr('Given to')}</dt><dd>👷 {job.assignedTo.name}</dd></div>}
           {!job.assignedTo && <div><dt>{tr('Given to')}</dt><dd>📋 {tr('Nobody yet')}</dd></div>}
           <div><dt>{tr('Asked for by')}</dt><dd>{(job.requestedBy && job.requestedBy.name) || '—'} · {niceDay(job.requestedOn)}</dd></div>
@@ -216,14 +218,14 @@ function JobSheet({ job, today, busy, client, meId, crew, onMove, onGive, onClos
         {step === 'done' && (
           <section className="mj-done">
             <h3>✓ {tr('Finish the job')}</h3>
-            <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} />
+            <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} takeLabel={tr('Take a photo of the finished work (optional)')} />
             <label className="mj-field"><span>{tr('Note (optional)')}</span>
               <textarea className="input" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder={tr('What was done, parts used…')} />
             </label>
             <label className="mj-field"><span>{tr('What it cost, {currency} (optional)', { currency: job.currency || 'GHS' })}</span>
               <input className="input" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0.00" />
             </label>
-            <button type="button" className="mj-big is-done" disabled={busy || !photos.length} onClick={() => move({ status: 'completed', photos, note, actualCost: cost })}>
+            <button type="button" className="mj-big is-done" disabled={busy} onClick={() => move({ status: 'completed', photos, note, actualCost: cost })}>
               {busy ? tr('Sending…') : '✓ ' + tr('Mark as completed')}
             </button>
             <button type="button" className="mj-link" onClick={() => setStep(null)}>{tr('Not yet')}</button>
@@ -256,7 +258,7 @@ function JobSheet({ job, today, busy, client, meId, crew, onMove, onGive, onClos
 
         {!step && open && (
           <div className="mj-acts">
-            <button type="button" className="mj-big is-done" disabled={busy} onClick={() => setStep('done')}>✓ {tr('Finished: take the photo')}</button>
+            <button type="button" className="mj-big is-done" disabled={busy} onClick={() => setStep('done')}>✓ {tr('Finished')}</button>
             {job.status !== 'in_progress' && <button type="button" className="mj-big is-start" disabled={busy} onClick={() => move({ status: 'in_progress' })}>▶ {job.status === 'on_hold' ? tr('Carry on with it') : tr('Start the job')}</button>}
             <div className="mj-acts-row">
               {job.status !== 'on_hold' && <button type="button" className="mj-small" disabled={busy} onClick={() => setStep('hold')}>⏸ {tr('On hold')}</button>}
@@ -273,7 +275,7 @@ function JobSheet({ job, today, busy, client, meId, crew, onMove, onGive, onClos
   );
 }
 
-// A routine done early, by hand: photos required, as for a job.
+// A routine done early, by hand: a photo if one is taken, as for a job.
 function RoutineDone({ routine, client, busy, onDone, onClose }) {
   const [photos, setPhotos] = useState([]);
   const [note, setNote] = useState('');
@@ -303,11 +305,11 @@ function RoutineDone({ routine, client, busy, onDone, onClose }) {
         )}
         <section className="mj-done">
           <h3>✓ {tr('Done today')}</h3>
-          <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} />
+          <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} takeLabel={tr('Take a photo of the finished work (optional)')} />
           <label className="mj-field"><span>{tr('Note (optional)')}</span>
             <textarea className="input" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
-          <button type="button" className="mj-big is-done" disabled={busy || !photos.length} onClick={send}>{busy ? tr('Sending…') : '✓ ' + tr('Mark as completed')}</button>
+          <button type="button" className="mj-big is-done" disabled={busy} onClick={send}>{busy ? tr('Sending…') : '✓ ' + tr('Mark as completed')}</button>
           {err && <p className="mj-error" role="alert">{err}</p>}
         </section>
       </div>
@@ -316,6 +318,11 @@ function RoutineDone({ routine, client, busy, onDone, onClose }) {
 }
 
 // A row of choices, one picked (kind of job, how urgent, how often).
+// Morning, afternoon or evening of the day ('' : any time).
+function PartChips({ value, onChange }) {
+  return <Chips label={tr('Time of day')} value={value || ''} onChange={onChange}
+    options={[['', partIcon(null) + ' ' + partName(null)]].concat(DAY_PARTS.map((k) => [k, partIcon(k) + ' ' + partName(k)]))} />;
+}
 function Chips({ label, value, options, onChange }) {
   return (
     <div className="mj-field">
@@ -410,7 +417,7 @@ function personName(crew, id) { const p = crew.everyone.find((x) => x.id === id)
 function AddJobSheet({ today, places, crew, busy, onSave, onClose }) {
   // who: 'me', 'other' (a manager or supervisor gives it to someone), 'later'
   // (no one yet: the managers give it out).
-  const [f, setF] = useState({ description: '', location: '', category: 'other', priority: 'medium', scheduledOn: today, notes: '', who: 'me', assignedToId: '' });
+  const [f, setF] = useState({ description: '', location: '', category: 'other', priority: 'medium', scheduledOn: today, timeOfDay: '', notes: '', who: 'me', assignedToId: '' });
   const [photos, setPhotos] = useState([]);
   const [geo, setGeo] = useState({ lat: null, lng: null, acc: null, link: '' });
   const [err, setErr] = useState(null);
@@ -425,7 +432,7 @@ function AddJobSheet({ today, places, crew, busy, onSave, onClose }) {
     if (!f.description.trim()) { setErr(tr('Say what needs doing.')); return; }
     if (f.who === 'other' && !f.assignedToId) { setErr(tr('Choose who does it.')); return; }
     const { who: w, assignedToId, ...rest } = f;
-    const body = { ...rest, forMe: w === 'me', scheduledOn: f.scheduledOn || null, photos, ...geoBody(geo) };
+    const body = { ...rest, forMe: w === 'me', scheduledOn: f.scheduledOn || null, timeOfDay: f.timeOfDay || null, photos, ...geoBody(geo) };
     if (w === 'other') body.assignedToId = assignedToId;
     try { await onSave(body, w === 'other' ? personName(crew, assignedToId) : null); } catch (x) { setErr(x.message); }
   }
@@ -451,7 +458,7 @@ function AddJobSheet({ today, places, crew, busy, onSave, onClose }) {
               takeLabel={tr('Add a photo of the problem')} altFor={(n) => tr('Photo {n} of the problem', { n })} />
           </div>
           <label className="mj-field"><span>{tr('Where?')}</span>
-            <input className="input" list="mj-places" maxLength={80} value={f.location} onChange={(e) => set('location', e.target.value)} placeholder={tr('e.g. BPL factory, the canteen')} />
+            <input className="input" list="mj-places" maxLength={80} value={f.location} onChange={(e) => set('location', e.target.value)} placeholder={tr('e.g. BPL, the canteen')} />
           </label>
           <Places places={places} />
           <MapPlace value={geo} onChange={setGeo} disabled={busy} />
@@ -471,6 +478,7 @@ function AddJobSheet({ today, places, crew, busy, onSave, onClose }) {
           <label className="mj-field"><span>{f.who === 'later' ? tr('Needed by (optional)') : tr('Which day?')}</span>
             <input type="date" className="input" value={f.scheduledOn} min={today} onChange={(e) => set('scheduledOn', e.target.value)} required={f.who !== 'later'} />
           </label>
+          <PartChips value={f.timeOfDay} onChange={(v) => set('timeOfDay', v)} />
           <label className="mj-field"><span>{tr('Note (optional)')}</span>
             <textarea className="input" rows={2} maxLength={2000} value={f.notes} onChange={(e) => set('notes', e.target.value)} placeholder={tr('Parts needed, who reported it…')} />
           </label>
@@ -499,7 +507,8 @@ function RoutineForm({ routine, client, crew, today, places, busy, onSave, onSto
   const [f, setF] = useState(() => ({
     name: routine ? routine.name : '', location: routine ? routine.location || '' : '', category: routine ? routine.category || 'other' : 'other',
     everyDays: routine && routine.everyDays ? String(routine.everyDays) : '7', nextOn: routine ? routine.nextOn || today : today,
-    scheduleNote: routine ? routine.scheduleNote || '' : '', description: routine ? routine.description || '' : ''
+    scheduleNote: routine ? routine.scheduleNote || '' : '', description: routine ? routine.description || '' : '',
+    timeOfDay: routine ? routine.timeOfDay || '' : ''
   }));
   const [err, setErr] = useState(null);
   const [photos, setPhotos] = useState([]);
@@ -514,7 +523,7 @@ function RoutineForm({ routine, client, crew, today, places, busy, onSave, onSto
     setErr(null);
     if (!f.name.trim()) { setErr(tr('Say what is done each time.')); return; }
     if (!everyOk) { setErr(tr('Say every how many days it comes round: a whole number from 1 to 3660.')); return; }
-    const body = { ...f, everyDays: every, photos, ...geoBody(geo) };
+    const body = { ...f, timeOfDay: f.timeOfDay || null, everyDays: every, photos, ...geoBody(geo) };
     if (drop.length) body.dropPhotos = drop;
     if (crew.lead) {
       if (who === 'other' && !toId) { setErr(tr('Choose who does it.')); return; }
@@ -545,7 +554,7 @@ function RoutineForm({ routine, client, crew, today, places, busy, onSave, onSto
             <input className="input" maxLength={120} value={f.name} onChange={(e) => set('name', e.target.value)} placeholder={tr('e.g. Service the generator')} autoFocus={!routine} />
           </label>
           <label className="mj-field"><span>{tr('Where?')}</span>
-            <input className="input" list="mj-places" maxLength={80} value={f.location} onChange={(e) => set('location', e.target.value)} placeholder={tr('e.g. BPL factory, the canteen')} />
+            <input className="input" list="mj-places" maxLength={80} value={f.location} onChange={(e) => set('location', e.target.value)} placeholder={tr('e.g. BPL, the canteen')} />
           </label>
           <Places places={places} />
           <MapPlace value={geo} onChange={setGeo} disabled={busy} />
@@ -573,8 +582,9 @@ function RoutineForm({ routine, client, crew, today, places, busy, onSave, onSto
           <label className="mj-field"><span>{routine ? tr('Next time on') : tr('First time on')}</span>
             <input type="date" className="input" value={f.nextOn} min={today} onChange={(e) => set('nextOn', e.target.value)} required />
           </label>
-          <label className="mj-field"><span>{tr('What time of day? (optional)')}</span>
-            <input className="input" maxLength={80} value={f.scheduleNote} onChange={(e) => set('scheduleNote', e.target.value)} placeholder={tr('e.g. Saturday morning, before work starts')} />
+          <PartChips value={f.timeOfDay} onChange={(v) => set('timeOfDay', v)} />
+          <label className="mj-field"><span>{tr('Anything more about when? (optional)')}</span>
+            <input className="input" maxLength={80} value={f.scheduleNote} onChange={(e) => set('scheduleNote', e.target.value)} placeholder={tr('e.g. Saturday, before work starts')} />
           </label>
           <div className="mj-field">
             <span>{tr('Photos (optional)')} <small>· {tr('the machine, the place, what to check')}</small></span>
@@ -758,6 +768,11 @@ function Jobs({ client, onSignOut }) {
   if (form && form.kind === 'job') return <AddJobSheet today={today} places={places} crew={crew} busy={busy} onSave={addJob} onClose={() => setForm(null)} />;
   if (form && form.kind === 'routine') return <RoutineForm routine={form.routine} client={client} crew={crew} today={today} places={places} busy={busy} onSave={saveRoutine} onStop={stopRoutine} onClose={() => setForm(null)} />;
 
+  // Not late: day by day (no day set: today), each day's morning, afternoon
+  // and evening, by place.
+  const planDay = (o) => (o.scheduledOn && o.scheduledOn > today ? o.scheduledOn : today);
+  const days = byDayPartPlace(now.concat(later), planDay);
+  const dayCount = (d) => d.parts.reduce((n, pt) => n + pt.places.reduce((m, pl) => m + pl.jobs.length, 0), 0);
   const group = (title, list, tone) => list.length > 0 && (
     <section className={'mj-group' + (tone ? ' is-' + tone : '')}>
       <h2>{title} <small>{list.length}</small></h2>
@@ -808,8 +823,22 @@ function Jobs({ client, onSignOut }) {
             {tab === 'todo' && (
               data.todo.length ? <>
                 {group('⚠️ ' + tr('Late'), late, 'late')}
-                {group(tr('Today'), now)}
-                {group(tr('Coming up'), later)}
+                {days.map((d) => (
+                  <section key={d.day} className={'mj-group mj-day' + (d.day === today ? ' is-today' : '')}>
+                    <h2>{dayWords(d.day, today)} · {niceDay(d.day)} <small>{dayCount(d)}</small></h2>
+                    {d.parts.map((pt) => (
+                      <div key={pt.part || 'any'} className={'mj-part is-' + (pt.part || 'any')}>
+                        <h3 className="mj-part-title"><span aria-hidden="true">{partIcon(pt.part)}</span> {partName(pt.part)}</h3>
+                        {pt.places.map((pl) => (
+                          <div key={pl.place} className="mj-place">
+                            <h4 className="mj-place-title">📍 {pl.place} <small>{pl.jobs.length}</small></h4>
+                            <ul className="mj-list">{pl.jobs.map((o) => <JobCard key={o.id} job={o} today={today} onOpen={openJob} />)}</ul>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </section>
+                ))}
               </> : <p className="mj-empty">🎉 {tr('Nothing to do right now. New jobs given to you show up here, and you get a notification.')}</p>
             )}
             {tab === 'routines' && (
