@@ -109,22 +109,23 @@
 .mw-week-place ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .mw-week-place button { width: 100%; display: flex; gap: 10px; padding: 7px 6px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .mw-week-place button:hover { background: var(--wo-soft); }
-.mw-week-place button > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.mw-week-place button > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; white-space: normal; }
 .mw-week-place strong { font-size: 13.5px; font-weight: 600; }
-.mw-week-place small { font-size: 12px; color: var(--color-text-muted); }
+.mw-week-place small { font-size: 12px; color: var(--color-text-muted); overflow-wrap: anywhere; }
 .mw-week-tick { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--mw-completed); color: #fff; font-size: 11px; font-weight: 800; margin-top: 1px; }
 /* Jobs to do: the same place cards as the last 7 days, the mark in the job's status colour. */
 .mw-week-place.is-open h4 small { background: color-mix(in srgb, var(--mw-scheduled) 14%, transparent); color: var(--mw-scheduled); }
 .mw-week-place.is-open .mw-week-tick { background: var(--st, var(--mw-scheduled)); font-size: 10px; }
 .mw-week-late { color: var(--mw-urgent); }
-/* Jobs to do: by day, then morning, afternoon and evening, then place. */
-.mw-days { display: grid; gap: 22px; }
-.mw-day { display: grid; gap: 12px; padding-top: 4px; }
-.mw-day + .mw-day { border-top: 1px solid var(--wo-line); padding-top: 18px; }
-.mw-day-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; font-weight: 800; }
-.mw-day-title small { padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, var(--mw-scheduled) 14%, transparent); color: var(--mw-scheduled); font-size: 12px; }
-.mw-day.is-late .mw-day-title { color: var(--mw-urgent); }
-.mw-day.is-today .mw-day-title small { background: var(--mw-scheduled); color: #fff; }
+/* Jobs to do: by day, then morning, afternoon and evening, then place
+   (mw-plan, not mw-day: that is the tables' date cell, kept on one line). */
+.mw-plan { display: grid; gap: 22px; }
+.mw-plan-day { display: grid; gap: 12px; padding-top: 4px; }
+.mw-plan-day + .mw-plan-day { border-top: 1px solid var(--wo-line); padding-top: 18px; }
+.mw-plan-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0; font-size: 17px; font-weight: 800; }
+.mw-plan-title small { padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, var(--mw-scheduled) 14%, transparent); color: var(--mw-scheduled); font-size: 12px; }
+.mw-plan-day.is-late .mw-plan-title { color: var(--mw-urgent); }
+.mw-plan-day.is-today .mw-plan-title small { background: var(--mw-scheduled); color: #fff; }
 .mw-part { display: grid; gap: 8px; }
 .mw-part-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); }
 .mw-part-title::after { content: ''; flex: 1; height: 1px; background: var(--wo-line); }

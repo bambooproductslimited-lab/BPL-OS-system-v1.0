@@ -827,10 +827,10 @@ export default function MaintenanceOrders({ myId }) {
             {openShown.length > 0 && <button type="button" className="btn btn-secondary" onClick={copyOpen}>📋 {tr('Copy as text')}</button>}
           </div>}>
           {!openShown.length ? <p className="mw-empty">🎉 {tr('Nothing here: every job like this is done.')}</p> : (
-            <div className="mw-days">
+            <div className="mw-plan">
               {openDays.map((d) => (
-                <section key={d.day || 'none'} className={'mw-day' + (d.day && d.day < today ? ' is-late' : '') + (d.day === today ? ' is-today' : '')}>
-                  <h3 className="mw-day-title">📅 {dayTitle(d.day)} <small>{dayCount(d)}</small>{d.day && d.day < today && <span className="mw-late-tag">{tr('Late')}</span>}</h3>
+                <section key={d.day || 'none'} className={'mw-plan-day' + (d.day && d.day < today ? ' is-late' : '') + (d.day === today ? ' is-today' : '')}>
+                  <h3 className="mw-plan-title">📅 {dayTitle(d.day)} <small>{dayCount(d)}</small>{d.day && d.day < today && <span className="mw-late-tag">{tr('Late')}</span>}</h3>
                   {d.parts.map((pt) => (
                     <div key={pt.part || 'any'} className={'mw-part is-' + (pt.part || 'any')}>
                       <h4 className="mw-part-title"><span aria-hidden="true">{partIcon(pt.part)}</span> {partName(pt.part)}</h4>
