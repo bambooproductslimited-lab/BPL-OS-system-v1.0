@@ -395,6 +395,9 @@ function Payslip({ slip, person, onClose }) {
           <tbody>
             {earn.map(([k, v]) => <tr key={k}><td>{k}</td><td className="is-num">{money(v)}</td></tr>)}
             {slip.holidaysPaid > 0 && <tr className="is-note"><td colSpan={2}>{slip.holidaysPaid === 1 ? tr('Includes 1 public holiday') : tr('Includes {n} public holidays', { n: slip.holidaysPaid })}</td></tr>}
+            {slip.unpaidDays && slip.unpaidDays.length > 0 && !slip.daysEdited && !slip.amountsEdited && (
+              <tr className="is-note"><td colSpan={2}>{tr('Working days not paid (no attendance): {days}', { days: slip.unpaidDays.map(niceDay).join(', ') })}</td></tr>
+            )}
           </tbody>
           <tfoot><tr><td>{tr('Gross pay')}</td><td className="is-num">{money(slip.grossPay)}</td></tr></tfoot>
         </table>

@@ -41,6 +41,14 @@ function readPref(key, fallback) { try { return localStorage.getItem(key) || fal
 function writePref(key, value) { try { localStorage.setItem(key, value); } catch { /* remembered for this visit only */ } }
 function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function todayIso() { return iso(new Date()); }
+// Days a payslip does not pay, short: "Fri 30 Oct, Sat 31 Oct", the first
+// six and how many more.
+function dayList(days) {
+  const fmt = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString(activeIntlLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const shown = days.slice(0, 6).map(fmt).join(', ');
+  return days.length > 6 ? shown + ' ' + tr('+{n} more', { n: days.length - 6 }) : shown;
+}
+
 function lastMonth() {
   const t = new Date();
   const start = new Date(t.getFullYear(), t.getMonth() - 1, 1);
@@ -85,6 +93,7 @@ export default function PayrollPage() {
   const [editPay, setEditPay] = useState(null); // { basic, allowance, basic0, allowance0 } for a salaried payslip
   const [slipSearch, setSlipSearch] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRecount, setConfirmRecount] = useState(false);
 
   const [search, setSearch] = useState('');
   const [chip, setChip] = useState('all');
@@ -169,6 +178,7 @@ export default function PayrollPage() {
     setEditingSlip(null);
     setSlipSearch('');
     setConfirmDelete(false);
+    setConfirmRecount(false);
     try {
       setActiveRun(await api.get('/payroll/runs/' + id));
     } catch (err) {
@@ -201,6 +211,15 @@ export default function PayrollPage() {
     const body = typed ? { daysWorked: editDays, basicPay: editPay.basic, allowancePay: editPay.allowance } : { daysWorked: editDays };
     const updated = await runAction(() => api.put('/payroll/runs/' + activeRun.id + '/payslips/' + employeeId, body));
     if (updated) { setActiveRun(updated); setEditingSlip(null); }
+  }
+  // Count a draft again from Attendance: everyone, or the people named.
+  async function recountRun(employeeIds) {
+    const updated = await runAction(
+      () => api.post('/payroll/runs/' + activeRun.id + '/recount', employeeIds ? { employeeIds } : {}),
+      (u) => (u.recounted.changed === 0 ? tr('Counted again from Attendance: nothing changed.')
+        : u.recounted.changed === 1 ? tr('Counted again from Attendance: 1 payslip changed.')
+          : tr('Counted again from Attendance: {n} payslips changed.', { n: u.recounted.changed })));
+    if (updated) { setActiveRun(updated); setConfirmRecount(false); setEditingSlip(null); }
   }
   async function approveRun() {
     const updated = await runAction(() => api.post('/payroll/runs/' + activeRun.id + '/approve'), (u) => tr('{runNo} approved.', { runNo: u.runNo }));
@@ -484,6 +503,7 @@ export default function PayrollPage() {
         ['SSNIT', tr('Social security on each person\'s salary for SSNIT (their basic salary unless another figure is set on their record), whatever days they worked: 5.5% taken from staff pay and 13% the employer adds on top, both paid to SSNIT. A run shorter than a month charges its share; nothing earned, none. A daily-rate person with no salary for SSNIT pays on what they earned.')],
         ['PAYE', tr('Income tax on basic pay less staff SSNIT (the allowance is not taxed), paid to GRA. Taken from their pay, or paid by the company where that is its policy (see Who pays PAYE).')],
         [tr('Days worked'), tr('Present or late days in Attendance for the period, plus approved paid leave for salaried staff. They can be changed while the run is a draft.')],
+        [tr('Count again from Attendance'), tr('A draft run keeps the days Attendance had when it was made. If attendance is put in or corrected afterwards, or the run was made before the period was over, the run says whose payslips are out of date: count them again, or the whole run, before approving it. Each salaried payslip names the working days it does not pay.')],
         [tr('Public holidays'), tr('The company\'s public holidays (set in Leave types & balances) on someone\'s working days are days paid, for daily-rate and salaried staff alike. A holiday they worked is paid once. Not for someone with no other day paid in the period, or before they were hired.')]
       ]} />
 
@@ -504,6 +524,15 @@ export default function PayrollPage() {
               {STEPS.map((s, i) => <li key={s.key} className={i <= stepAt ? 'is-done' : ''}>{tr(s.label)}</li>)}
             </ol>
             {runError && <div className="error-banner">{runError}</div>}
+            {run.status === 'draft' && run.outOfDate > 0 && (
+              <div className="prl-stale" role="status">
+                <Icon name="warn" />
+                <span>{run.outOfDate === 1
+                  ? tr('Attendance changed for 1 person after this run was made, and their payslip doesn\'t show it yet.')
+                  : tr('Attendance changed for {n} people after this run was made, and their payslips don\'t show it yet.', { n: run.outOfDate })}</span>
+                {canManage && <button type="button" className="btn btn-primary" disabled={runBusy} onClick={() => recountRun(run.payslips.filter((x) => x.attendanceNow).map((x) => x.employeeId))}>{run.outOfDate === 1 ? tr('Count it again') : tr('Count them again')}</button>}
+              </div>
+            )}
             <dl className="tl-facts">
               <div><dt>{tr('Take-home')}</dt><dd><strong>{money(run.totals.net)}</strong></dd></div>
               <div><dt>PAYE</dt><dd>{money(run.totals.paye)}{run.totals.payeByCompany > 0 && <span className="dk-muted tl-small"> · {run.totals.payeByCompany === run.totals.paye ? tr('paid by the company') : tr('{amount} of it paid by the company', { amount: money(run.totals.payeByCompany) })}</span>}</dd></div>
@@ -545,6 +574,8 @@ export default function PayrollPage() {
                               : tr('{d} of {w} days paid · basic {basic} + allowance {allowance} = {gross} gross', { d: s.daysWorked, w: s.workingDays, basic: money(s.basicPay), allowance: money(s.allowancePay), gross: money(s.grossPay - (s.overtimePay || 0)) }))
                             : (Number(s.daysWorked) === 1 ? tr('1 day × {rate} = {gross} gross', { rate: money(s.dailyRate), gross: money(s.grossPay - (s.overtimePay || 0)) }) : tr('{d} days × {rate} = {gross} gross', { d: s.daysWorked, rate: money(s.dailyRate), gross: money(s.grossPay - (s.overtimePay || 0)) })),
                           ...(s.holidaysPaid ? [s.holidaysPaid === 1 ? tr('incl. 1 public holiday') : tr('incl. {n} public holidays', { n: s.holidaysPaid })] : []),
+                          ...(s.daysEdited ? [tr('days set by hand')] : []),
+                          ...(s.unpaidDays && s.unpaidDays.length && !s.daysEdited && !s.amountsEdited ? [tr('not paid: {days}', { days: dayList(s.unpaidDays) })] : []),
                           ...(s.overtimePay > 0 ? ['⏱️ ' + tr('+ overtime {h} h {amount}', { h: s.overtimeHours, amount: money(s.overtimePay) })] : []),
                           s.payeByCompany
                             ? tr('SSNIT {ssnit} · PAYE {paye}, paid by the company', { paye: money(s.payeTax), ssnit: money(s.ssnitEmployee) })
@@ -553,18 +584,30 @@ export default function PayrollPage() {
                           ...(s.advanceDeduction > 0 ? ['💵 ' + tr('salary advance repaid {amount}', { amount: money(s.advanceDeduction) })] : [])
                         ].join(' · ')}
                       </span>
+                      {s.attendanceNow && editingSlip !== s.employeeId && (
+                        <span className="prl-now">
+                          <Icon name="warn" /> {s.attendanceNow.daysWorked === 1 ? tr('Attendance now gives 1 day.') : tr('Attendance now gives {d} days.', { d: s.attendanceNow.daysWorked })}
+                          {canManage && <button type="button" className="prl-now-btn" disabled={runBusy} onClick={() => recountRun([s.employeeId])}>{tr('Count again')}</button>}
+                        </span>
+                      )}
                     </span>
                     <span className="rs-row-side">
                       <strong className="rs-amount">{money(s.netPay)}</strong>
                       <span className="dk-muted tl-small">{tr('take-home')}</span>
                     </span>
                   </div>
-                  {canManage && run.status === 'draft' && editingSlip !== s.employeeId && <span className="rs-row-menu"><RowMenu actions={[{ label: s.payBasis === 'salary' ? tr('Change days or pay') : tr('Change days worked'), onClick: () => startEdit(s) }]} /></span>}
+                  {canManage && run.status === 'draft' && editingSlip !== s.employeeId && <span className="rs-row-menu"><RowMenu actions={[{ label: s.payBasis === 'salary' ? tr('Change days or pay') : tr('Change days worked'), onClick: () => startEdit(s) }, { label: tr('Count again from Attendance'), onClick: () => recountRun([s.employeeId]) }]} /></span>}
                 </li>
               ))}
             </ul>
             {!slips.length && <p className="dk-muted tl-small">{tr('No payslips match.')}</p>}
-            {confirmDelete ? (
+            {confirmRecount ? (
+              <div className="dialog-actions tl-actions">
+                <span className="dk-muted tl-small prl-confirm">{tr('Work every payslip out again from Attendance, leave, public holidays and each person\'s pay as they are now? Days or pay changed by hand are replaced.')}</span>
+                <button type="button" className="btn btn-secondary" onClick={() => setConfirmRecount(false)}>{tr('Cancel')}</button>
+                <button type="button" className="btn btn-primary" disabled={runBusy} onClick={() => recountRun()}>{runBusy ? tr('Counting…') : tr('Count again')}</button>
+              </div>
+            ) : confirmDelete ? (
               <div className="dialog-actions tl-actions">
                 <span className="dk-muted tl-small prl-confirm">{tr('Delete this draft and its {n} payslips?', { n: run.payslips.length })}</span>
                 <button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>{tr('Cancel')}</button>
@@ -573,6 +616,7 @@ export default function PayrollPage() {
             ) : (
               <div className="dialog-actions tl-actions">
                 {canManage && run.status === 'draft' && <button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(true)}>{tr('Delete')}</button>}
+                {canManage && run.status === 'draft' && <button type="button" className="btn btn-secondary" onClick={() => setConfirmRecount(true)}>{tr('Count again from Attendance')}</button>}
                 <button type="button" className="btn btn-secondary" onClick={() => exportRun(run)}>{tr('Download CSV')}</button>
                 {canManage && run.status === 'draft' && <button type="button" className="btn btn-primary" disabled={runBusy} onClick={approveRun}>{runBusy ? tr('Approving…') : tr('Approve')}</button>}
                 {canManage && run.status === 'approved' && <button type="button" className="btn btn-primary" disabled={runBusy} onClick={markPaid}>{runBusy ? tr('Saving…') : tr('Mark paid')}</button>}
@@ -615,6 +659,9 @@ export default function PayrollPage() {
                 <input id="pr-paydate" className="input" type="date" value={form.payDate} onChange={(e) => setForm({ ...form, payDate: e.target.value })} required />
               </div>
             </div>
+            {form.periodEnd && form.periodEnd >= todayIso() && (
+              <p className="prl-stale is-small" role="status"><Icon name="warn" /><span>{tr('This period isn\'t over until the end of {date}. Days from today on have no attendance yet, so they would be paid as not worked. Make the run after the period ends, or count it again from Attendance then.', { date: fmtDate(form.periodEnd) })}</span></p>
+            )}
             <p className={'tl-small ' + (newStaff.length ? 'dk-muted' : 'pk-owe')}>{newStaff.length === 1 ? tr('1 active employee is on this cycle.') : tr('{n} active employees are on this cycle.', { n: newStaff.length })}</p>
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setDialogOpen(false)}>{tr('Cancel')}</button>

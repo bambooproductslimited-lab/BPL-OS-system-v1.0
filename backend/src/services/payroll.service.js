@@ -68,7 +68,8 @@ function rowToPayslip(r, extra) {
     workingDays: r.working_days == null ? null : r.working_days, amountsEdited: !!r.amounts_edited,
     holidaysPaid: Number(r.holidays_paid || 0), advanceDeduction: Number(r.advance_deduction || 0),
     overtimeHours: Number(r.overtime_hours || 0), overtimePay: Number(r.overtime_pay || 0),
-    ssnitSalary: r.ssnit_salary == null ? null : Number(r.ssnit_salary)
+    ssnitSalary: r.ssnit_salary == null ? null : Number(r.ssnit_salary),
+    unpaidDays: Array.isArray(r.unpaid_days) ? r.unpaid_days : null, daysEdited: !!r.days_edited
   }, extra || {});
 }
 
@@ -153,7 +154,7 @@ async function paidDaysFor(db, employeeId, from, to, holidays, restDays) {
       counted[k] = true; days += 1;
     }
   });
-  return days;
+  return { days: days, leave: counted };
 }
 // The company's holidays in a period that fall on someone's working days,
 // from the day they were hired, and that they didn't work (worked = the
@@ -176,6 +177,81 @@ async function daysPresent(db, employeeId, from, to) {
 function monthOf(periodEnd) {
   var e = new Date(String(periodEnd).slice(0, 10) + 'T00:00:00Z');
   return { start: iso(new Date(Date.UTC(e.getUTCFullYear(), e.getUTCMonth(), 1))), end: iso(new Date(Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 1, 0))) };
+}
+
+// A payslip's columns from days_worked on, in the order create's INSERT
+// and recount's UPDATE use them.
+function slipValues(f) {
+  var s = f.slip, b = f.basis;
+  return [f.days.daysWorked, f.dailyRate, s.grossPay, s.ssnitEmployee, s.ssnitEmployer, s.taxableIncome, s.payeTax, f.net, s.payeByCompany,
+    b.basis, s.basicPay, s.allowancePay, b.monthlyBasic, b.monthlyAllowance, b.workingDays, b.monthWorkingDays, f.days.holidaysPaid, f.ssnitMonthly,
+    f.advance, f.ot.hours, f.ot.pay, f.days.unpaidDays == null ? null : JSON.stringify(f.days.unpaidDays)];
+}
+
+// One employee as a pay run reads them.
+var EMP_SQL =
+  "SELECT e.id, e.daily_rate, e.hourly_rate, e.basic_salary, e.allowance, e.ssnit_salary, e.work_days, to_char(e.hire_date, 'YYYY-MM-DD') AS hire_date, " +
+  'c.id AS company_id, coalesce(c.pays_staff_paye, false) AS pays_staff_paye FROM employees e ' +
+  'LEFT JOIN departments d ON d.id = e.department_id LEFT JOIN companies c ON c.id = d.company_id ';
+
+// The days one payslip pays for, from Attendance, approved paid leave and
+// the company's holidays as they are now. Reads only.
+// Daily rate: present or late days, plus the holidays not worked (for
+// someone paid for another day). Salaried: those days and paid leave out of
+// the period's working days (second shifts are days on top), and the
+// working days it does not pay (unpaidDays).
+async function countDays(db, emp, periodStart, periodEnd) {
+  var month = monthOf(periodEnd);
+  var hol = await holidaySet(db, emp.company_id, month.start < periodStart ? month.start : periodStart, month.end > periodEnd ? month.end : periodEnd);
+  var rest = restWeekdays(emp.work_days);
+  var present = await daysPresent(db, emp.id, periodStart, periodEnd);
+  var holPaid = holidaysToPay(hol, periodStart, periodEnd, rest, emp.hire_date, present);
+  if (emp.basic_salary == null) {
+    var worked = Number((await db.query(
+      "SELECT count(*) FILTER (WHERE status IN ('present','late')) AS n FROM attendance WHERE employee_id = $1 AND date BETWEEN $2 AND $3",
+      [emp.id, periodStart, periodEnd])).rows[0].n);
+    if (worked > 0) worked += holPaid.length; else holPaid = [];
+    return { salaried: false, daysWorked: worked, holidaysPaid: holPaid.length, workingDays: null, monthWorkingDays: null, unpaidDays: null };
+  }
+  // Holidays are working days here, paid like any other.
+  var workingDays = businessDays(periodStart, periodEnd, null, rest);
+  var monthWorkingDays = businessDays(month.start, month.end, null, rest);
+  var paid = await paidDaysFor(db, emp.id, periodStart, periodEnd, hol, rest);
+  var days = paid.days;
+  if (days > 0) days += holPaid.length; else holPaid = [];
+  // A second shift is another day's pay, over and above the working days.
+  workingDays += await secondShiftsWorked(db, emp.id, periodStart, periodEnd);
+  var unpaid = [];
+  for (var d = new Date(periodStart + 'T00:00:00Z'); iso(d) <= periodEnd; d = new Date(d.getTime() + 86400000)) {
+    var k = iso(d);
+    if (rest.indexOf(d.getUTCDay()) >= 0 || present[k] || paid.leave[k] || holPaid.indexOf(k) >= 0) continue;
+    unpaid.push(k);
+  }
+  return { salaried: true, daysWorked: days, holidaysPaid: holPaid.length, workingDays: workingDays, monthWorkingDays: monthWorkingDays, unpaidDays: unpaid };
+}
+
+// Everything on one payslip: days, pay, SSNIT, PAYE, the approved overtime
+// not paid yet (attached to the run) and the salary advance repaid.
+async function slipFigures(client, emp, runId, periodStart, periodEnd) {
+  var days = await countDays(client, emp, periodStart, periodEnd);
+  var dailyRate = Number(emp.daily_rate);
+  var basis = { basis: 'daily', monthlyBasic: null, monthlyAllowance: null, workingDays: null, monthWorkingDays: null };
+  var pay = { basic: dailyRate * days.daysWorked, allowance: 0 };
+  if (days.salaried) {
+    basis = { basis: 'salary', monthlyBasic: Number(emp.basic_salary), monthlyAllowance: Number(emp.allowance || 0), workingDays: days.workingDays, monthWorkingDays: days.monthWorkingDays };
+    pay = {
+      basic: salaryShare(basis.monthlyBasic, days.daysWorked, days.workingDays, days.monthWorkingDays),
+      allowance: salaryShare(basis.monthlyAllowance, days.daysWorked, days.workingDays, days.monthWorkingDays)
+    };
+  }
+  var ssnitMonthly = emp.ssnit_salary != null ? Number(emp.ssnit_salary) : days.salaried ? Number(emp.basic_salary) : null;
+  var ot = await overtime.forSlip(client, emp, runId, periodEnd);
+  pay.overtime = ot.pay;
+  var slip = await computeSlipFields(client, pay, periodScaleFor(periodStart, periodEnd), emp.pays_staff_paye, ssnitOnFor(ssnitMonthly, days.daysWorked, periodStart, periodEnd));
+  // A salary advance being repaid comes off the take-home pay (advances.service.js).
+  var advance = await advances.forSlip(client, emp.id, slip.netPay);
+  return { days: days, dailyRate: days.salaried ? 0 : dailyRate, basis: basis, slip: slip, ssnitMonthly: ssnitMonthly, advance: advance, ot: ot,
+    net: Math.round((slip.netPay - advance) * 100) / 100 };
 }
 
 // payroll.payslipHistory — one employee's payslips across every run,
@@ -287,10 +363,35 @@ async function get(ctx, id) {
   var totals = { gross: sum('grossPay'), net: sum('netPay'), ssnitEmployee: sum('ssnitEmployee'), ssnitEmployer: sum('ssnitEmployer'), paye: sum('payeTax') };
   totals.payeByCompany = Math.round(slips.reduce(function (a, x) { return a + (x.payeByCompany ? x.payeTax : 0); }, 0) * 100) / 100;
   totals.cost = Math.round((totals.gross + totals.ssnitEmployer + totals.payeByCompany) * 100) / 100;
+  var outOfDate = run.status === 'draft' ? await attendanceSince(run, slips) : 0;
   return Object.assign(rowToPayRun(run), {
-    companyName: run.company_name || 'All companies', payslips: slips, totals: totals, periodDays: periodDays(run.period_start, run.period_end),
+    companyName: run.company_name || 'All companies', payslips: slips, totals: totals, periodDays: periodDays(run.period_start, run.period_end), outOfDate: outOfDate,
     createdByName: run.c_first ? run.c_first + ' ' + run.c_last : null, approvedByName: run.a_first ? run.a_first + ' ' + run.a_last : null
   });
+}
+
+// A draft run's payslips whose people had their attendance in the period
+// changed after the payslip was counted (attendance_changes, kept 35 days),
+// and whose days would now come out differently: each gets attendanceNow
+// ({ daysWorked, unpaidDays }). Returns how many.
+async function attendanceSince(run, slips) {
+  var moved = (await pool.query(
+    'SELECT DISTINCT p.employee_id FROM payslips p ' +
+    'JOIN attendance_changes c ON c.employee_id = p.employee_id AND c.changed_at > p.counted_at ' +
+    'LEFT JOIN attendance a ON a.id = c.attendance_id ' +
+    "WHERE p.pay_run_id = $1 AND coalesce(a.date, (c.before->>'date')::date) BETWEEN $2 AND $3",
+    [run.id, run.period_start, run.period_end])).rows;
+  var n = 0;
+  for (var i = 0; i < moved.length; i++) {
+    var slip = slips.find(function (x) { return x.employeeId === moved[i].employee_id; });
+    var emp = slip && (await pool.query(EMP_SQL + 'WHERE e.id = $1', [slip.employeeId])).rows[0];
+    if (!emp) continue;
+    var now = await countDays(pool, emp, run.period_start, run.period_end);
+    if (now.daysWorked === slip.daysWorked) continue;
+    slip.attendanceNow = { daysWorked: now.daysWorked, unpaidDays: now.unpaidDays };
+    n++;
+  }
+  return n;
 }
 
 // payroll.createRun — one payslip per active employee on the chosen cycle,
@@ -341,8 +442,6 @@ async function create(ctx, p) {
     fail('invalid', 'No active employees are on the ' + cycle + ' pay cycle' + (companyName ? ' at ' + companyName : '') + '.');
   }
 
-  var periodScale = periodScaleFor(periodStart, periodEnd);
-
   var newId = await withTransaction(async function (client) {
     var runNo = await nextDocNumber(client, 'payrun');
     var runRes = await client.query(
@@ -353,50 +452,12 @@ async function create(ctx, p) {
 
     for (var i = 0; i < employeesRes.rows.length; i++) {
       var emp = employeesRes.rows[i];
-      var attRes = await client.query(
-        "SELECT count(*) FILTER (WHERE status IN ('present','late')) AS worked_days " +
-        'FROM attendance WHERE employee_id = $1 AND date BETWEEN $2 AND $3',
-        [emp.id, periodStart, periodEnd]
-      );
-      var daysWorked = Number(attRes.rows[0].worked_days);
-      var dailyRate = Number(emp.daily_rate);
-      var salaried = emp.basic_salary != null;
-      var month = monthOf(periodEnd);
-      var hol = await holidaySet(client, emp.company_id, month.start < periodStart ? month.start : periodStart, month.end > periodEnd ? month.end : periodEnd);
-      var rest = restWeekdays(emp.work_days);
-      var holPaid = holidaysToPay(hol, periodStart, periodEnd, rest, emp.hire_date, await daysPresent(client, emp.id, periodStart, periodEnd));
-      var basis = { basis: 'daily', monthlyBasic: null, monthlyAllowance: null, workingDays: null, monthWorkingDays: null };
-      if (!salaried && daysWorked > 0) daysWorked += holPaid.length;
-      else if (!salaried) holPaid = [];
-      var pay = { basic: dailyRate * daysWorked, allowance: 0 };
-      if (salaried) {
-        // Holidays are working days here, paid like any other.
-        var workingDays = businessDays(periodStart, periodEnd, null, rest);
-        var monthWorkingDays = businessDays(month.start, month.end, null, rest);
-        daysWorked = await paidDaysFor(client, emp.id, periodStart, periodEnd, hol, rest);
-        if (daysWorked > 0) daysWorked += holPaid.length; else holPaid = [];
-        // A second shift is another day's pay, over and above the working days.
-        workingDays += await secondShiftsWorked(client, emp.id, periodStart, periodEnd);
-        basis = { basis: 'salary', monthlyBasic: Number(emp.basic_salary), monthlyAllowance: Number(emp.allowance || 0), workingDays: workingDays, monthWorkingDays: monthWorkingDays };
-        pay = {
-          basic: salaryShare(basis.monthlyBasic, daysWorked, workingDays, monthWorkingDays),
-          allowance: salaryShare(basis.monthlyAllowance, daysWorked, workingDays, monthWorkingDays)
-        };
-      }
-      var ssnitMonthly = emp.ssnit_salary != null ? Number(emp.ssnit_salary) : salaried ? Number(emp.basic_salary) : null;
-      // Approved overtime not paid yet, up to the end of the period.
-      var ot = await overtime.forSlip(client, emp, run.id, periodEnd);
-      pay.overtime = ot.pay;
-      var slip = await computeSlipFields(client, pay, periodScale, emp.pays_staff_paye, ssnitOnFor(ssnitMonthly, daysWorked, periodStart, periodEnd));
-      // A salary advance being repaid comes off the take-home pay (advances.service.js).
-      var advance = await advances.forSlip(client, emp.id, slip.netPay);
-
+      var f = await slipFigures(client, emp, run.id, periodStart, periodEnd);
       await client.query(
         'INSERT INTO payslips (pay_run_id, employee_id, days_worked, daily_rate, gross_pay, ssnit_employee, ssnit_employer, taxable_income, paye_tax, net_pay, paye_by_company, ' +
-        'pay_basis, basic_pay, allowance_pay, monthly_basic, monthly_allowance, working_days, month_working_days, holidays_paid, ssnit_salary, advance_deduction, overtime_hours, overtime_pay) ' +
-        'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)',
-        [run.id, emp.id, daysWorked, salaried ? 0 : dailyRate, slip.grossPay, slip.ssnitEmployee, slip.ssnitEmployer, slip.taxableIncome, slip.payeTax, Math.round((slip.netPay - advance) * 100) / 100, slip.payeByCompany,
-          basis.basis, slip.basicPay, slip.allowancePay, basis.monthlyBasic, basis.monthlyAllowance, basis.workingDays, basis.monthWorkingDays, holPaid.length, ssnitMonthly, advance, ot.hours, ot.pay]
+        'pay_basis, basic_pay, allowance_pay, monthly_basic, monthly_allowance, working_days, month_working_days, holidays_paid, ssnit_salary, advance_deduction, overtime_hours, overtime_pay, unpaid_days) ' +
+        'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)',
+        [run.id, emp.id].concat(slipValues(f))
       );
     }
 
@@ -460,14 +521,59 @@ async function editSlip(ctx, payRunId, employeeId, daysWorked, amounts) {
   var computed = await computeSlipFields(pool, pay, periodScale, slip.paye_by_company, ssnitOnFor(slip.ssnit_salary, earned, run.period_start, run.period_end));
   var advance = await advances.forSlip(pool, employeeId, computed.netPay);
 
+  // Days typed in that differ from what was counted: set by hand (until
+  // the run is counted again from Attendance).
+  var daysEdited = !!slip.days_edited || days !== Number(slip.days_worked);
   await pool.query(
     'UPDATE payslips SET days_worked = $1, gross_pay = $2, ssnit_employee = $3, ssnit_employer = $4, taxable_income = $5, paye_tax = $6, net_pay = $7, ' +
-    'basic_pay = $8, allowance_pay = $9, amounts_edited = $10, advance_deduction = $12 WHERE id = $11',
+    'basic_pay = $8, allowance_pay = $9, amounts_edited = $10, advance_deduction = $12, days_edited = $13 WHERE id = $11',
     [days, computed.grossPay, computed.ssnitEmployee, computed.ssnitEmployer, computed.taxableIncome, computed.payeTax, Math.round((computed.netPay - advance) * 100) / 100,
-      computed.basicPay, computed.allowancePay, edited, slip.id, advance]
+      computed.basicPay, computed.allowancePay, edited, slip.id, advance, daysEdited]
   );
   await audit(pool, ctx, 'payroll.editSlip', 'pay_run', payRunId, (edited ? 'Changed basic/allowance' : 'Adjusted days worked') + ' in ' + run.run_no + '.');
   return get(ctx, payRunId);
+}
+
+// payroll.recount — a draft run worked out again from Attendance, approved
+// paid leave, the company's holidays and each person's pay as they are
+// now: for some people (who: an employee id or a list of them) or
+// everyone on it. For a run made before
+// the month was over, or before attendance was put right. Days or amounts
+// typed in by hand are replaced; overtime is attached again, not twice.
+async function recount(ctx, payRunId, who) {
+  var ids = who == null || who === '' ? null : [].concat(who).map(String);
+  if (ids && !ids.length) fail('invalid', 'Say whose payslips to count again.');
+  if (!ctx.can('payroll.manage')) fail('forbidden', 'Your role does not allow this action (payroll.manage).');
+  var run = (await pool.query('SELECT * FROM pay_runs WHERE id = $1', [payRunId])).rows[0];
+  if (!run) fail('notfound', 'Pay run not found.');
+  if (run.status !== 'draft') fail('invalid', 'Only a draft pay run can be counted again.');
+  var periodStart = run.period_start, periodEnd = run.period_end;
+  var result = await withTransaction(async function (client) {
+    var locked = (await client.query('SELECT status FROM pay_runs WHERE id = $1 FOR UPDATE', [payRunId])).rows[0];
+    if (!locked || locked.status !== 'draft') fail('invalid', 'Only a draft pay run can be counted again.');
+    var slips = (await client.query(
+      'SELECT employee_id, days_worked, net_pay FROM payslips WHERE pay_run_id = $1' + (ids ? ' AND employee_id::text = ANY($2::text[])' : '') + ' FOR UPDATE',
+      ids ? [payRunId, ids] : [payRunId])).rows;
+    if (ids && slips.length !== ids.length) fail('notfound', 'Payslip not found.');
+    var changed = 0;
+    for (var i = 0; i < slips.length; i++) {
+      var emp = (await client.query(EMP_SQL + 'WHERE e.id = $1', [slips[i].employee_id])).rows[0];
+      // Their overtime on this run goes back, to be attached again.
+      await client.query("UPDATE overtime_requests SET pay_run_id = NULL, amount = NULL, updated_at = now() WHERE pay_run_id = $1 AND employee_id = $2 AND status = 'approved'", [payRunId, emp.id]);
+      var f = await slipFigures(client, emp, payRunId, periodStart, periodEnd);
+      await client.query(
+        'UPDATE payslips SET days_worked = $3, daily_rate = $4, gross_pay = $5, ssnit_employee = $6, ssnit_employer = $7, taxable_income = $8, paye_tax = $9, net_pay = $10, paye_by_company = $11, ' +
+        'pay_basis = $12, basic_pay = $13, allowance_pay = $14, monthly_basic = $15, monthly_allowance = $16, working_days = $17, month_working_days = $18, holidays_paid = $19, ssnit_salary = $20, ' +
+        'advance_deduction = $21, overtime_hours = $22, overtime_pay = $23, unpaid_days = $24, amounts_edited = false, days_edited = false, counted_at = clock_timestamp() ' +
+        'WHERE pay_run_id = $1 AND employee_id = $2',
+        [payRunId, emp.id].concat(slipValues(f)));
+      if (f.days.daysWorked !== Number(slips[i].days_worked) || f.net !== Number(slips[i].net_pay)) changed++;
+    }
+    return { counted: slips.length, changed: changed };
+  });
+  await audit(pool, ctx, 'payroll.recount', 'pay_run', payRunId,
+    'Counted ' + (ids ? ids.length + ' payslip(s)' : 'every payslip') + ' in ' + run.run_no + ' again from Attendance (' + result.changed + ' changed).');
+  return Object.assign(await get(ctx, payRunId), { recounted: result });
 }
 
 // payroll.approveRun
@@ -550,5 +656,5 @@ async function setPayePolicy(ctx, companyId, pays) {
 
 module.exports = {
   payePolicy: payePolicy, setPayePolicy: setPayePolicy,
-  list: list, get: get, create: create, editSlip: editSlip, approve: approve, markPaid: markPaid, remove: remove, payslipHistory: payslipHistory,
+  list: list, get: get, create: create, editSlip: editSlip, recount: recount, approve: approve, markPaid: markPaid, remove: remove, payslipHistory: payslipHistory,
   rowToPayslip: rowToPayslip };

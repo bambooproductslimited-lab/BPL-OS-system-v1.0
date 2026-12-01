@@ -32,6 +32,11 @@ router.put('/runs/:id/payslips/:employeeId', async function (req, res, next) {
   try { res.json(await payrollService.editSlip(req.ctx, req.params.id, req.params.employeeId, req.body.daysWorked, req.body)); } catch (e) { next(e); }
 });
 
+// A draft run counted again from Attendance: everyone, or some people.
+router.post('/runs/:id/recount', async function (req, res, next) {
+  try { res.json(await payrollService.recount(req.ctx, req.params.id, req.body && (req.body.employeeIds || req.body.employeeId))); } catch (e) { next(e); }
+});
+
 router.delete('/runs/:id', async function (req, res, next) {
   try { res.json(await payrollService.remove(req.ctx, req.params.id)); } catch (e) { next(e); }
 });
