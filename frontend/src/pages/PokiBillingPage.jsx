@@ -27,6 +27,17 @@ import { MeterPhotoField, MeterPhotoThumb, MeterPhotoViewer } from '../component
 import { tr, activeIntlLocale, docTr } from '../lib/i18n.jsx';
 import { formatDocDate } from '../lib/dates';
 import { codeLabel } from '../lib/codeLabels.js';
+
+// The meters by property, in the order they come (property, unit, kind).
+function meterGroups(meters) {
+  const out = [];
+  meters.forEach((m) => {
+    const last = out[out.length - 1];
+    if (last && last.property === m.propertyName) last.meters.push(m);
+    else out.push({ property: m.propertyName, meters: [m] });
+  });
+  return out;
+}
 // Rent & utilities — the billing desk. Rent is invoiced when a booking is
 // made (it is paid for up front), so what happens here is: taking payments
 // against invoices, raising one-off charges, and turning meter readings and
@@ -685,35 +696,47 @@ export default function PokiBillingPage() {
             {!meters.length ? (
               <div className="dk-empty tl-empty"><p>{tr('Add a sub-meter to any unit set to "metered" utilities, then record its readings each period to bill consumption.')}</p></div>
             ) : (
-              <div className="tl-grid">
-                {meters.map((m) => {
-                  const rs = readingsOf(m);
-                  const waiting = rs.filter((r) => !r.invoiceId);
-                  const late = unread.includes(m);
-                  return (
-                    <article key={m.id} className={'tl-card' + (late ? ' st-low' : '')}>
-                      <div className="tl-card-open pk-static">
-                        <span className={'tl-badge pk-util is-' + m.utilityType} style={{ width: 44, height: 44 }} aria-hidden="true">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{m.utilityType === 'water' ? <path d="M12 3.5c3 4 6 7.2 6 10.5a6 6 0 0 1-12 0c0-3.3 3-6.5 6-10.5Z" /> : <path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" />}</svg>
-                        </span>
-                        <span className="tl-card-head">
-                          <span className="dk-muted tl-small">{m.propertyName} · {codeLabel(m.utilityType)}{m.meterNumber ? ' · ' + m.meterNumber : ''}</span>
-                          <span className="tl-name">{m.unitCode}</span>
-                        </span>
-                      </div>
-                      <div className="tl-tags">
-                        {late ? <Status tone="warn">{m.lastReadOn ? tr('Last read {date}', { date: fmtDate(m.lastReadOn) }) : tr('Never read')}</Status> : m.lastReadOn ? <Status tone="muted">{tr('Last read {date}', { date: fmtDate(m.lastReadOn) })}</Status> : <Status tone="muted">{tr('Never read')}</Status>}
-                        {waiting.length > 0 && <Status tone="warn">{tr('{amount} not billed', { amount: money(waiting.reduce((t, r) => t + r.amount, 0)) })}</Status>}
-                        {rs[0] && rs[0].hasPhoto && <span className="pk-meter-photo"><MeterPhotoThumb reading={rs[0]} onOpen={setMeterPhoto} size={46} /></span>}
-                      </div>
-                      <div className="tl-foot">
-                        <span className="dk-muted tl-small">{tr('reading {n} {unit}', { n: m.lastReading, unit: m.measureUnit })} · {tr('{rate} per {unit}', { rate: money(m.rate), unit: m.measureUnit })}</span>
-                        {canManage && <button type="button" className="btn btn-secondary tl-btn" onClick={() => { setForm({ meterId: m.id, periodStart: m.lastReadOn ? String(m.lastReadOn).slice(0, 10) : '', periodEnd: new Date().toISOString().slice(0, 10), currentReading: '' }); setDialogError(null); setDialog('reading'); }}>{tr('Record reading')}</button>}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+              // By property, as the meters come (property, unit, kind); each
+              // card the same: the unit, its kind and rate, the meter's
+              // number, the last photo in the corner, then the last reading.
+              meterGroups(meters).map((g) => (
+                <div key={g.property} className="pk-meter-group">
+                  <h3 className="pk-meter-group-title">{g.property} <small>{g.meters.length === 1 ? tr('1 meter') : tr('{n} meters', { n: g.meters.length })}</small></h3>
+                  <div className="tl-grid">
+                    {g.meters.map((m) => {
+                      const rs = readingsOf(m);
+                      const waiting = rs.filter((r) => !r.invoiceId);
+                      const late = unread.includes(m);
+                      return (
+                        <article key={m.id} className={'tl-card pk-meter' + (late ? ' st-low' : '')}>
+                          <div className="pk-meter-top">
+                            <span className={'tl-badge pk-util is-' + m.utilityType} style={{ width: 36, height: 36 }} aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{m.utilityType === 'water' ? <path d="M12 3.5c3 4 6 7.2 6 10.5a6 6 0 0 1-12 0c0-3.3 3-6.5 6-10.5Z" /> : <path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" />}</svg>
+                            </span>
+                            <span className="pk-meter-id">
+                              <span className="tl-name">{m.unitCode}</span>
+                              <span className="dk-muted tl-small pk-meter-kind" title={tr('{rate} per {unit}', { rate: money(m.rate), unit: m.measureUnit })}>{codeLabel(m.utilityType)} · {money(m.rate)}/{m.measureUnit}</span>
+                              <span className={'pk-meter-no' + (m.meterNumber ? '' : ' is-none')}>{m.meterNumber ? tr('Meter {n}', { n: m.meterNumber }) : tr('No meter number')}</span>
+                            </span>
+                            {rs[0] && rs[0].hasPhoto && <span className="pk-meter-photo"><MeterPhotoThumb reading={rs[0]} onOpen={setMeterPhoto} size={46} /></span>}
+                          </div>
+                          <div className="tl-tags">
+                            {late ? <Status tone="warn">{m.lastReadOn ? tr('Last read {date}', { date: fmtDate(m.lastReadOn) }) : tr('Never read')}</Status> : m.lastReadOn ? <Status tone="muted">{tr('Last read {date}', { date: fmtDate(m.lastReadOn) })}</Status> : <Status tone="muted">{tr('Never read')}</Status>}
+                            {waiting.length > 0 && <Status tone="warn">{tr('{amount} not billed', { amount: money(waiting.reduce((t, r) => t + r.amount, 0)) })}</Status>}
+                          </div>
+                          <div className="tl-foot">
+                            <span className="pk-meter-read">
+                              <small>{tr('Last reading')}</small>
+                              <b>{Number(m.lastReading || 0).toLocaleString(activeIntlLocale())} {m.measureUnit}</b>
+                            </span>
+                            {canManage && <button type="button" className="btn btn-secondary tl-btn" onClick={() => { setForm({ meterId: m.id, periodStart: m.lastReadOn ? String(m.lastReadOn).slice(0, 10) : '', periodEnd: new Date().toISOString().slice(0, 10), currentReading: '' }); setDialogError(null); setDialog('reading'); }}>{tr('Record reading')}</button>}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))
             )}
           </Section>
 

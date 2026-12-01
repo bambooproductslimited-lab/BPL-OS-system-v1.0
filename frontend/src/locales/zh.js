@@ -13216,7 +13216,6 @@ export default {
   "Read with a key": "通过密钥读取",
   "Reading": "读数",
   "Reading {box}. Newsletters, notices and mail between staff are left out.": "正在读取 {box}。新闻通讯、通知和员工之间的邮件会被排除。",
-  "reading {n} {unit}": "读数 {n} {unit}",
   "Reading deleted.": "读数已删除。",
   "Reading from": "读取自",
   "Reading recorded, with the photo of the meter.": "读数已记录，并附表计照片。",
@@ -19154,4 +19153,8 @@ export default {
   "Time of day": "一天中的时段",
   "e.g. BPL, the canteen": "例如：BPL、食堂",
   "e.g. Saturday, before work starts": "例如：周六，开工前",
+  "1 meter": "1 个电表/水表",
+  "Last reading": "上次读数",
+  "No meter number": "无表号",
+  "{n} meters": "{n} 个电表/水表",
 };

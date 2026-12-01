@@ -13216,7 +13216,6 @@ export default {
   "Read with a key": "Lu avec une clé",
   "Reading": "Relevé",
   "Reading {box}. Newsletters, notices and mail between staff are left out.": "Lecture de {box}. Les newsletters, avis et e-mails entre employés sont ignorés.",
-  "reading {n} {unit}": "relevé {n} {unit}",
   "Reading deleted.": "Relevé supprimé.",
   "Reading from": "Lecture depuis",
   "Reading recorded, with the photo of the meter.": "Relevé enregistré, avec la photo du compteur.",
@@ -19154,4 +19153,8 @@ export default {
   "Time of day": "Moment de la journée",
   "e.g. BPL, the canteen": "ex. BPL, la cantine",
   "e.g. Saturday, before work starts": "ex. samedi, avant le début du travail",
+  "1 meter": "1 compteur",
+  "Last reading": "Dernier relevé",
+  "No meter number": "Pas de numéro de compteur",
+  "{n} meters": "{n} compteurs",
 };
