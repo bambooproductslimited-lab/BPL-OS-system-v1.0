@@ -3,7 +3,9 @@
  * (How clients pay), on the invoice preview, the page behind a share link and
  * the emailed PDF; not on a sister company's (Poki) bills; and the made-up
  * account the system was first set up with cleared (migration 0228). Made-up
- * bank details only.
+ * bank details only; the settings are changed field by field, never replaced,
+ * so the payment instructions every new invoice takes stay while other tests
+ * run.
  */
 var test = require('node:test');
 var assert = require('node:assert/strict');
@@ -101,13 +103,13 @@ test('the mobile money account, with its name and branch, under the bank; or alo
 test('migration 0228: the made-up starting account is cleared, a real one is left alone', async function () {
   var sql = fs.readFileSync(path.join(__dirname, '..', 'src', 'db', 'migrations', '0228_invoice_bank_box.up.sql'), 'utf8');
   var demo = { bankName: 'Ghana Commercial Bank', accountName: 'Bamboo Products Limited', accountNumber: '1021304050607', branch: 'Tema Branch', swift: 'GHCBGHAC', momoProvider: 'MTN Mobile Money', momoNumber: '024 700 1122', instructions: 'Quote the invoice number.' };
-  await pool.query("UPDATE settings SET commercial = jsonb_set(commercial, '{paymentDetails}', $1::jsonb) WHERE id = 1", [JSON.stringify(demo)]);
+  await pool.query("UPDATE settings SET commercial = jsonb_set(commercial, '{paymentDetails}', (commercial->'paymentDetails') || $1::jsonb) WHERE id = 1", [JSON.stringify(demo)]);
   await pool.query(sql);
   var pd = (await pool.query("SELECT commercial->'paymentDetails' AS pd FROM settings WHERE id = 1")).rows[0].pd;
   assert.deepEqual([pd.bankName, pd.accountNumber, pd.swift, pd.momoNumber, pd.instructions], ['', '', '', '', 'Quote the invoice number.']);
   assert.equal(await settings.bankDetailsFor(null), null);
 
-  await pool.query("UPDATE settings SET commercial = jsonb_set(commercial, '{paymentDetails}', $1::jsonb) WHERE id = 1", [JSON.stringify(ZQ)]);
+  await pool.query("UPDATE settings SET commercial = jsonb_set(commercial, '{paymentDetails}', (commercial->'paymentDetails') || $1::jsonb) WHERE id = 1", [JSON.stringify(ZQ)]);
   await pool.query(sql);
   assert.equal((await settings.bankDetailsFor(null)).accountNumber, ZQ.accountNumber, 'left alone');
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import ContactButtons from '../components/ContactButtons';
@@ -242,6 +242,25 @@ export default function PokiBillingPage() {
   }, [canMoveIn]);
 
   useEffect(() => { load(); }, [load]);
+  // From a unit's file (PokiUnitPage.jsx): ?pay= opens the payment for that
+  // bill, ?reading= the reading for that meter.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (loading) return;
+    const payId = params.get('pay'), meterId = params.get('reading');
+    if (!payId && !meterId) return;
+    if (canManage && payId) { const inv = invoices.find((x) => x.id === payId); if (inv) openPay(inv); }
+    if (canManage && meterId) {
+      const m = meters.find((x) => x.id === meterId);
+      if (m) {
+        setView('utilities');
+        setForm({ meterId: m.id, periodStart: m.lastReadOn ? String(m.lastReadOn).slice(0, 10) : '', periodEnd: new Date().toISOString().slice(0, 10), currentReading: '' });
+        setDialogError(null);
+        setDialog('reading');
+      }
+    }
+    setParams({}, { replace: true });
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!toast) return undefined;
     const t = setTimeout(() => setToast(null), 4000);

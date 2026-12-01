@@ -340,7 +340,7 @@ export default function PokiTenantsPage() {
               <ul className="pk-list">
                 {bookings.map((b) => (
                   <li key={b.id}>
-                    <span className="pk-list-main"><strong>{b.unitCode} · {b.propertyName}</strong><span className="dk-muted tl-small">{b.bookingNo} · {fmtDate(b.startDate)} – {fmtDate(b.endDate)} · {b.durationLabel}</span></span>
+                    <span className="pk-list-main"><strong><Link className="pkh-unit-link" to={'/pokiunit?id=' + b.unitId}>{b.unitCode} · {b.propertyName}</Link></strong><span className="dk-muted tl-small">{b.bookingNo} · {fmtDate(b.startDate)} – {fmtDate(b.endDate)} · {b.durationLabel}</span></span>
                     <span className="pk-list-side">
                       <strong>{money(b.rentTotal, b.currency)}</strong>
                       {b.balanceTotal > 0 ? <Status tone="warn">{tr('{amount} still to pay', { amount: money(b.balanceTotal, b.currency) })}</Status> : <Status tone={b.status === 'active' ? 'good' : 'muted'}>{b.status === 'moved' && b.movedToUnit ? tr('Moved to {unit}', { unit: b.movedToUnit }) : codeLabel(b.status)}</Status>}

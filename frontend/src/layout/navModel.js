@@ -108,13 +108,17 @@ export const NAV_GROUPS = [
     { key: 'owner', label: msg('Owner\'s view'), perm: 'restaurant.read', icon: 'chart' }
   ] },
   { label: msg('Poki Properties'), items: [
+    // In the order a tenancy runs: the places, an offer, the booking, the
+    // tenant, the bills, the repairs. A unit's file (pages/PokiUnitPage.jsx)
+    // opens from any unit.
     { key: 'pokidash', label: msg('Overview'), perm: 'poki.read', icon: 'chart' },
     { key: 'pokiproperties', label: msg('Properties & units'), perm: 'poki.read', icon: 'building' },
-    { key: 'pokitenants', label: msg('Tenants'), perm: 'poki.read', icon: 'users' },
     { key: 'pokiestimates', label: msg('Letting offers'), perm: 'poki.read', icon: 'receipt' },
     { key: 'pokibookings', label: msg('Bookings'), perm: 'poki.read', icon: 'document' },
+    { key: 'pokitenants', label: msg('Tenants'), perm: 'poki.read', icon: 'users' },
     { key: 'pokibilling', label: msg('Rent & utilities'), perm: 'poki.read', icon: 'cash' },
-    { key: 'pokimaintenance', label: msg('Maintenance'), perm: 'poki.read', icon: 'wrench' }
+    { key: 'pokimaintenance', label: msg('Maintenance'), perm: 'poki.read', icon: 'wrench' },
+    { key: 'pokiunit', label: msg('Unit file'), perm: 'poki.read', icon: 'building', hidden: true }
   ] },
   { label: msg('Sales & CRM'), items: [
     // A rep's day: leads, prospects and customers in three lanes, ranked (pages/crm/CrmBoardPage.jsx).

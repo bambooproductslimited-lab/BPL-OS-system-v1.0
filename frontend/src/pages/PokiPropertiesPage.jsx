@@ -464,11 +464,12 @@ export default function PokiPropertiesPage() {
               </ul>
             ) : <p className="dk-muted tl-small">{tr('Never booked.')}</p>}
             <div className="dialog-actions tl-actions">
+              <Link className="btn btn-primary" to={'/pokiunit?id=' + cur.id}>{tr('Everything about this unit')} →</Link>
               {canManage && !cur.bookingId && <button type="button" className="btn btn-secondary" onClick={() => removeUnit(cur)}>{tr('Delete')}</button>}
               {canManage && <button type="button" className="btn btn-secondary" onClick={() => openUnit(cur)}>{tr('Edit')}</button>}
               {canManage && cur.status === 'occupied' && cur.bookingId && <Link className="btn btn-secondary" to={'/pokibookings?move=' + cur.bookingId}>{tr('Move the tenant to another unit')}</Link>}
               {canManage && cur.status === 'vacant' && <Link className="btn btn-primary" to={'/pokibookings?unit=' + cur.id}>{tr('Book it')}</Link>}
-              {(!canManage || cur.status !== 'vacant') && <button type="button" className="btn btn-primary" onClick={() => setDetail(null)}>{tr('Close')}</button>}
+              {(!canManage || cur.status !== 'vacant') && <button type="button" className="btn btn-secondary" onClick={() => setDetail(null)}>{tr('Close')}</button>}
             </div>
           </div>
         </div>

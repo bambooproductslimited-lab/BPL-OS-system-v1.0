@@ -49,6 +49,10 @@ router.delete('/properties/:id', async function (req, res, next) {
 router.get('/units', async function (req, res, next) {
   try { res.json(await poki.listUnits(req.ctx, { propertyId: req.query.propertyId, status: req.query.status })); } catch (e) { next(e); }
 });
+// One unit's file: everything about it in one place (pokiUnitFile.service.js).
+router.get('/units/:id/file', async function (req, res, next) {
+  try { res.json(await require('../services/pokiUnitFile.service').unitFile(req.ctx, req.params.id)); } catch (e) { next(e); }
+});
 router.post('/units', async function (req, res, next) {
   try { res.status(201).json(await poki.createUnit(req.ctx, req.body)); } catch (e) { next(e); }
 });
@@ -227,7 +231,7 @@ router.delete('/recurring-charges/:id', async function (req, res, next) {
 });
 
 router.get('/invoices', async function (req, res, next) {
-  try { res.json(await billing.listInvoices(req.ctx, { docKind: req.query.docKind, bookingId: req.query.bookingId })); } catch (e) { next(e); }
+  try { res.json(await billing.listInvoices(req.ctx, { docKind: req.query.docKind, bookingId: req.query.bookingId, unitId: req.query.unitId })); } catch (e) { next(e); }
 });
 // A one-off charge outside rent/utilities/maintenance (service charge, late
 // fee, damages).

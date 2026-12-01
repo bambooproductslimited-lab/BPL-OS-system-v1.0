@@ -174,3 +174,41 @@ button.pkf-tile:hover { background: rgba(255, 255, 255, .18); transform: transla
 }
 @media (prefers-reduced-motion: reduce) { .pkf-unit, .pkp .tl-card, .pkf-pipe-step button { transition: none; } }
 @media print { .pkf-hero { box-shadow: none; } .pkf-skyline { display: none; } }
+
+/* ── Overview: find a unit or tenant; names that open a unit's file ── */
+.pkh-unit-link { color: inherit; text-decoration: none; border-bottom: 1px dashed color-mix(in srgb, currentColor 35%, transparent); }
+.pkh-unit-link:hover { color: var(--color-accent); border-bottom-color: currentColor; }
+.pkh-found { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.pkh-found a { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-bg); color: inherit; text-decoration: none; }
+.pkh-found a:hover { border-color: var(--color-accent); }
+.pkh-found-code { --u: var(--pkf-empty); flex: none; min-width: 54px; padding: 6px 8px; border-radius: 9px; background: var(--u); color: #fff; font-size: 12.5px; font-weight: 800; text-align: center; }
+.pkh-found-code.is-let { --u: var(--pkf-let); }
+.pkh-found-code.is-ending { --u: var(--pkf-ending); }
+.pkh-found-code.is-booked { --u: var(--pkf-booked); }
+.pkh-found-code.is-empty { --u: var(--pkf-soft); color: var(--color-text-muted); box-shadow: inset 0 0 0 1.5px var(--pkf-line); }
+.pkh-found-code.is-held { --u: var(--pkf-held); }
+.pkh-found-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.pkh-found-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkh-found-go { color: var(--color-text-muted); font-size: 20px; }
+
+/* ── a unit's file (PokiUnitPage.jsx) ── */
+.pku-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; color: var(--color-text-muted); }
+.pku-crumbs a { color: inherit; }
+.pku-crumbs strong { color: var(--color-text); }
+.pku-name { font-size: .55em; font-weight: 600; opacity: .85; }
+.pku .pkf-hero-title .dk-status { vertical-align: middle; font-size: 13px; }
+.pku-tenant { display: grid; gap: 12px; }
+.pku-tenant-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.pku-tenant-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 16px; }
+.pku-next-step { margin: 0; font-size: 13.5px; color: var(--color-text-muted); }
+.pku-empty { margin: 0; color: var(--color-text-muted); }
+.pku-owed { font-weight: 800; }
+.pku-more { margin-top: 10px; }
+.pku .rs-row { flex-wrap: wrap; }
+.pku-readings { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; }
+.pku-readings li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--color-divider); font-variant-numeric: tabular-nums; }
+.pku-readings li:first-child { border-top: 0; padding-top: 0; }
+.pku-read-l, .pku-read-r { display: flex; flex-direction: column; gap: 1px; }
+.pku-read-r { align-items: flex-end; text-align: right; }
+.pku-readings small { font-size: 11.5px; color: var(--color-text-muted); }
+.pku-readings small.is-waiting { color: var(--dk-warn, #b87400); font-weight: 700; }

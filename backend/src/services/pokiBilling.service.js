@@ -72,7 +72,7 @@ async function pokiPaymentInstructions() {
   var row = res.rows[0] || {};
   if (row.payment_details && row.payment_details.instructions) return row.payment_details.instructions;
   var commercial = await commercialSettings();
-  return commercial.paymentDetails.instructions;
+  return commercial.paymentDetails.instructions || '';
 }
 
 // Shared invoice writer for every Poki document kind. Mirrors
@@ -688,6 +688,11 @@ async function listInvoices(ctx, filters) {
   if (filters && filters.bookingId) {
     params.push(filters.bookingId);
     sql += ' AND i.poki_booking_id = $' + params.length;
+  }
+  // One unit's bills: through its bookings, or raised on the unit itself.
+  if (filters && filters.unitId) {
+    params.push(filters.unitId);
+    sql += ' AND COALESCE(l.unit_id, i.poki_unit_id) = $' + params.length;
   }
   sql += ' ORDER BY i.issued_at DESC, i.invoice_no DESC';
   var res = await pool.query(sql, params);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import ContactButtons from '../components/ContactButtons';
@@ -75,6 +76,17 @@ export default function PokiMaintenancePage() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+  // From a unit's file (PokiUnitPage.jsx): ?unit= opens a new repair on that
+  // unit for whoever logs them; for anyone else it shows that unit's repairs.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const unitId = params.get('unit');
+    if (loading || !unitId) return;
+    const u = units.find((x) => x.id === unitId);
+    if (u && canManage) openDialog(null, false, u.id);
+    else if (u) { setSearch(u.code); setChip('all'); }
+    setParams({}, { replace: true });
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (can('employee.read')) api.get('/employees').then(setEmployees).catch(() => {});
   }, [can]);
@@ -84,7 +96,7 @@ export default function PokiMaintenancePage() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  function openDialog(r, resolve) {
+  function openDialog(r, resolve, unitId) {
     setDialogError(null);
     if (r) {
       const f = { ...EMPTY };
@@ -92,7 +104,7 @@ export default function PokiMaintenancePage() {
       if (resolve) f.status = 'resolved';
       setForm(f);
     } else {
-      setForm({ ...EMPTY, unitId: units[0] ? units[0].id : '' });
+      setForm({ ...EMPTY, unitId: unitId || (units[0] ? units[0].id : '') });
     }
     setDialog(r ? { id: r.id, resolve: !!resolve } : {});
   }

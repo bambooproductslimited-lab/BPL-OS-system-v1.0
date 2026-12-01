@@ -105,6 +105,7 @@ import IntegrationsPage from './pages/IntegrationsPage';
 import AssistantPage from './pages/AssistantPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 import PokiDashboardPage from './pages/PokiDashboardPage';
+import PokiUnitPage from './pages/PokiUnitPage';
 import PokiPropertiesPage from './pages/PokiPropertiesPage';
 import PokiTenantsPage from './pages/PokiTenantsPage';
 import PokiBookingsPage from './pages/PokiBookingsPage';
@@ -166,7 +167,7 @@ const BUILT_SCREENS = {
   payments: PaymentsPage, receipts: ReceiptsPage, qioverview: QIOverviewPage, billingsettings: BillingSettingsPage,
   marketing: MarketingDashboardPage, socialtracker: SocialTrackerPage, salesorders: SalesOrdersPage, roles: RolesPage, users: UsersPage,
   audit: AuditPage, settings: CompanySettingsPage, integrations: IntegrationsPage, assistant: AssistantPage,
-  pokidash: PokiDashboardPage, pokiproperties: PokiPropertiesPage, pokitenants: PokiTenantsPage,
+  pokidash: PokiDashboardPage, pokiunit: PokiUnitPage, pokiproperties: PokiPropertiesPage, pokitenants: PokiTenantsPage,
   pokibookings: PokiBookingsPage, pokiestimates: PokiEstimatesPage, pokibilling: PokiBillingPage, pokimaintenance: PokiMaintenancePage,
   crm: CrmOverviewPage, crmboard: CrmBoardPage, crmleads: CrmLeadsPage, crmvisits: CrmVisitsPage, crmcommissions: CrmCommissionsPage, appointments: AppointmentsPage,
   crmcustomers: CrmCustomersHub, crminbox: CrmInboxHub, crmhealth: CrmHealthPage, crmmarketing: CrmMarketingPage, crmroute: CrmRoutePage,

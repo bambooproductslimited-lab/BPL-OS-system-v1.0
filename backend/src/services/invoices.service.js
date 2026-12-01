@@ -123,7 +123,7 @@ async function createFromOrder(ctx, salesOrderId) {
     var res = await client.query(
       "INSERT INTO invoices (invoice_no, sales_order_id, customer_id, subtotal, discount_total, tax_total, grand_total, amount_paid, balance_due, status, issued_at, due_date, bank_instructions, currency) " +
       "VALUES ($1,$2,$3,$4,$5,$6,$7,0,$7,'unpaid',$8,$9,$10,$11) RETURNING *",
-      [invoiceNo, o.id, o.customer_id, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal, todayISO(), addDays(todayISO(), commercial.templates.invoiceDueDays), commercial.paymentDetails.instructions, o.currency]
+      [invoiceNo, o.id, o.customer_id, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal, todayISO(), addDays(todayISO(), commercial.templates.invoiceDueDays), (commercial.paymentDetails.instructions || ''), o.currency]
     );
     var i = res.rows[0];
     await insertLineItems(client, 'invoice', i.id, items);
@@ -156,7 +156,7 @@ async function createFromQuotation(ctx, quotationId, poReference) {
     var res = await client.query(
       "INSERT INTO invoices (invoice_no, quotation_id, customer_id, subtotal, discount_total, tax_total, grand_total, amount_paid, balance_due, status, issued_at, due_date, po_reference, bank_instructions, currency, notes, terms, discount_value, discount_type, tax_rate, payment_schedule, tax_components) " +
       "VALUES ($1,$2,$3,$4,$5,$6,$7,0,$7,'unpaid',$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *",
-      [invoiceNo, q.id, q.customer_id, q.subtotal, q.discount_total, q.tax_total, q.grand_total, todayISO(), addDays(todayISO(), commercial.templates.invoiceDueDays), (poReference || '').trim(), commercial.paymentDetails.instructions, q.currency, q.notes, q.terms, q.discount_value, q.discount_type, q.tax_rate, JSON.stringify(q.payment_schedule || []), JSON.stringify(q.tax_components || [])]
+      [invoiceNo, q.id, q.customer_id, q.subtotal, q.discount_total, q.tax_total, q.grand_total, todayISO(), addDays(todayISO(), commercial.templates.invoiceDueDays), (poReference || '').trim(), (commercial.paymentDetails.instructions || ''), q.currency, q.notes, q.terms, q.discount_value, q.discount_type, q.tax_rate, JSON.stringify(q.payment_schedule || []), JSON.stringify(q.tax_components || [])]
     );
     var i = res.rows[0];
     await insertLineItems(client, 'invoice', i.id, items);
@@ -206,7 +206,7 @@ async function createManual(ctx, p, opts) {
     var res = await client.query(
       "INSERT INTO invoices (invoice_no, customer_id, subtotal, discount_total, tax_total, grand_total, amount_paid, balance_due, status, issued_at, due_date, po_reference, bank_instructions, currency, notes, terms, discount_value, discount_type, tax_rate, payment_schedule, series_id, series_period, tax_components) " +
       "VALUES ($1,$2,$3,$4,$5,$6,0,$6,'unpaid',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *",
-      [invoiceNo, p.customerId, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal, opts.seriesPeriod || todayISO(), dueDate, (p.poReference || '').trim(), commercial.paymentDetails.instructions, currency, (p.notes || '').trim(), (p.terms || '').trim(), docDiscountValue, docDiscountType, docTaxRate, JSON.stringify(paymentSchedule),
+      [invoiceNo, p.customerId, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal, opts.seriesPeriod || todayISO(), dueDate, (p.poReference || '').trim(), (commercial.paymentDetails.instructions || ''), currency, (p.notes || '').trim(), (p.terms || '').trim(), docDiscountValue, docDiscountType, docTaxRate, JSON.stringify(paymentSchedule),
         opts.seriesId || null, opts.seriesPeriod || null, JSON.stringify(tax.components)]
     );
     var i = res.rows[0];

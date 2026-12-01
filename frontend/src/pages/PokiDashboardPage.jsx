@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import ContactButtons from '../components/ContactButtons';
+import SearchInput, { matchesQuery } from '../components/SearchInput';
 import { Glossary, Insights, PairBars, RankList, Section, Status, fmtDate, jump } from '../components/DashKit';
 import { money, moneyBreakdown } from '../lib/currency';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
@@ -11,7 +12,7 @@ import './EmployeesPage.css';
 import './ToolRoomPage.css';
 import './RestaurantsPage.css';
 import './PokiRentals.css';
-import { NextDays, PkBanner, UnitMosaic, daysUntil } from './PokiFun';
+import { NextDays, Pipeline, PkBanner, UnitMosaic, daysUntil, unitState } from './PokiFun';
 import { Confetti } from './crm/crmFun';
 
 // Poki Properties — the overview a landlord opens first. The sunset banner
@@ -26,6 +27,9 @@ import { Confetti } from './crm/crmFun';
 // move-ins. Fully let gets a little confetti.
 // Amounts are kept per currency, never added across currencies.
 
+// A name that opens its unit's file, when the unit is known.
+function UnitLink({ to, children }) { return to ? <Link className="pkh-unit-link" to={to}>{children}</Link> : children; }
+
 function monthLabel(ym) { return new Date(ym + '-01T00:00').toLocaleDateString(activeIntlLocale(), { month: 'short' }); }
 
 export default function PokiDashboardPage() {
@@ -37,6 +41,7 @@ export default function PokiDashboardPage() {
   const [properties, setProperties] = useState([]);
   const [units, setUnits] = useState([]);
   const [burst, setBurst] = useState(0);
+  const [find, setFind] = useState('');
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -116,6 +121,25 @@ export default function PokiDashboardPage() {
   if (data.depositsHeld.length) insights.push({ tone: 'info', icon: 'drawer', text: tr('{amount} of tenants\' deposits is being held, to be returned at the end of their tenancies.', { amount: moneyBreakdown(data.depositsHeld) }) });
   if (!insights.length) insights.push({ tone: 'good', icon: 'check', text: tr('Rent is paid up, nothing ends soon and no unit stands empty for long.') });
 
+  // A unit's file (PokiUnitPage.jsx): every unit, tenant and bill row opens it.
+  const fileOf = (id) => '/pokiunit?id=' + id;
+  const unitOf = (code, property) => units.find((x) => x.code === code && (!property || x.propertyName === property));
+  const hrefOf = (id, code, property) => { const target = id || (unitOf(code, property) || {}).id; return target ? fileOf(target) : null; };
+  // Find a unit by its code or name, its property, who is in it, their phone, or the booking number.
+  const found = find.trim() ? units.filter((x) => x.active !== false && matchesQuery(find, x.code, x.name, x.propertyName, x.tenantName, x.tenantPhone, x.bookingNo)).slice(0, 8) : [];
+  const STATE_TONE = { let: 'good', ending: 'warn', booked: 'info', empty: 'bad', held: 'muted' };
+  const STATE_TEXT = { let: tr('Let'), ending: tr('Let, ending within 30 days'), booked: tr('Empty, booked'), empty: tr('Empty'), held: tr('Held back') };
+  // How a tenancy runs, left to right, each step a screen.
+  const activeBookings = units.filter((x) => x.status === 'occupied').length;
+  const steps = [
+    { key: 'places', n: '1', label: tr('Properties & units'), note: tr('{n} units', { n: u.total }), onClick: () => navigate('/pokiproperties') },
+    { key: 'offer', n: '2', label: tr('Letting offers'), note: tr('send someone the price'), onClick: () => navigate('/pokiestimates') },
+    { key: 'book', n: '3', label: tr('Bookings'), note: tr('{n} let now', { n: activeBookings }), onClick: () => navigate('/pokibookings') },
+    { key: 'tenant', n: '4', label: tr('Tenants'), note: tr('who rents, how to reach them'), onClick: () => navigate('/pokitenants') },
+    { key: 'bill', n: '5', label: tr('Rent & utilities'), note: data.overdueCount ? tr('{n} bills overdue', { n: data.overdueCount }) : tr('bills and payments'), onClick: () => navigate('/pokibilling') },
+    { key: 'fix', n: '6', label: tr('Maintenance'), note: tr('{n} repairs open', { n: data.openMaintenance }), onClick: () => navigate('/pokimaintenance') }
+  ];
+
   const propRows = properties.filter((p) => p.status !== 'archived' && p.unitCount > 0)
     .map((p) => ({ key: p.id, name: p.name, value: Math.round((p.occupiedCount / p.unitCount) * 100), amount: tr('{occupied} of {total} let', { occupied: p.occupiedCount, total: p.unitCount }), meta: p.vacantCount ? (p.vacantCount === 1 ? tr('1 empty') : tr('{n} empty', { n: p.vacantCount })) : tr('full') }))
     .sort((x, y) => x.value - y.value);
@@ -141,11 +165,34 @@ export default function PokiDashboardPage() {
         ring={u.total ? ring : null}
         stats={stats} />
 
+      <Section id="pk-find" title={tr('Find a unit or a tenant')} sub={tr('Type a unit, a property, a tenant\'s name or phone, or a booking number. Press a result to open everything about that unit.')} card>
+        <SearchInput value={find} onChange={setFind} placeholder={tr('e.g. 7C, Old house 1, a tenant\'s name…')} />
+        {find.trim() && (found.length ? (
+          <ul className="pkh-found">
+            {found.map((x) => {
+              const s = unitState(x);
+              return (
+                <li key={x.id}><Link to={fileOf(x.id)}>
+                  <span className={'pkh-found-code is-' + s}>{x.code}</span>
+                  <span className="pkh-found-main"><strong>{x.tenantName || STATE_TEXT[s]}</strong><span className="dk-muted tl-small">{x.propertyName}{x.name && x.name !== x.code ? ' · ' + x.name : ''}{x.bookingNo ? ' · ' + x.bookingNo : ''}</span></span>
+                  <Status tone={STATE_TONE[s]}>{STATE_TEXT[s]}</Status>
+                  <span className="pkh-found-go" aria-hidden="true">›</span>
+                </Link></li>
+              );
+            })}
+          </ul>
+        ) : <p className="dk-muted tl-small">{tr('No unit or tenant matches that.')}</p>)}
+      </Section>
+
+      <Section id="pk-how" title={tr('How it fits together')} sub={tr('A tenancy runs left to right: a unit, an offer to someone interested, the booking, the tenant, their bills, and repairs along the way. Press a step to go there; press any unit to see all of it in one place.')} card>
+        <Pipeline steps={steps} />
+      </Section>
+
       <Insights items={insights.slice(0, 5)} />
 
       {units.some((x) => x.active !== false) && (
-        <Section id="pk-map" title={tr('Every unit at a glance')} sub={tr('One tile per unit, coloured by what it is doing today. Press a tile to open the unit.')} card>
-          <UnitMosaic units={units} onPick={(x) => navigate('/pokiproperties?unit=' + x.id)} />
+        <Section id="pk-map" title={tr('Every unit at a glance')} sub={tr('One tile per unit, coloured by what it is doing today. Press a tile for everything about that unit: tenant, bills, meters, repairs.')} card>
+          <UnitMosaic units={units} onPick={(x) => navigate(fileOf(x.id))} />
         </Section>
       )}
 
@@ -170,7 +217,7 @@ export default function PokiDashboardPage() {
             <ul className="pk-list">
               {data.vacantUnits.slice(0, 8).map((v) => (
                 <li key={v.id}>
-                  <span className="pk-list-main"><strong>{v.code}{v.name ? ' · ' + v.name : ''}</strong><span className="dk-muted tl-small">{v.propertyName} · {codeLabel(v.unitType)}</span></span>
+                  <span className="pk-list-main"><strong><UnitLink to={hrefOf(v.id)}>{v.code}{v.name ? ' · ' + v.name : ''}</UnitLink></strong><span className="dk-muted tl-small">{v.propertyName} · {codeLabel(v.unitType)}</span></span>
                   <span className="pk-list-side"><strong>{money(v.baseRent, v.currency)}</strong>{bookedFrom.has(v.id)
                       ? <Status tone="info">{tr('booked from {date}', { date: fmtDate(bookedFrom.get(v.id)) })}</Status>
                       : <Status tone={v.daysVacant >= 60 ? 'bad' : v.daysVacant >= 30 ? 'warn' : 'muted'}>{v.timesLet ? (v.daysVacant === 1 ? tr('empty 1 day') : tr('empty {n} days', { n: v.daysVacant })) : tr('never let')}</Status>}</span>
@@ -188,7 +235,7 @@ export default function PokiDashboardPage() {
               <li key={r.invoiceId} className={'rs-row' + (r.daysOverdue > 30 ? ' is-short' : '')}>
                 <div className="rs-row-open pk-static">
                   <span className="rs-row-main">
-                    <strong>{r.tenantName}</strong>
+                    <strong><UnitLink to={hrefOf(null, r.unitCode, r.propertyName)}>{r.tenantName}</UnitLink></strong>
                     <span className="dk-muted tl-small">{[r.invoiceNo, codeLabel(r.docKind), r.unitCode ? r.unitCode + ' · ' + r.propertyName : null].filter(Boolean).join(' · ')}</span>
                   </span>
                   <span className="rs-row-side">
@@ -211,7 +258,7 @@ export default function PokiDashboardPage() {
                 const d = daysUntil(b.endDate);
                 return (
                   <li key={b.id}>
-                    <span className="pk-list-main"><strong>{b.tenantName}</strong><span className="dk-muted tl-small">{b.unitCode} · {b.propertyName} · {b.bookingNo}</span></span>
+                    <span className="pk-list-main"><strong><UnitLink to={hrefOf(b.unitId)}>{b.tenantName}</UnitLink></strong><span className="dk-muted tl-small">{b.unitCode} · {b.propertyName} · {b.bookingNo}</span></span>
                     <span className="pk-list-side">
                       <Status tone={d <= 14 ? 'bad' : d <= 30 ? 'warn' : 'info'}>{d <= 0 ? tr('ends today') : d === 1 ? tr('ends tomorrow') : tr('ends in {n} days', { n: d })}</Status>
                       <ContactButtons name={b.tenantName} phone={b.tenantPhone} email={b.tenantEmail} />
@@ -227,7 +274,7 @@ export default function PokiDashboardPage() {
             <ul className="pk-list">
               {data.upcomingBookings.map((b) => (
                 <li key={b.id}>
-                  <span className="pk-list-main"><strong>{b.tenantName}</strong><span className="dk-muted tl-small">{b.unitCode} · {b.propertyName} · {b.durationLabel}</span></span>
+                  <span className="pk-list-main"><strong><UnitLink to={hrefOf(b.unitId)}>{b.tenantName}</UnitLink></strong><span className="dk-muted tl-small">{b.unitCode} · {b.propertyName} · {b.durationLabel}</span></span>
                   <span className="pk-list-side">
                     <span className="tl-small">{fmtDate(b.startDate)}</span>
                     {b.balanceTotal > 0 ? <Status tone="warn">{tr('{amount} still to pay', { amount: money(b.balanceTotal, b.currency) })}</Status> : <Status tone="good">{tr('Paid')}</Status>}
