@@ -13,11 +13,12 @@ import './SetEmployeeIdsDialog.css';
 // whose styles it shares.
 
 const TONE = { match: 'good', maybe: 'warn', several: 'warn', none: 'muted' };
-const FIELDS = ['ssnitSalary', 'ssnitNumber', 'ghanaCard', 'tin'];
+const FIELDS = ['ssnitSalary', 'ssnitNumber', 'ghanaCard', 'tin', 'dailyRate', 'transportAllowance', 'commAllowance', 'skillAllowance'];
+const AMOUNTS = ['ssnitSalary', 'dailyRate', 'transportAllowance', 'commAllowance', 'skillAllowance'];
 
 function differs(field, now, value) {
   if (value === undefined) return false;
-  if (field === 'ssnitSalary') return now == null || Number(now) !== Number(value);
+  if (AMOUNTS.includes(field)) return now == null || Number(now) !== Number(value);
   return String(now || '').toUpperCase() !== String(value).toUpperCase();
 }
 
@@ -50,6 +51,9 @@ export default function StaffRecordsDialog({ onClose, onDone }) {
       const id = pick[i];
       const person = id ? row.candidates.find((c) => c.id === id) : null;
       const changes = person ? FIELDS.filter((f) => differs(f, person.now[f], row.values[f])) : [];
+      // Given a daily rate, someone on a monthly salary is paid by the day from now on, as the sheet pays them.
+      const byDay = !!person && row.values.dailyRate !== undefined && person.now.basicSalary != null;
+      if (byDay && !changes.includes('dailyRate')) changes.push('dailyRate');
       const hasValues = FIELDS.some((f) => row.values[f] !== undefined);
       let state = 'skip', why = null;
       if (row.repeated) { state = 'blocked'; why = tr('This person is on the sheet more than once; leave one row out.'); }
@@ -57,7 +61,7 @@ export default function StaffRecordsDialog({ onClose, onDone }) {
       else if (person && !hasValues) state = 'empty';
       else if (person && !changes.length) state = 'same';
       else if (person) state = 'set';
-      return { row, person, changes, state, why, taken: (c) => chosen[c.id] && pick[i] !== c.id };
+      return { row, person, changes, byDay, state, why, taken: (c) => chosen[c.id] && pick[i] !== c.id };
     });
   }, [rows, pick]);
 
@@ -90,6 +94,7 @@ export default function StaffRecordsDialog({ onClose, onDone }) {
       const changes = plan.filter((p) => p.state === 'set').map((p) => {
         const c = { employeeId: p.person.id };
         p.changes.forEach((f) => { c[f] = p.row.values[f]; });
+        if (p.byDay) c.payByDay = true;
         return c;
       });
       const r = await api.post('/employees/records/apply', { changes });
@@ -98,8 +103,11 @@ export default function StaffRecordsDialog({ onClose, onDone }) {
   }
 
   const label = (s) => ({ match: tr('Matches'), maybe: tr('Check'), several: tr('Same name twice'), none: tr('Not in the OS') })[s];
-  const fieldLabel = (f) => ({ ssnitSalary: tr('Salary for SSNIT'), ssnitAmount: tr('SSNIT'), ssnitNumber: tr('SSNIT number'), ghanaCard: tr('Ghana Card'), tin: tr('TIN') })[f];
-  const shown = (f, v) => (f !== 'ssnitSalary' ? v : Number(v) === 0 ? tr('None (no SSNIT)') : money(v));
+  const fieldLabel = (f) => ({ ssnitSalary: tr('Salary for SSNIT'), ssnitAmount: tr('SSNIT'), ssnitNumber: tr('SSNIT number'), ghanaCard: tr('Ghana Card'), tin: tr('TIN'),
+    dailyRate: tr('Daily rate'), transportAllowance: tr('Transport allowance'), commAllowance: tr('Comm. allowance'), skillAllowance: tr('Skill') })[f];
+  const shown = (f, v) => (f === 'ssnitSalary' ? (Number(v) === 0 ? tr('None (no SSNIT)') : money(v))
+    : f === 'dailyRate' ? money(v) + (Math.round(Number(v) * 100) / 100 !== Number(v) ? ' (' + Number(v) + ')' : '')
+      : AMOUNTS.includes(f) ? money(v) : v);
   const problemText = (x) => (x.why === 'twice'
     ? tr('{field} {value} is on more than one row; left out.', { field: fieldLabel(x.field), value: x.value })
     : x.why === 'unusual'
@@ -115,6 +123,7 @@ export default function StaffRecordsDialog({ onClose, onDone }) {
         {!result ? (
           <>
             <p className="dialog-body">{tr('Choose your HR sheet (.xlsx): a row per person with their name, and any of SSNIT ID, GH Card, TIN and SSNIT (the amount they pay each month). Empty or N/A cells are skipped. You will see who each row matches and what changes before anything is saved.')}</p>
+            <p className="dialog-body dk-muted">{tr('The payroll sheet\'s staff file works too: its Staf ID, Daily Rate, Contribution, Transport Allowance, Comm. Allowance and Skills columns are read. Download it from Google Sheets as Microsoft Excel (.xlsx).')}</p>
             <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files[0] || null)} aria-label={tr('Staff sheet')} />
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={onClose}>{tr('Cancel')}</button>
@@ -163,6 +172,7 @@ export default function StaffRecordsDialog({ onClose, onDone }) {
                         );
                       })}
                     </span>
+                    {p.byDay && <span className="srd-warn">{tr('Paid by the day from now on: the monthly salary of {amount} goes.', { amount: money(p.person.now.basicSalary + (p.person.now.allowance || 0)) })}</span>}
                     {p.row.problems.map((x, k) => <span key={k} className={x.kept ? 'srd-warn' : 'sid-why'}>{problemText(x)}</span>)}
                     {(p.row.status === 'maybe' || p.row.status === 'several') && (
                       <select className="input sid-pick" value={pick[p.i] || ''} onChange={(e) => setPick({ ...pick, [p.i]: e.target.value })}

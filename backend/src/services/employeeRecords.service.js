@@ -16,19 +16,33 @@ var employees = require('./employees.service');
 // first known one are the name, in order (first name, then surname). "SSNIT"
 // alone is the amount the person pays (staff 5.5%): their salary for SSNIT
 // is that over the staff rate, so 32.45 is a salary of 590.00.
+//
+// And the pay columns of the payroll sheet's staff file (migration 0231):
+// Daily Rate, Transport Allowance, Comm. Allowance and Skill ("Skills
+// GrandFather"). Someone paid a monthly salary in the OS who is given a
+// daily rate can be moved onto it (payByDay): their monthly basic and
+// allowance are cleared, so they are paid the rate times their days, as the
+// sheet pays them.
 
 var MAX_ROWS = 5000;
 var HEADINGS = {
-  name: ['name', 'full name', 'staff name', 'employee', 'employee name', 'names'],
+  name: ['name', 'full name', 'staff name', 'employee', 'employee name', 'names', 'name id', 'common names', 'common name'],
   first: ['first name', 'firstname', 'given name', 'other names', 'other name'],
   last: ['surname', 'last name', 'lastname', 'family name'],
-  code: ['employee id', 'staff id', 'staff no', 'staff number', 'employee no', 'employee number', 'id', 'code'],
+  code: ['employee id', 'staff id', 'staf id', 'staff no', 'staff number', 'employee no', 'employee number', 'id', 'code'],
   ssnitNumber: ['ssnit id', 'ssnt id', 'ssnit no', 'ssnit number', 'ssnit num', 'social security number', 'ssnit #'],
   ghanaCard: ['gh card', 'ghana card', 'ghanacard', 'gh card no', 'ghana card no', 'ghana card number', 'national id', 'nia', 'nia number'],
   tin: ['tin', 'tin no', 'tin number'],
-  ssnitAmount: ['ssnit', 'ssnit amount', 'ssnit contribution', 'ssnit deduction', 'ssnit 5 5', 'ssnit 5 5 percent'],
-  ssnitSalary: ['salary for ssnit', 'ssnit salary', 'ssnit basic']
+  ssnitAmount: ['ssnit', 'ssnit amount', 'ssnit contribution', 'ssnit deduction', 'ssnit 5 5', 'ssnit 5 5 percent', 'contribution'],
+  ssnitSalary: ['salary for ssnit', 'ssnit salary', 'ssnit basic'],
+  dailyRate: ['daily rate', 'day rate', 'rate per day'],
+  transportAllowance: ['transport allowance', 'transport'],
+  commAllowance: ['comm allowance', 'communication allowance', 'communication', 'comm'],
+  skillAllowance: ['skill', 'skills', 'skill allowance', 'skills allowance', 'skills grandfather']
 };
+var PAY = ['dailyRate', 'transportAllowance', 'commAllowance', 'skillAllowance'];
+var COLS = { dailyRate: 'daily_rate', transportAllowance: 'transport_allowance', commAllowance: 'comm_allowance', skillAllowance: 'skill_allowance' };
+var SAID = { dailyRate: 'daily rate', transportAllowance: 'transport allowance', commAllowance: 'communication allowance', skillAllowance: 'skill allowance' };
 function norm(s) { return String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/%/g, ' percent').replace(/[^a-z0-9#]+/g, ' ').trim(); }
 function roleOf(h) {
   var n = norm(h);
@@ -63,7 +77,11 @@ function personOut(e) {
   return {
     id: e.id, code: e.code, name: (e.first_name + ' ' + e.last_name).trim(), positionTitle: e.position_title || '',
     now: { ssnitNumber: e.ssnit_number || null, ghanaCard: e.ghana_card || null, tin: e.tin || null,
-      ssnitSalary: e.ssnit_salary == null ? null : Number(e.ssnit_salary), basicSalary: e.basic_salary == null ? null : Number(e.basic_salary) }
+      ssnitSalary: e.ssnit_salary == null ? null : Number(e.ssnit_salary), basicSalary: e.basic_salary == null ? null : Number(e.basic_salary),
+      allowance: e.allowance == null ? null : Number(e.allowance), dailyRate: e.daily_rate == null ? null : Number(e.daily_rate),
+      transportAllowance: e.transport_allowance == null ? null : Number(e.transport_allowance),
+      commAllowance: e.comm_allowance == null ? null : Number(e.comm_allowance),
+      skillAllowance: e.skill_allowance == null ? null : Number(e.skill_allowance) }
   };
 }
 
@@ -81,12 +99,12 @@ async function readSheet(buffer) {
         if (role && !(role in roles)) { roles[role] = col; n++; }
         if (col > last) last = col;
       });
-      var data = ['ssnitNumber', 'ghanaCard', 'tin', 'ssnitAmount', 'ssnitSalary'].filter(function (k) { return roles[k]; }).length;
+      var data = ['ssnitNumber', 'ghanaCard', 'tin', 'ssnitAmount', 'ssnitSalary'].concat(PAY).filter(function (k) { return roles[k]; }).length;
       if (data && (!best || data > best.data)) best = { ws: ws, row: r, roles: roles, data: data };
       if (n) break;
     }
   });
-  if (!best) fail('invalid', 'No column was found for an SSNIT number, Ghana Card, TIN or SSNIT amount. Give the columns headings such as Name, SSNIT ID, GH Card and SSNIT.');
+  if (!best) fail('invalid', 'No column was found for an SSNIT number, Ghana Card, TIN, SSNIT amount, daily rate or allowance. Give the columns headings such as Name, SSNIT ID, GH Card, SSNIT, Daily Rate and Transport Allowance.');
   var ws = best.ws, roles = best.roles;
   // The name: a Name column, or First name + Surname, or else the columns
   // with no heading before the first known column.
@@ -105,7 +123,8 @@ async function readSheet(buffer) {
     var get = function (k) { return roles[k] ? cell(row.getCell(roles[k]).value) : ''; };
     var name = nameCols.map(function (col) { return cell(row.getCell(col).value); }).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
     var x = { row: r2, name: name, code: get('code'), ssnitNumber: get('ssnitNumber'), ghanaCard: get('ghanaCard'), tin: get('tin'), ssnitAmount: get('ssnitAmount'), ssnitSalary: get('ssnitSalary') };
-    if (!name && !x.code && !x.ssnitNumber && !x.ghanaCard && !x.ssnitAmount && !x.ssnitSalary && !x.tin) continue;
+    PAY.forEach(function (k) { x[k] = get(k); });
+    if (!name && !x.code && !x.ssnitNumber && !x.ghanaCard && !x.ssnitAmount && !x.ssnitSalary && !x.tin && !PAY.some(function (k) { return x[k]; })) continue;
     rows.push(x);
   }
   return { tab: ws.name, columns: Object.keys(roles), nameColumns: nameCols.length, rows: rows };
@@ -135,6 +154,13 @@ function valuesOf(x, staffRate) {
     if (a === null || a < 0) problems.push({ field: 'ssnitAmount', value: x.ssnitAmount, why: 'format' });
     else { v.ssnitAmount = money(a); v.ssnitSalary = money(a / (staffRate / 100)); }
   }
+  // The daily rate to 4 places (2,200 / 30 = 73.3333); allowances to the pesewa.
+  PAY.forEach(function (k) {
+    if (!x[k]) return;
+    var n = amount(x[k]);
+    if (n === null || n < 0) problems.push({ field: k, value: x[k], why: 'format' });
+    else v[k] = k === 'dailyRate' ? Math.round(n * 10000) / 10000 : money(n);
+  });
   return { values: v, problems: problems };
 }
 
@@ -148,7 +174,8 @@ async function preview(ctx, file) {
   var staffRate = Number(settings.ssnitEmployeeRate) || 5.5;
 
   var staff = (await pool.query(
-    "SELECT id, code, first_name, last_name, position_title, ssnit_number, ghana_card, tin, ssnit_salary, basic_salary FROM employees WHERE status <> 'terminated' ORDER BY first_name, last_name")).rows
+    "SELECT id, code, first_name, last_name, position_title, ssnit_number, ghana_card, tin, ssnit_salary, basic_salary, allowance, daily_rate, transport_allowance, comm_allowance, skill_allowance " +
+    "FROM employees WHERE status <> 'terminated' ORDER BY first_name, last_name")).rows
     .map(function (e) { return Object.assign(personOut(e), { words: codes.words(e.first_name + ' ' + e.last_name) }); });
   var byCode = {};
   staff.forEach(function (s) { byCode[String(s.code).toUpperCase()] = s; });
@@ -187,7 +214,8 @@ async function preview(ctx, file) {
   return { tab: sheet.tab, columns: sheet.columns, staffRate: staffRate, rows: out };
 }
 
-// POST /api/employees/records/apply { changes: [{ employeeId, ssnitNumber?, ghanaCard?, tin?, ssnitSalary? }] }
+// POST /api/employees/records/apply { changes: [{ employeeId, ssnitNumber?, ghanaCard?, tin?, ssnitSalary?,
+//   dailyRate?, transportAllowance?, commAllowance?, skillAllowance?, payByDay? }] }
 async function apply(ctx, changes) {
   if (!ctx.can('payroll.manage')) fail('forbidden', 'Your role does not allow this action (payroll.manage).');
   if (!Array.isArray(changes) || !changes.length) fail('invalid', 'Choose at least one person to update.');
@@ -207,6 +235,16 @@ async function apply(ctx, changes) {
       if (!(s >= 0)) fail('invalid', 'A salary for SSNIT must be an amount of zero or more.');
       x.ssnit_salary = money(s);
     }
+    PAY.forEach(function (k) {
+      if (c[k] === undefined || c[k] === null || c[k] === '') return;
+      var n = Number(c[k]);
+      if (!(n >= 0)) fail('invalid', 'A ' + SAID[k] + ' must be an amount of zero or more.');
+      x[COLS[k]] = k === 'dailyRate' ? Math.round(n * 10000) / 10000 : money(n);
+    });
+    if (c.payByDay === true) {
+      if (x.daily_rate === undefined) fail('invalid', 'Give a daily rate for someone to be paid by the day.');
+      x.payByDay = true;
+    }
     ['ssnit_number', 'ghana_card', 'tin'].forEach(function (f) {
       if (!x[f]) return;
       if (numbers[f][x[f]]) fail('invalid', 'The same ' + (f === 'ghana_card' ? 'Ghana Card number' : f === 'tin' ? 'TIN' : 'SSNIT number') + ' is given to two people: ' + x[f] + '.');
@@ -216,7 +254,7 @@ async function apply(ctx, changes) {
   });
 
   return withTransaction(async function (client) {
-    var found = (await client.query('SELECT id, first_name, last_name, status, ssnit_number, ghana_card, tin, ssnit_salary FROM employees WHERE id = ANY($1::uuid[]) FOR UPDATE', [list.map(function (c) { return c.id; })])).rows;
+    var found = (await client.query('SELECT id, first_name, last_name, status, ssnit_number, ghana_card, tin, ssnit_salary, basic_salary, allowance, daily_rate, transport_allowance, comm_allowance, skill_allowance FROM employees WHERE id = ANY($1::uuid[]) FOR UPDATE', [list.map(function (c) { return c.id; })])).rows;
     var byId = {};
     found.forEach(function (e) { byId[e.id] = e; });
     var updated = 0;
@@ -232,6 +270,16 @@ async function apply(ctx, changes) {
       });
       if (c.ssnit_salary !== undefined && (e.ssnit_salary == null || Number(e.ssnit_salary) !== c.ssnit_salary)) {
         values.push(c.ssnit_salary); sets.push('ssnit_salary = $' + values.length); what.push('salary for SSNIT (GHS ' + c.ssnit_salary.toFixed(2) + ')');
+      }
+      PAY.forEach(function (k) {
+        var col = COLS[k];
+        if (c[col] === undefined || (e[col] != null && Number(e[col]) === c[col])) return;
+        values.push(c[col]); sets.push(col + ' = $' + values.length); what.push(SAID[k] + ' (GHS ' + c[col].toFixed(k === 'dailyRate' ? 4 : 2) + ')');
+      });
+      // Paid by the day from now on: the monthly salary goes.
+      if (c.payByDay && e.basic_salary != null) {
+        sets.push('basic_salary = NULL', 'allowance = NULL');
+        what.push('pay by the day instead of a monthly salary of GHS ' + Number(e.basic_salary).toFixed(2) + (Number(e.allowance) ? ' + allowance ' + Number(e.allowance).toFixed(2) : ''));
       }
       if (!sets.length) continue;
       // Someone else outside this list with the same number.

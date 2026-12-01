@@ -49,12 +49,31 @@ function dayList(days) {
   return days.length > 6 ? shown + ' ' + tr('+{n} more', { n: days.length - 6 }) : shown;
 }
 
-function lastMonth() {
+// The last monthly pay period that is over: last calendar month, or, when
+// the period starts on the 27th, the 27th of one month to the 26th of the
+// next (paid at the end of that month).
+function lastMonth(startDay) {
   const t = new Date();
-  const start = new Date(t.getFullYear(), t.getMonth() - 1, 1);
-  const end = new Date(t.getFullYear(), t.getMonth(), 0);
-  return { start: iso(start), end: iso(end), pay: iso(new Date(t.getFullYear(), t.getMonth(), 5)) };
+  const d = startDay > 1 ? startDay : 1;
+  if (d === 1) {
+    const start = new Date(t.getFullYear(), t.getMonth() - 1, 1);
+    const end = new Date(t.getFullYear(), t.getMonth(), 0);
+    return { start: iso(start), end: iso(end), pay: iso(new Date(t.getFullYear(), t.getMonth(), 5)) };
+  }
+  let end = new Date(t.getFullYear(), t.getMonth(), d - 1);
+  if (end >= new Date(t.getFullYear(), t.getMonth(), t.getDate())) end = new Date(t.getFullYear(), t.getMonth() - 1, d - 1);
+  const start = new Date(end.getFullYear(), end.getMonth() - 1, d);
+  return { start: iso(start), end: iso(end), pay: iso(new Date(end.getFullYear(), end.getMonth() + 1, 0)) };
 }
+// A run's group, as the payroll sheet names it: the company's code and the
+// cycle's letter ("BPL - M").
+function reportGroup(s, cycle) { return (s.companyCode || s.companyName || '—') + ' - ' + ({ monthly: 'M', biweekly: 'B', daily: 'D' }[cycle] || cycle); }
+// A run's payslips in the sheet's order: by group, then by staff ID.
+function sheetRows(run) {
+  return run.payslips.slice().sort((a, b) => reportGroup(a, run.cycle).localeCompare(reportGroup(b, run.cycle)) || String(a.employeeCode).localeCompare(String(b.employeeCode), undefined, { numeric: true }));
+}
+function num(n) { return Number(n || 0).toLocaleString(activeIntlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function days(n) { return Number(n || 0).toLocaleString(activeIntlLocale(), { maximumFractionDigits: 2 }); }
 function monthName(isoDate) { return new Date(String(isoDate).slice(0, 10) + 'T00:00').toLocaleDateString(activeIntlLocale(), { month: 'long', year: 'numeric' }); }
 function periodText(r) {
   const a = new Date(String(r.periodStart).slice(0, 10) + 'T00:00'), b = new Date(String(r.periodEnd).slice(0, 10) + 'T00:00');
@@ -70,6 +89,54 @@ function Mark({ name, size = 36 }) {
 }
 
 const EMPTY_FORM = { cycle: 'monthly', periodStart: '', periodEnd: '', payDate: todayIso(), companyId: '' };
+
+// One run laid out as the payroll sheet: a row a person under their report
+// group, a total for each group and for the run.
+function RunSheet({ run, slips }) {
+  const rows = sheetRows({ ...run, payslips: slips });
+  const any = (f) => rows.some(f);
+  const cols = [
+    { key: 'in', label: tr('Days In'), cell: (s) => days(s.daysWorked - (s.holidaysPaid || 0)) },
+    ...(any((s) => s.holidaysPaid) ? [{ key: 'hol', label: tr('Holidays'), cell: (s) => (s.holidaysPaid ? days(s.holidaysPaid) : '') }] : []),
+    { key: 'bonus', label: tr('Bonus Days'), cell: (s) => (s.bonusDays + s.daysAdded ? days(s.bonusDays + s.daysAdded) : '') },
+    ...(any((s) => s.lateDays) ? [{ key: 'late', label: tr('Late'), cell: (s) => (s.lateDays ? '−' + days(s.lateDays) : '') }] : []),
+    { key: 'base', label: tr('Base Pay'), sum: (s) => s.basicPay + s.allowancePay },
+    { key: 'tr', label: tr('Transport'), sum: (s) => s.transportPay },
+    { key: 'comm', label: tr('Comm.'), sum: (s) => s.commPay },
+    ...(any((s) => s.overtimePay > 0) ? [{ key: 'ot', label: tr('Overtime'), sum: (s) => s.overtimePay || 0 }] : []),
+    { key: 'iou', label: tr('IOU'), sum: (s) => s.advanceDeduction || 0 },
+    { key: 'skill', label: tr('Skill'), sum: (s) => s.skillPay },
+    { key: 'ssnit', label: 'SSNIT', sum: (s) => s.ssnitEmployee },
+    ...(any((s) => !s.payeByCompany && s.payeTax > 0) ? [{ key: 'paye', label: 'PAYE', sum: (s) => (s.payeByCompany ? 0 : s.payeTax) }] : []),
+    { key: 'net', label: tr('Net Pay'), sum: (s) => s.netPay }
+  ];
+  const groups = [];
+  rows.forEach((s) => {
+    const g = reportGroup(s, run.cycle);
+    if (!groups.length || groups[groups.length - 1].name !== g) groups.push({ name: g, rows: [] });
+    groups[groups.length - 1].rows.push(s);
+  });
+  const total = (list) => cols.map((c) => (c.sum ? num(list.reduce((n, s) => n + Number(c.sum(s) || 0), 0)) : ''));
+  return (
+    <div className="tl-table-wrap prl-sheet">
+      <table className="tl-table prl-sheet-table">
+        <thead><tr><th>{tr('Report Group')}</th><th>{tr('ID')}</th><th>{tr('Name')}</th>{cols.map((c) => <th key={c.key} className="is-num">{c.label}</th>)}</tr></thead>
+        <tbody>
+          {groups.map((g) => [
+            ...g.rows.map((s, i) => (
+              <tr key={s.employeeId}>
+                <td>{i === 0 ? g.name : ''}</td><td>{s.employeeCode}</td><td>{s.employeeName}</td>
+                {cols.map((c) => <td key={c.key} className="is-num">{c.cell ? c.cell(s) : num(c.sum(s))}</td>)}
+              </tr>
+            )),
+            <tr key={g.name + '-total'} className="prl-sheet-total"><td colSpan={3}>{tr('{group} Total', { group: g.name })}</td>{total(g.rows).map((v, k) => <td key={k} className="is-num">{v}</td>)}</tr>
+          ])}
+        </tbody>
+        {groups.length > 0 && <tfoot><tr className="prl-sheet-grand"><td colSpan={3}>{tr('Grand Total')}</td>{total(rows).map((v, k) => <td key={k} className="is-num">{v}</td>)}</tr></tfoot>}
+      </table>
+    </div>
+  );
+}
 
 export default function PayrollPage() {
   const { can } = useAuth();
@@ -94,6 +161,11 @@ export default function PayrollPage() {
   const [slipSearch, setSlipSearch] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmRecount, setConfirmRecount] = useState(false);
+  const [editAdj, setEditAdj] = useState({ bonus: '', added: '', late: '' });
+  const [runView, setRunView] = useState('slips');
+  const [rules, setRules] = useState(null);
+  const [rulesForm, setRulesForm] = useState(null);
+  const [rulesBusy, setRulesBusy] = useState(false);
 
   const [search, setSearch] = useState('');
   const [chip, setChip] = useState('all');
@@ -124,6 +196,7 @@ export default function PayrollPage() {
     api.get('/employees').then(setEmployees).catch(() => setEmployees([]));
     api.get('/departments').then(setDepartments).catch(() => setDepartments([]));
     api.get('/payroll/paye-policy').then(setPayePolicy).catch(() => setPayePolicy([]));
+    api.get('/payroll/settings').then((r) => { setRules(r); setRulesForm(r); }).catch(() => {});
   }, []);
   useEffect(() => {
     if (!toast) return undefined;
@@ -153,7 +226,7 @@ export default function PayrollPage() {
 
   function openNew(cycle) {
     setDialogError(null);
-    const lm = lastMonth();
+    const lm = lastMonth(rules && rules.periodStartDay);
     setForm({ ...EMPTY_FORM, cycle: cycle || 'monthly', periodStart: lm.start, periodEnd: lm.end, payDate: lm.pay < todayIso() ? todayIso() : lm.pay, companyId: companyFilter });
     setDialogOpen(true);
   }
@@ -203,12 +276,14 @@ export default function PayrollPage() {
   function startEdit(s) {
     setEditingSlip(s.employeeId);
     setEditDays(String(s.daysWorked));
+    setEditAdj({ bonus: s.bonusDays ? String(s.bonusDays) : '', added: s.daysAdded ? String(s.daysAdded) : '', late: s.lateDays ? String(s.lateDays) : '' });
     setEditPay(s.payBasis === 'salary' ? { basic: String(s.basicPay), allowance: String(s.allowancePay), basic0: String(s.basicPay), allowance0: String(s.allowancePay) } : null);
   }
   async function saveSlipEdit(employeeId) {
     // Typed amounts win; otherwise the days work the amounts out again.
     const typed = editPay && (editPay.basic !== editPay.basic0 || editPay.allowance !== editPay.allowance0);
-    const body = typed ? { daysWorked: editDays, basicPay: editPay.basic, allowancePay: editPay.allowance } : { daysWorked: editDays };
+    const adj = { bonusDays: editAdj.bonus || 0, daysAdded: editAdj.added || 0, lateDays: editAdj.late || 0 };
+    const body = typed ? { daysWorked: editDays, basicPay: editPay.basic, allowancePay: editPay.allowance, ...adj } : { daysWorked: editDays, ...adj };
     const updated = await runAction(() => api.put('/payroll/runs/' + activeRun.id + '/payslips/' + employeeId, body));
     if (updated) { setActiveRun(updated); setEditingSlip(null); }
   }
@@ -251,9 +326,25 @@ export default function PayrollPage() {
       setPolicyBusy(null);
     }
   }
+  async function saveRules() {
+    setRulesBusy(true);
+    setError(null);
+    try {
+      const r = await api.put('/payroll/settings', { periodStartDay: Number(rulesForm.periodStartDay), transportMinDays: Number(rulesForm.transportMinDays), commAllowance: rulesForm.commAllowance === '' ? 0 : Number(rulesForm.commAllowance) });
+      setRules(r); setRulesForm(r);
+      setToast(tr('Pay rules saved.'));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRulesBusy(false);
+    }
+  }
+  // As the payroll sheet lays it out, then the rest of each payslip.
   function exportRun(run) {
-    const rows = [[tr('Employee'), tr('Code'), tr('SSNIT number'), tr('TIN'), tr('Company'), tr('Department'), tr('Days'), tr('Public holidays'), tr('Daily rate'), tr('Salary for SSNIT'), tr('Basic'), tr('Allowance'), tr('Gross'), 'SSNIT', 'PAYE', tr('PAYE paid by'), tr('Net'), tr('SSNIT (employer)')]]
-      .concat(run.payslips.map((s) => [s.employeeName, s.employeeCode, s.ssnitNumber || '', s.tin || '', s.companyName, s.departmentName, s.daysWorked, s.holidaysPaid || 0, s.payBasis === 'salary' ? '' : s.dailyRate, s.ssnitSalary == null ? '' : s.ssnitSalary, s.basicPay, s.allowancePay, s.grossPay, s.ssnitEmployee, s.payeTax, s.payeByCompany ? tr('Company') : tr('Employee'), s.netPay, s.ssnitEmployer]));
+    const rows = [[tr('Report group'), tr('ID'), tr('Employee'), tr('Days in'), tr('Bonus days'), tr('Days added'), tr('Late days'), tr('Public holidays'), tr('Days paid'), tr('Daily rate'), tr('Base pay'), tr('Transport allowance'), tr('Comm. allowance'), tr('Skill'), tr('Overtime'), tr('IOU'), 'SSNIT', 'PAYE', tr('PAYE paid by'), tr('Net pay'), tr('SSNIT (employer)'), tr('Salary for SSNIT'), tr('SSNIT number'), tr('TIN'), tr('Company'), tr('Department')]]
+      .concat(sheetRows(run).map((s) => [reportGroup(s, run.cycle), s.employeeCode, s.employeeName, s.daysWorked - (s.holidaysPaid || 0), s.bonusDays, s.daysAdded, s.lateDays, s.holidaysPaid || 0, s.paidDays, s.payBasis === 'salary' ? '' : s.dailyRate,
+        Math.round((s.basicPay + s.allowancePay) * 100) / 100, s.transportPay, s.commPay, s.skillPay, s.overtimePay || 0, s.advanceDeduction || 0, s.ssnitEmployee, s.payeTax, s.payeByCompany ? tr('Company') : tr('Employee'), s.netPay, s.ssnitEmployer,
+        s.ssnitSalary == null ? '' : s.ssnitSalary, s.ssnitNumber || '', s.tin || '', s.companyName, s.departmentName]));
     downloadCsv(run.runNo + '.csv', rowsToCsv(rows));
   }
 
@@ -269,7 +360,7 @@ export default function PayrollPage() {
   const sixAgo = (() => { const t = new Date(); return iso(new Date(t.getFullYear(), t.getMonth() - 5, 1)); })();
   const recent = done.filter((r) => String(r.periodEnd).slice(0, 10) >= sixAgo);
   const cost6 = recent.reduce((s, r) => s + r.totals.cost, 0);
-  const lm = lastMonth();
+  const lm = lastMonth(rules && rules.periodStartDay);
   const monthlyStaff = employees.filter((e) => e.status === 'active' && e.payCycle === 'monthly');
   const monthlyMissing = monthlyStaff.length > 0 && !runs.some((r) => r.cycle === 'monthly' && String(r.periodStart).slice(0, 10) <= lm.end && String(r.periodEnd).slice(0, 10) >= lm.start);
   const noRate = employees.filter((e) => e.status === 'active' && e.dailyRate !== undefined && !(e.dailyRate > 0));
@@ -463,6 +554,24 @@ export default function PayrollPage() {
         </Section>
       )}
 
+      {rulesForm && (
+        <Section id="pr-rules" title={tr('Pay rules')} sub={tr('As the monthly payroll sheet works it out: base pay is the daily rate × (days in + bonus days + days added − late days), or a monthly salary for the days paid; transport, communication and skill allowances on top; IOU (salary advances) and SSNIT taken off.')} card>
+          <div className="prl-rules">
+            <label className="field"><span>{tr('The monthly pay period starts on day')}</span>
+              <input className="input" type="number" min="1" max="28" step="1" value={rulesForm.periodStartDay} disabled={!canManage} onChange={(e) => setRulesForm({ ...rulesForm, periodStartDay: e.target.value })} /></label>
+            <label className="field"><span>{tr('Transport allowance from this many days in')}</span>
+              <input className="input" type="number" min="0" max="31" step="1" value={rulesForm.transportMinDays} disabled={!canManage} onChange={(e) => setRulesForm({ ...rulesForm, transportMinDays: e.target.value })} /></label>
+            <label className="field"><span>{tr('Communication allowance for the monthly cycle')}</span>
+              <input className="input" type="number" min="0" step="0.01" value={rulesForm.commAllowance} disabled={!canManage} onChange={(e) => setRulesForm({ ...rulesForm, commAllowance: e.target.value })} /></label>
+            {canManage && <button type="button" className="btn btn-primary" disabled={rulesBusy || (rules && String(rules.periodStartDay) === String(rulesForm.periodStartDay) && String(rules.transportMinDays) === String(rulesForm.transportMinDays) && String(rules.commAllowance) === String(rulesForm.commAllowance))} onClick={saveRules}>{rulesBusy ? tr('Saving…') : tr('Save')}</button>}
+          </div>
+          <p className="dk-muted tl-small">{Number(rulesForm.periodStartDay) > 1
+            ? tr('A month\'s pay runs from day {a} of one month to day {b} of the next.', { a: Number(rulesForm.periodStartDay), b: Number(rulesForm.periodStartDay) - 1 })
+            : tr('A month\'s pay runs from the first day to the last day of the month.')}{' '}
+            {tr('Each person\'s daily rate, transport and skill allowance (and their own communication allowance, if different) are on their employee record, or brought in from the staff file with Employees → Bring in staff records. A change applies to runs made from now on, and to a draft when it is counted again.')}</p>
+        </Section>
+      )}
+
       <Section id="pr-person" title={tr('One person\'s pay')} sub={tr('Every payslip for one employee, newest first.')} card>
         <select className="input prl-person" value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} aria-label={tr('Employee')}>
           <option value="">{tr('Choose an employee…')}</option>
@@ -510,7 +619,7 @@ export default function PayrollPage() {
       {/* ── one pay run ── */}
       {run && (
         <div className="dialog-backdrop" onClick={() => !runBusy && setActiveRun(null)}>
-          <div className="dialog tl-dialog prl-dialog" onClick={(e) => e.stopPropagation()}>
+          <div className={'dialog tl-dialog prl-dialog' + (runView === 'sheet' ? ' is-wide' : '')} onClick={(e) => e.stopPropagation()}>
             <div className="tl-detail-head">
               <span className={'pk-unit-code is-big prl-cycle is-' + run.cycle} aria-hidden="true">{cycleLabel(run.cycle).slice(0, 1)}</span>
               <div>
@@ -543,10 +652,16 @@ export default function PayrollPage() {
             </dl>
             <div className="prl-slip-head">
               <h3 className="tl-h3">{tr('Payslips ({n})', { n: run.payslips.length })}</h3>
+              <div className="ppl-view prl-run-view" role="tablist" aria-label={tr('Show')}>
+                {[['slips', tr('Payslips')], ['sheet', tr('Sheet')]].map(([k, l]) => (
+                  <button key={k} type="button" role="tab" aria-selected={runView === k} className={runView === k ? 'is-on' : ''} onClick={() => setRunView(k)}>{l}</button>
+                ))}
+              </div>
               {run.payslips.length > 6 && <div className="tl-search"><SearchInput value={slipSearch} onChange={setSlipSearch} placeholder={tr('Search people…')} /></div>}
             </div>
             {companyFilter && !run.companyId && <p className="dk-muted tl-small">{tr('Showing {n} of {n2} payslip(s) — filtered to {name}. Clear the Company filter above to see everyone in this run.', { n: run.payslips.filter((s) => s.companyId === companyFilter).length, n2: run.payslips.length, name: (companies.find((c) => c.id === companyFilter) || {}).name })}</p>}
-            <ul className="rs-list prl-slips">
+            {runView === 'sheet' && slips.length > 0 && <RunSheet run={run} slips={slips} />}
+            {runView === 'slips' && <ul className="rs-list prl-slips">
               {slips.map((s) => (
                 <li key={s.employeeId} className={'rs-row' + (s.daysWorked === 0 ? ' is-short' : '')}>
                   <div className="rs-row-open prl-slip">
@@ -557,7 +672,10 @@ export default function PayrollPage() {
                       <span className="dk-muted tl-small">
                         {editingSlip === s.employeeId ? (
                           <span className="prl-days-edit">
-                            <label className="prl-edit-field"><span>{tr('Days')}</span><input className="input" type="number" min="0" max={run.periodDays} step="0.5" value={editDays} onChange={(e) => setEditDays(e.target.value)} aria-label={tr('Days worked')} autoFocus /></label>
+                            <label className="prl-edit-field"><span>{tr('Days in')}</span><input className="input" type="number" min="0" max={run.periodDays} step="0.5" value={editDays} onChange={(e) => setEditDays(e.target.value)} aria-label={tr('Days worked')} autoFocus /></label>
+                            <label className="prl-edit-field"><span>{tr('Bonus days')}</span><input className="input" type="number" min="0" step="0.5" value={editAdj.bonus} placeholder="0" onChange={(e) => setEditAdj({ ...editAdj, bonus: e.target.value })} /></label>
+                            <label className="prl-edit-field"><span>{tr('Days added')}</span><input className="input" type="number" min="0" step="0.5" value={editAdj.added} placeholder="0" onChange={(e) => setEditAdj({ ...editAdj, added: e.target.value })} /></label>
+                            <label className="prl-edit-field"><span>{tr('Late (days off)')}</span><input className="input" type="number" min="0" step="0.5" value={editAdj.late} placeholder="0" onChange={(e) => setEditAdj({ ...editAdj, late: e.target.value })} /></label>
                             {editPay && (
                               <>
                                 <label className="prl-edit-field"><span>{tr('Basic')}</span><input className="input" type="number" min="0" step="0.01" value={editPay.basic} onChange={(e) => setEditPay({ ...editPay, basic: e.target.value })} aria-label={tr('Basic')} /></label>
@@ -568,11 +686,14 @@ export default function PayrollPage() {
                             <button type="button" className="btn btn-secondary" onClick={() => setEditingSlip(null)}>{tr('Cancel')}</button>
                           </span>
                         ) : [
+                          ...(s.bonusDays || s.daysAdded || s.lateDays ? [[tr('{d} days in', { d: days(s.daysWorked) }), s.bonusDays ? tr('+{n} bonus', { n: days(s.bonusDays) }) : '', s.daysAdded ? tr('+{n} added', { n: days(s.daysAdded) }) : '', s.lateDays ? tr('−{n} late', { n: days(s.lateDays) }) : ''].filter(Boolean).join(' ')] : []),
                           s.payBasis === 'salary'
                             ? (s.amountsEdited
-                              ? tr('basic {basic} + allowance {allowance} = {gross} gross, set for this run', { basic: money(s.basicPay), allowance: money(s.allowancePay), gross: money(s.grossPay - (s.overtimePay || 0)) })
-                              : tr('{d} of {w} days paid · basic {basic} + allowance {allowance} = {gross} gross', { d: s.daysWorked, w: s.workingDays, basic: money(s.basicPay), allowance: money(s.allowancePay), gross: money(s.grossPay - (s.overtimePay || 0)) }))
-                            : (Number(s.daysWorked) === 1 ? tr('1 day × {rate} = {gross} gross', { rate: money(s.dailyRate), gross: money(s.grossPay - (s.overtimePay || 0)) }) : tr('{d} days × {rate} = {gross} gross', { d: s.daysWorked, rate: money(s.dailyRate), gross: money(s.grossPay - (s.overtimePay || 0)) })),
+                              ? tr('basic {basic} + allowance {allowance}, set for this run', { basic: money(s.basicPay), allowance: money(s.allowancePay) })
+                              : tr('{d} of {w} days paid · basic {basic} + allowance {allowance}', { d: days(s.paidDays), w: s.workingDays, basic: money(s.basicPay), allowance: money(s.allowancePay) }))
+                            : (Number(s.paidDays) === 1 ? tr('1 day × {rate} = {base}', { rate: money(s.dailyRate), base: money(s.basicPay) }) : tr('{d} days × {rate} = {base}', { d: days(s.paidDays), rate: money(s.dailyRate), base: money(s.basicPay) })),
+                          ...(s.transportPay || s.commPay || s.skillPay ? ['+ ' + [s.transportPay ? tr('transport {amount}', { amount: money(s.transportPay) }) : '', s.commPay ? tr('comm. {amount}', { amount: money(s.commPay) }) : '', s.skillPay ? tr('skill {amount}', { amount: money(s.skillPay) }) : ''].filter(Boolean).join(', ')] : []),
+                          tr('gross {gross}', { gross: money(s.grossPay) }),
                           ...(s.holidaysPaid ? [s.holidaysPaid === 1 ? tr('incl. 1 public holiday') : tr('incl. {n} public holidays', { n: s.holidaysPaid })] : []),
                           ...(s.daysEdited ? [tr('days set by hand')] : []),
                           ...(s.unpaidDays && s.unpaidDays.length && !s.daysEdited && !s.amountsEdited ? [tr('not paid: {days}', { days: dayList(s.unpaidDays) })] : []),
@@ -599,7 +720,7 @@ export default function PayrollPage() {
                   {canManage && run.status === 'draft' && editingSlip !== s.employeeId && <span className="rs-row-menu"><RowMenu actions={[{ label: s.payBasis === 'salary' ? tr('Change days or pay') : tr('Change days worked'), onClick: () => startEdit(s) }, { label: tr('Count again from Attendance'), onClick: () => recountRun([s.employeeId]) }]} /></span>}
                 </li>
               ))}
-            </ul>
+            </ul>}
             {!slips.length && <p className="dk-muted tl-small">{tr('No payslips match.')}</p>}
             {confirmRecount ? (
               <div className="dialog-actions tl-actions">

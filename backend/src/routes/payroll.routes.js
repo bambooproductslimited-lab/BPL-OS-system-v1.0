@@ -16,6 +16,14 @@ router.get('/paye-policy', async function (req, res, next) {
 router.put('/paye-policy/:companyId', async function (req, res, next) {
   try { res.json(await payrollService.setPayePolicy(req.ctx, req.params.companyId, req.body && req.body.paysStaffPaye)); } catch (e) { next(e); }
 });
+// The payroll sheet's rules: the monthly period's first day, the days in
+// that earn transport, the communication allowance.
+router.get('/settings', async function (req, res, next) {
+  try { res.json(await payrollService.settings(req.ctx)); } catch (e) { next(e); }
+});
+router.put('/settings', async function (req, res, next) {
+  try { res.json(await payrollService.setSettings(req.ctx, req.body)); } catch (e) { next(e); }
+});
 router.get('/payslips', async function (req, res, next) {
   try { res.json(await payrollService.payslipHistory(req.ctx, req.query.employeeId, req.query.from, req.query.to)); } catch (e) { next(e); }
 });

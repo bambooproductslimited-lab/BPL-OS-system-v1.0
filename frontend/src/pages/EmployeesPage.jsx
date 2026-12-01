@@ -98,7 +98,7 @@ const EMPLOYMENT_TYPES = [
 const EMPTY_EMPLOYEE_FORM = {
   code: '', firstName: '', lastName: '', email: '', phone: '', positionTitle: '',
   companyId: '', departmentId: '', shiftId: '', managerId: '', hireDate: new Date().toISOString().slice(0, 10),
-  employmentType: 'permanent', status: 'active', roleId: '', payCycle: 'monthly', dailyRate: 0, hourlyRate: '', basicSalary: '', allowance: '', ssnitSalary: '',
+  employmentType: 'permanent', status: 'active', roleId: '', payCycle: 'monthly', dailyRate: 0, hourlyRate: '', basicSalary: '', allowance: '', ssnitSalary: '', transportAllowance: '', commAllowance: '', skillAllowance: '',
   shiftStart: '', shiftEnd: '', secondShiftStart: '', secondShiftEnd: '', language: '', ssnitNumber: '', tin: '', ghanaCard: '', workDays: '', dateOfBirth: ''
 };
 // An employee's work week (employees.work_days); '' is the usual Monday to Saturday.
@@ -268,6 +268,9 @@ export default function EmployeesPage() {
       roleId: '', payCycle: emp.payCycle || 'monthly', dailyRate: emp.dailyRate || 0,
       basicSalary: emp.basicSalary == null ? '' : emp.basicSalary, allowance: emp.allowance == null ? '' : emp.allowance,
       ssnitSalary: emp.ssnitSalary == null ? '' : emp.ssnitSalary,
+      transportAllowance: emp.transportAllowance == null ? '' : emp.transportAllowance,
+      commAllowance: emp.commAllowance == null ? '' : emp.commAllowance,
+      skillAllowance: emp.skillAllowance == null ? '' : emp.skillAllowance,
       hourlyRate: emp.hourlyRate == null ? '' : emp.hourlyRate,
       shiftStart: emp.shiftStart || '', shiftEnd: emp.shiftEnd || '', language: emp.language || '',
       secondShiftStart: emp.secondShiftStart || '', secondShiftEnd: emp.secondShiftEnd || '',
@@ -296,6 +299,9 @@ export default function EmployeesPage() {
           body.basicSalary = form.basicSalary;
           body.allowance = form.allowance;
           body.ssnitSalary = form.ssnitSalary;
+          body.transportAllowance = form.transportAllowance;
+          body.commAllowance = form.commAllowance;
+          body.skillAllowance = form.skillAllowance;
           body.ssnitNumber = form.ssnitNumber;
           body.tin = form.tin;
           body.ghanaCard = form.ghanaCard;
@@ -1120,7 +1126,7 @@ export default function EmployeesPage() {
                 </div>
                 <div className="field"><label htmlFor="emp-daily-rate">{tr('Daily rate (GHS)')}</label>
                   <input
-                    id="emp-daily-rate" className="input" type="number" min="0" step="0.01" value={form.dailyRate}
+                    id="emp-daily-rate" className="input" type="number" min="0" step="0.0001" value={form.dailyRate}
                     onChange={(e) => {
                       const dailyRate = e.target.value;
                       const hrs = effectiveShiftHours(form, shifts);
@@ -1162,6 +1168,21 @@ export default function EmployeesPage() {
                     : form.basicSalary !== ''
                       ? tr('Empty: SSNIT is on the basic salary every month, whatever days they worked.')
                       : tr('Empty: SSNIT is on what they earn in each run (daily rate × days). Type the salary declared to SSNIT to charge it every month instead.')}
+                </p>
+                <div className="field"><label htmlFor="emp-transport">{tr('Transport allowance (GHS)')}</label>
+                  <input id="emp-transport" className="input" type="number" min="0" step="0.01" placeholder={tr('None')}
+                    value={form.transportAllowance} onChange={(e) => setForm({ ...form, transportAllowance: e.target.value })} />
+                </div>
+                <div className="field"><label htmlFor="emp-comm">{tr('Communication allowance (GHS)')}</label>
+                  <input id="emp-comm" className="input" type="number" min="0" step="0.01" placeholder={tr('The company\'s amount')}
+                    value={form.commAllowance} onChange={(e) => setForm({ ...form, commAllowance: e.target.value })} />
+                </div>
+                <div className="field"><label htmlFor="emp-skill">{tr('Skill allowance (GHS)')}</label>
+                  <input id="emp-skill" className="input" type="number" min="0" step="0.01" placeholder={tr('None')}
+                    value={form.skillAllowance} onChange={(e) => setForm({ ...form, skillAllowance: e.target.value })} />
+                </div>
+                <p className="employees-dialog-span" style={{ fontSize: 12, color: 'var(--color-text-muted, #667085)', margin: '-8px 0 4px' }}>
+                  {tr('Paid on top in each pay run, not taxed: transport only for someone in for enough days (Payroll → Pay rules); communication empty means the company\'s amount for the monthly cycle, 0 means none.')}
                 </p>
               </>
             )}

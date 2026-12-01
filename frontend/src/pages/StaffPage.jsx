@@ -357,14 +357,20 @@ function Leave({ leave, token, onChanged, say }) {
 // what they took home. "Print or save as PDF" prints this alone.
 function Payslip({ slip, person, onClose }) {
   const overtime = slip.overtimePay || 0;
-  const basic = slip.basicPay || Math.max(0, slip.grossPay - (slip.allowancePay || 0) - overtime);
+  const extras = (slip.transportPay || 0) + (slip.commPay || 0) + (slip.skillPay || 0);
+  const basic = slip.basicPay || Math.max(0, slip.grossPay - (slip.allowancePay || 0) - overtime - extras);
+  const paid = slip.paidDays != null ? slip.paidDays : slip.daysWorked;
   const earn = [
     [slip.payBasis === 'salary'
-      ? tr('Basic salary') + (slip.workingDays ? ' · ' + tr('{n} of {m} working days', { n: slip.daysWorked, m: slip.workingDays }) : '')
-      : tr('Pay for {n} days', { n: slip.daysWorked }) + (slip.dailyRate ? ' × ' + money(slip.dailyRate) : ''), basic],
+      ? tr('Basic salary') + (slip.workingDays ? ' · ' + tr('{n} of {m} working days', { n: paid, m: slip.workingDays }) : '')
+      : tr('Pay for {n} days', { n: paid }) + (slip.dailyRate ? ' × ' + money(slip.dailyRate) : ''), basic],
     slip.allowancePay ? [tr('Allowance'), slip.allowancePay] : null,
+    slip.transportPay ? [tr('Transport allowance'), slip.transportPay] : null,
+    slip.commPay ? [tr('Communication allowance'), slip.commPay] : null,
+    slip.skillPay ? [tr('Skill allowance'), slip.skillPay] : null,
     overtime ? [tr('Overtime ({h} h)', { h: slip.overtimeHours }), overtime] : null
   ].filter(Boolean);
+  const adjusted = slip.bonusDays || slip.daysAdded || slip.lateDays;
   const take = [
     [tr('SSNIT (your part)'), slip.ssnitEmployee],
     slip.payeByCompany ? null : [tr('PAYE income tax'), slip.payeTax],
@@ -394,6 +400,7 @@ function Payslip({ slip, person, onClose }) {
           <thead><tr><th>{tr('Paid')}</th><th className="is-num">{tr('Amount')}</th></tr></thead>
           <tbody>
             {earn.map(([k, v]) => <tr key={k}><td>{k}</td><td className="is-num">{money(v)}</td></tr>)}
+            {adjusted ? <tr className="is-note"><td colSpan={2}>{[tr('{n} days in', { n: slip.daysWorked }), slip.bonusDays ? tr('{n} bonus days', { n: slip.bonusDays }) : '', slip.daysAdded ? tr('{n} days added', { n: slip.daysAdded }) : '', slip.lateDays ? tr('{n} days off for lateness', { n: slip.lateDays }) : ''].filter(Boolean).join(' · ')}</td></tr> : null}
             {slip.holidaysPaid > 0 && <tr className="is-note"><td colSpan={2}>{slip.holidaysPaid === 1 ? tr('Includes 1 public holiday') : tr('Includes {n} public holidays', { n: slip.holidaysPaid })}</td></tr>}
             {slip.unpaidDays && slip.unpaidDays.length > 0 && !slip.daysEdited && !slip.amountsEdited && (
               <tr className="is-note"><td colSpan={2}>{tr('Working days not paid (no attendance): {days}', { days: slip.unpaidDays.map(niceDay).join(', ') })}</td></tr>

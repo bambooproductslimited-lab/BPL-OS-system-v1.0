@@ -54,6 +54,11 @@ function rowToEmployee(r, ctx) {
     // The monthly salary SSNIT is worked out on (null: the basic salary, or
     // what a daily-rate person earned).
     out.ssnitSalary = r.ssnit_salary == null ? null : Number(r.ssnit_salary);
+    // Allowances each pay run (migration 0231; null: none, and for
+    // communication the company's amount for the monthly cycle).
+    out.transportAllowance = r.transport_allowance == null ? null : Number(r.transport_allowance);
+    out.commAllowance = r.comm_allowance == null ? null : Number(r.comm_allowance);
+    out.skillAllowance = r.skill_allowance == null ? null : Number(r.skill_allowance);
     out.ssnitNumber = r.ssnit_number || null;
     out.tin = r.tin || null;
     out.ghanaCard = r.ghana_card || null;
@@ -347,7 +352,8 @@ async function update(ctx, id, p) {
   // Pay rate/cycle are compensation data — gated separately behind
   // payroll.manage so a department manager with plain employee.write
   // (who can otherwise edit this same record) can't set someone's pay.
-  if ((p.payCycle !== undefined || p.dailyRate !== undefined || p.hourlyRate !== undefined || p.ssnitNumber !== undefined || p.tin !== undefined || p.basicSalary !== undefined || p.allowance !== undefined || p.ssnitSalary !== undefined || p.ghanaCard !== undefined) && !ctx.can('payroll.manage')) {
+  if ((p.payCycle !== undefined || p.dailyRate !== undefined || p.hourlyRate !== undefined || p.ssnitNumber !== undefined || p.tin !== undefined || p.basicSalary !== undefined || p.allowance !== undefined || p.ssnitSalary !== undefined || p.ghanaCard !== undefined ||
+       p.transportAllowance !== undefined || p.commAllowance !== undefined || p.skillAllowance !== undefined) && !ctx.can('payroll.manage')) {
     fail('forbidden', 'Your role does not allow this action (payroll.manage).');
   }
 
@@ -428,7 +434,8 @@ async function update(ctx, id, p) {
   }
 
   // Monthly basic and allowance; empty clears (back to the daily rate).
-  [['basicSalary', 'basic_salary', 'Basic salary'], ['allowance', 'allowance', 'Allowance'], ['ssnitSalary', 'ssnit_salary', 'Salary for SSNIT']].forEach(function (f) {
+  [['basicSalary', 'basic_salary', 'Basic salary'], ['allowance', 'allowance', 'Allowance'], ['ssnitSalary', 'ssnit_salary', 'Salary for SSNIT'],
+    ['transportAllowance', 'transport_allowance', 'Transport allowance'], ['commAllowance', 'comm_allowance', 'Communication allowance'], ['skillAllowance', 'skill_allowance', 'Skill allowance']].forEach(function (f) {
     if (p[f[0]] === undefined) return;
     var v = p[f[0]] === null || p[f[0]] === '' ? null : Number(p[f[0]]);
     if (v !== null && !(v >= 0)) fail('invalid', f[2] + ' must be an amount of zero or more.');
