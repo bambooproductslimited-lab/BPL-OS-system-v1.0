@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
-import Photo from '../components/Photo';
+import Photo, { useBlobUrl } from '../components/Photo';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
 import { Insights, Section, fmtDate } from '../components/DashKit';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
@@ -8,7 +8,7 @@ import { KINDS, PRIORITIES, STATUSES, jobPhotoPaths, jobReportPhotoPaths, kindIc
 import { WoBanner } from './WorkOrdersFun.jsx';
 import MaintenancePresent from './MaintenancePresent';
 import { DonePhotoField, DonePhotoStrip } from '../components/DonePhotos';
-import { DAY_PARTS, byDayPartPlace, partIcon, partName } from '../lib/dayParts.js';
+import { DAY_PARTS, byDayPartPlace, partIcon, partName, partRank } from '../lib/dayParts.js';
 import './MaintenanceOrders.css';
 
 // Maintenance and IT work orders — the jobs the maintenance team does
@@ -16,9 +16,10 @@ import './MaintenanceOrders.css';
 // order tracker (backend maintenanceWorkOrders.service.js). The sheet's tabs
 // are here as tabs: the Dashboard, the open jobs (Incomplete), the last 7
 // days, every job (WO Data), the routines (RT Data and RT Report) and
-// Billing with its audit tick. Jobs to do is by place, like the last 7
-// days; the work orders the routines make stay on the routines tab, not
-// with the jobs to do. Anyone can ask for a job; the work order
+// Billing with its audit tick. Jobs to do are cards like the routines'
+// (when, what, where and who, how far along, and the buttons to move it
+// on), by day and time of day, or by place or person; the work orders the
+// routines make stay on the routines tab, not with the jobs to do. Anyone can ask for a job; the work order
 // managers plan it, give it to someone and import the sheet; whoever a job
 // is given to moves it along. A job or a routine is marked done only with a
 // photo of the finished work (components/DonePhotos.jsx); the team works
@@ -30,8 +31,6 @@ const TABS = [
   ['all', () => tr('Every job')], ['routines', () => tr('Routine jobs')], ['billing', () => tr('Billing')]
 ];
 const PAGE = 60;
-// The mark in front of a job to do, in its status colour (as the tick in front of a job done).
-const STATUS_MARK = { new: '+', scheduled: '◷', in_progress: '▶', on_hold: '❚❚' };
 // Morning, afternoon or evening of its day ('' : any time).
 function PartSelect({ value, onChange, id }) {
   return (
@@ -60,6 +59,7 @@ function whoName(p) { return p ? p.name : ''; }
 function dueWords(r) {
   if (!r.nextOn) return tr('No next date');
   if (r.dueIn === 0) return tr('Today');
+  if (r.dueIn === -1) return tr('1 day late');
   if (r.dueIn < 0) return tr('Late by {n} days', { n: -r.dueIn });
   if (r.dueIn === 1) return tr('Tomorrow');
   return tr('In {n} days', { n: r.dueIn });
@@ -71,6 +71,109 @@ function Kind({ k }) { return <span className="mw-kind"><span aria-hidden="true"
 function Person({ p, size }) {
   if (!p) return <span className="dk-muted">{tr('Nobody yet')}</span>;
   return <span className="mw-person">{p.id ? <Photo id={p.id} name={p.name} photo={p.photo} size={size || 22} /> : <span className="mw-initial" aria-hidden="true">{(p.name || '?').charAt(0)}</span>}{p.name}</span>;
+}
+
+// ── Jobs to do: a card for each job, laid out as the routines' ──
+// New → Scheduled → In progress → Done; on hold sits where In progress is.
+const STEPS = ['new', 'scheduled', 'in_progress', 'completed'];
+const OPEN_STATUSES = ['new', 'scheduled', 'in_progress', 'on_hold'];
+function stepOf(status) { return status === 'on_hold' ? 2 : Math.max(0, STEPS.indexOf(status)); }
+function daysFrom(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+function shortDay(iso) { return new Date(iso + 'T00:00:00Z').toLocaleDateString(activeIntlLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+// The day a job to do is planned for, in words, and how it sits with today
+// (late, today, coming; no day yet: how long ago it was asked for).
+function jobWhen(o, today) {
+  if (!o.scheduledOn) {
+    const n = o.daysOpen || 0;
+    return { day: tr('No day yet'), due: n === 0 ? tr('asked today') : n === 1 ? tr('asked yesterday') : tr('asked {n} days ago', { n }), tone: n >= 14 ? 'late' : 'none' };
+  }
+  const n = daysFrom(today, o.scheduledOn);
+  return {
+    day: shortDay(o.scheduledOn),
+    due: n === 0 ? tr('Today') : n === 1 ? tr('Tomorrow') : n === -1 ? tr('1 day late') : n < 0 ? tr('Late by {n} days', { n: -n }) : tr('In {n} days', { n }),
+    tone: n < 0 ? 'late' : n === 0 ? 'today' : 'soon'
+  };
+}
+// Planned day (none: last), morning before afternoon before evening, then the oldest request.
+function byPlan(a, b) {
+  return (a.scheduledOn || '9999').localeCompare(b.scheduledOn || '9999') || partRank(a.timeOfDay) - partRank(b.timeOfDay)
+    || a.requestedOn.localeCompare(b.requestedOn) || a.ref.localeCompare(b.ref);
+}
+function JobSteps({ status }) {
+  const at = stepOf(status);
+  return (
+    <ol className="mw-steps" aria-label={tr('How far along')}>
+      {STEPS.map((st, i) => (
+        <li key={st} className={i < at ? 'is-past' : i === at ? 'is-now' : ''} aria-current={i === at ? 'step' : undefined}>
+          <i aria-hidden="true" /><span>{statusName(i === at ? status : st)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+// How many of each status, as coloured dots (a day's, a place's or a person's jobs).
+function StatusMix({ jobs }) {
+  const n = {};
+  jobs.forEach((o) => { n[o.status] = (n[o.status] || 0) + 1; });
+  return <span className="mw-plan-mix">{OPEN_STATUSES.filter((st) => n[st]).map((st) => <span key={st} className={'is-' + st}><i aria-hidden="true" />{n[st]} {statusName(st).toLowerCase()}</span>)}</span>;
+}
+// The first photo of the problem, small; the rest are counted.
+function JobThumb({ job, onOpen }) {
+  const paths = jobReportPhotoPaths(job);
+  const url = useBlobUrl(paths[0] || null);
+  if (!paths.length) return null;
+  return (
+    <button type="button" className="mw-todo-thumb" onClick={onOpen} aria-label={tr('Photos from when it was added')}>
+      {url ? <img src={url} alt="" /> : <span aria-hidden="true">📷</span>}
+      {paths.length > 1 && <b>+{paths.length - 1}</b>}
+    </button>
+  );
+}
+function TodoCard({ o, today, can, busy, onOpen, onStart, onEdit }) {
+  const w = jobWhen(o, today);
+  const moves = can.manage || !!(o.mine && o.mine.given);
+  const asker = o.requestedBy && o.requestedBy.name;
+  const hot = o.priority === 'urgent' || o.priority === 'high';
+  return (
+    <article className={'mw-todo is-' + o.status + (o.overdue ? ' is-overdue' : '') + (hot ? ' is-hot' : '')}>
+      <div className={'mw-todo-when is-' + w.tone}>
+        <strong>{w.day}</strong>
+        <small>{w.due}</small>
+        {o.timeOfDay && <span>{partIcon(o.timeOfDay)} {partName(o.timeOfDay)}</span>}
+      </div>
+      <div className="mw-todo-main">
+        <div className="mw-todo-text">
+          <h4><button type="button" className="mw-todo-title" onClick={() => onOpen(o)}>
+            <span className="mw-ref">{o.ref}</span> <span aria-hidden="true">{kindIcon(o.category)}</span> {o.description}
+          </button></h4>
+          <div className="mw-todo-tags">
+            <JobSteps status={o.status} />
+            {o.priority !== 'medium' && <PriorityPill priority={o.priority} />}
+            {o.overdue && <span className="mw-late-tag">{tr('Overdue')}</span>}
+          </div>
+          <p className="mw-todo-meta">
+            <span className="mw-todo-place">📍 {o.location || '—'}{o.companyName && o.companyName !== o.location ? <small> · {o.companyName}</small> : null}</span>
+            {o.assignedTo ? <Person p={o.assignedTo} size={20} /> : <span className="mw-todo-nobody">👤 {tr('Nobody yet')}</span>}
+            <span>{kindName(o.category)}</span>
+            {asker && <span>🙋 {tr('asked by {name} on {date}', { name: asker, date: fmtDate(o.requestedOn) })}</span>}
+            {o.daysOpen > 0 && <span>⏳ {o.daysOpen === 1 ? tr('open 1 day') : tr('open {n} days', { n: o.daysOpen })}</span>}
+            {o.estimatedCost !== null && <span>💰 ~{money(o.estimatedCost, o.currency)}</span>}
+            {o.map && o.map.mapUrl && <a href={o.map.mapUrl} target="_blank" rel="noopener noreferrer">🗺️ {tr('Map')}</a>}
+          </p>
+          {o.notes && <p className="mw-todo-note">{o.notes}</p>}
+        </div>
+        <JobThumb job={o} onOpen={() => onOpen(o)} />
+      </div>
+      <div className="mw-todo-acts">
+        {moves && o.status !== 'in_progress' && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => onStart(o)}>▶ {tr('Start')}</button>}
+        {moves && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => onOpen(o, 'done')}>✓ {tr('Done…')}</button>}
+        {moves && !o.scheduledOn && <button type="button" className="btn btn-secondary" onClick={() => onOpen(o, 'schedule')}>📅 {tr('Schedule…')}</button>}
+        {can.manage && !o.assignedTo && <button type="button" className="btn btn-secondary" onClick={() => onEdit(o)}>👤 {tr('Give it to…')}</button>}
+        <button type="button" className="pos-link" onClick={() => onOpen(o)}>{tr('Open')}</button>
+        {can.manage && o.assignedTo && <button type="button" className="pos-link" onClick={() => onEdit(o)}>{tr('Edit')}</button>}
+      </div>
+    </article>
+  );
 }
 
 function downloadCsv(rows, name) {
@@ -109,8 +212,8 @@ function Bars({ rows, label, total, open, onPick, icon }) {
 }
 
 // ── the job: everything on it, and what this person can do with it ──
-function JobPanel({ job, can, myId, busy, onAct, onEdit, onDelete, onClose }) {
-  const [doing, setDoing] = useState(null); // 'done' | 'schedule' | 'note'
+function JobPanel({ job, can, myId, busy, onAct, onEdit, onDelete, onClose, startWith }) {
+  const [doing, setDoing] = useState(startWith || null); // 'done' | 'schedule' | 'note'; startWith: opened from a job's card for one of them
   const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
   const [cost, setCost] = useState(job.actualCost === null ? '' : String(job.actualCost));
   const [note, setNote] = useState('');
@@ -614,6 +717,10 @@ export default function MaintenanceOrders({ myId }) {
   const [fWho, setFWho] = useState('');
   const [shown, setShown] = useState(PAGE);
   const [openChip, setOpenChip] = useState('all');
+  // Jobs to do: words to find, and how the cards are grouped (day, place, person).
+  const [todoQ, setTodoQ] = useState('');
+  const [todoGroup, setTodoGroup] = useState(() => readPref('bos.mwTodoGroup', 'day'));
+  const [openDo, setOpenDo] = useState(null); // the job opened from its card to mark done or schedule
   const [billOnly, setBillOnly] = useState(false);
 
   const load = useCallback(() => api.get('/maint-work-orders').then(setData).catch((e) => setError(e.message)), []);
@@ -625,7 +732,7 @@ export default function MaintenanceOrders({ myId }) {
     setBusy(true); setError(null);
     try { const out = await fn(); await load(); if (text) say(text); return out; } catch (e) { setError(e.message); throw e; } finally { setBusy(false); }
   }
-  const moveJob = (job, body) => act(() => api.post('/maint-work-orders/' + job.id + '/status', body), tr('{ref} is now {status}.', { ref: job.ref, status: statusName(body.status).toLowerCase() })).catch(() => {});
+  const moveJob = (job, body) => { setOpenDo(null); return act(() => api.post('/maint-work-orders/' + job.id + '/status', body), tr('{ref} is now {status}.', { ref: job.ref, status: statusName(body.status).toLowerCase() })).catch(() => {}); };
   const saveJob = (body) => act(() => (form.job ? api.patch('/maint-work-orders/' + form.job.id, body) : api.post('/maint-work-orders', body)),
     form.job ? tr('{ref} saved.', { ref: form.job.ref }) : data.can.manage ? tr('Job added.') : tr('Your request is in: the maintenance team has been told.'))
     .then((o) => { setForm(null); if (o && o.id) setOpenId(o.id); }).catch(() => {});
@@ -681,19 +788,45 @@ export default function MaintenanceOrders({ myId }) {
   const oldest = open.slice().sort((a, b) => b.daysOpen - a.daysOpen)[0];
   if (oldest && oldest.daysOpen >= 14) insights.push({ tone: 'info', icon: 'clock', text: tr('The oldest open job, {ref} at {place}, has waited {n} days.', { ref: oldest.ref, place: oldest.location || '—', n: oldest.daysOpen }), action: { label: tr('Open it'), run: () => setOpenId(oldest.id) } });
 
+  // Jobs to do: the chip picked (with how many each would show) and the words to find.
+  const chipOk = {
+    all: () => true, late: (o) => o.overdue, urgent: (o) => o.priority === 'urgent' || o.priority === 'high', nobody: (o) => !o.assignedTo,
+    mine: (o) => !!(o.mine && o.mine.given), new: (o) => o.status === 'new', scheduled: (o) => o.status === 'scheduled', in_progress: (o) => o.status === 'in_progress', on_hold: (o) => o.status === 'on_hold'
+  };
+  const chips = [['all', tr('All')], ['late', tr('Overdue')], ['urgent', tr('Urgent and high')], ['nobody', tr('Not given to anyone')], ['mine', tr('Given to me')]]
+    .concat(OPEN_STATUSES.map((st) => [st, statusName(st)]))
+    .map(([k, label]) => ({ k, label, n: open.filter(chipOk[k] || chipOk.all).length }))
+    .filter((c) => c.k === 'all' || c.n > 0 || c.k === openChip);
   // Open jobs by their planned day (no day yet: last), then the morning,
-  // afternoon and evening of it, then by place in boxes as the last 7 days
-  // are; in each place the oldest request first.
-  const openShown = open.filter((o) => openChip === 'all' || (openChip === 'late' && o.overdue) || (openChip === 'nobody' && !o.assignedTo) || (openChip === 'urgent' && (o.priority === 'urgent' || o.priority === 'high')) || o.status === openChip)
+  // afternoon and evening of it, then by place; in each place the oldest
+  // request first. Or by place, or by who has them, each by planned day.
+  const openShown = open.filter(chipOk[openChip] || chipOk.all)
+    .filter((o) => !todoQ || matchesQuery(todoQ, o.ref, o.description, o.location, o.companyName, whoName(o.assignedTo), whoName(o.requestedBy), o.notes))
     .sort((a, b) => a.requestedOn.localeCompare(b.requestedOn) || a.ref.localeCompare(b.ref));
   const openDays = byDayPartPlace(openShown, (o) => o.scheduledOn || null);
+  const todoGroups = [];
+  if (todoGroup === 'place' || todoGroup === 'person') {
+    const m = new Map();
+    openShown.slice().sort(byPlan).forEach((o) => {
+      const k = todoGroup === 'place' ? (o.location || '—') : (o.assignedTo ? o.assignedTo.name : '');
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(o);
+    });
+    // Places A to Z; people A to Z with the jobs nobody has yet first.
+    Array.from(m.keys()).sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b))).forEach((k) => {
+      const jobs = m.get(k);
+      todoGroups.push({ key: k || 'nobody', place: todoGroup === 'place' ? k : null, person: todoGroup === 'person' && k ? jobs[0].assignedTo : null, jobs, late: jobs.filter((o) => o.overdue).length });
+    });
+  }
+  function pickGroup(g) { setTodoGroup(g); writePref('bos.mwTodoGroup', g); }
+  const openJob = (o, what) => { setOpenDo(what || null); setOpenId(o.id); };
+  const card = (o) => <TodoCard key={o.id} o={o} today={today} can={can} busy={busy} onOpen={openJob} onStart={(x) => moveJob(x, { status: 'in_progress' })} onEdit={(x) => setForm({ job: x })} />;
   const dayTitle = (d) => {
     if (!d) return tr('No day set yet');
     const name = d === today ? tr('Today') : d === addDays(today, 1) ? tr('Tomorrow') : d === addDays(today, -1) ? tr('Yesterday')
       : new Date(d + 'T00:00:00Z').toLocaleDateString(activeIntlLocale(), { weekday: 'long', timeZone: 'UTC' });
     return name + ' · ' + fmtDate(d);
   };
-  const dayCount = (d) => d.parts.reduce((n, pt) => n + pt.places.reduce((m, pl) => m + pl.jobs.length, 0), 0);
   function copyOpen() {
     const text = tr('Jobs to do') + ' (' + fmtDate(today) + ')\n' + openDays.map((d) => '\n== ' + dayTitle(d.day) + (d.day && d.day < today ? ' (' + tr('Late') + ')' : '') + ' ==' +
       d.parts.map((pt) => '\n' + partName(pt.part) + pt.places.map((pl) => '\n  ' + pl.place + '\n' + pl.jobs.map((o) => '  • ' + o.description + ' — ' + statusName(o.status).toLowerCase() + (o.assignedTo ? ', ' + o.assignedTo.name : '')).join('\n')).join('')).join('')).join('\n');
@@ -817,42 +950,55 @@ export default function MaintenanceOrders({ myId }) {
       )}
 
       {tab === 'open' && (
-        <Section title={tr('Jobs to do')} sub={tr('Everything not done yet, by day, then morning, afternoon and evening, then place. Routine jobs are on the Routine jobs tab. Press a job to move it along.')}
-          action={<div className="mw-open-acts">
-            <select className="input" value={openChip} onChange={(e) => setOpenChip(e.target.value)} aria-label={tr('Show')}>
-              {[['all', tr('All')], ['late', tr('Overdue')], ['urgent', tr('Urgent and high')], ['nobody', tr('Not given to anyone')], ['new', statusName('new')], ['scheduled', statusName('scheduled')], ['in_progress', statusName('in_progress')], ['on_hold', statusName('on_hold')]].map(([k, label]) => (
-                <option key={k} value={k}>{label}</option>
+        <Section title={tr('Jobs to do')} sub={tr('Everything not done yet, one card each as the routines: by day, then morning, afternoon and evening, then place — or by place, or by who has them. Start a job or mark it done from its card. Routine jobs are on the Routine jobs tab.')}
+          action={openShown.length > 0 && <button type="button" className="btn btn-secondary" onClick={copyOpen}>📋 {tr('Copy as text')}</button>}>
+          <div className="mw-todo-bar">
+            <div className="mw-todo-chips" role="group" aria-label={tr('Show')}>
+              {chips.map((c) => (
+                <button key={c.k} type="button" className={'mw-todo-chip' + (OPEN_STATUSES.includes(c.k) ? ' is-' + c.k : c.k === 'late' || c.k === 'urgent' ? ' is-hot' : '') + (openChip === c.k ? ' is-on' : '')}
+                  aria-pressed={openChip === c.k} onClick={() => setOpenChip(c.k)}>
+                  {(OPEN_STATUSES.includes(c.k) || c.k === 'late' || c.k === 'urgent') && <i aria-hidden="true" />}{c.label}<b>{c.n}</b>
+                </button>
               ))}
-            </select>
-            {openShown.length > 0 && <button type="button" className="btn btn-secondary" onClick={copyOpen}>📋 {tr('Copy as text')}</button>}
-          </div>}>
-          {!openShown.length ? <p className="mw-empty">🎉 {tr('Nothing here: every job like this is done.')}</p> : (
+            </div>
+            <div className="mw-todo-find">
+              <SearchInput value={todoQ} onChange={setTodoQ} placeholder={tr('Search jobs, places, people…')} />
+              <div className="mw-todo-group" role="group" aria-label={tr('Group the jobs')}>
+                {[['day', '📅', tr('By day')], ['place', '📍', tr('By place')], ['person', '👤', tr('By person')]].map(([g, icon, label]) => (
+                  <button key={g} type="button" className={todoGroup === g ? 'is-on' : ''} aria-pressed={todoGroup === g} onClick={() => pickGroup(g)}><span aria-hidden="true">{icon}</span> {label}</button>
+                ))}
+              </div>
+            </div>
+            {(openChip !== 'all' || todoQ) && open.length > 0 && <p className="dk-muted wo-small">{tr('{n} of {total} jobs', { n: openShown.length, total: open.length })}</p>}
+          </div>
+          {!openShown.length ? <p className="mw-empty">{todoQ ? tr('No jobs match.') : '🎉 ' + tr('Nothing here: every job like this is done.')}</p> : todoGroup === 'day' ? (
             <div className="mw-plan">
-              {openDays.map((d) => (
-                <section key={d.day || 'none'} className={'mw-plan-day' + (d.day && d.day < today ? ' is-late' : '') + (d.day === today ? ' is-today' : '')}>
-                  <h3 className="mw-plan-title">📅 {dayTitle(d.day)} <small>{dayCount(d)}</small>{d.day && d.day < today && <span className="mw-late-tag">{tr('Late')}</span>}</h3>
-                  {d.parts.map((pt) => (
-                    <div key={pt.part || 'any'} className={'mw-part is-' + (pt.part || 'any')}>
-                      <h4 className="mw-part-title"><span aria-hidden="true">{partIcon(pt.part)}</span> {partName(pt.part)}</h4>
-                      <div className="mw-week">
-                        {pt.places.map((pl) => (
-                          <article key={pl.place} className="mw-week-place is-open">
-                            <h4>📍 {pl.place} <small>{pl.jobs.length}</small></h4>
-                            <ul>
-                              {pl.jobs.map((o) => (
-                                <li key={o.id}><button type="button" onClick={() => setOpenId(o.id)}>
-                                  <span className={'mw-week-tick is-' + o.status} aria-hidden="true">{STATUS_MARK[o.status] || '•'}</span>
-                                  <span><strong>{o.description}</strong><small>{kindIcon(o.category)} {kindName(o.category)} · {o.assignedTo ? o.assignedTo.name : tr('Nobody yet')} · {statusName(o.status)}
-                                    {o.priority === 'urgent' || o.priority === 'high' ? <> · <b className="mw-week-prio">{priorityName(o.priority)}</b></> : null}
-                                    {!o.scheduledOn && <> · {tr('asked {date}', { date: fmtDate(o.requestedOn) })}</>}</small></span>
-                                </button></li>
-                              ))}
-                            </ul>
-                          </article>
-                        ))}
+              {openDays.map((d) => {
+                const jobs = d.parts.flatMap((pt) => pt.places.flatMap((pl) => pl.jobs));
+                return (
+                  <section key={d.day || 'none'} className={'mw-plan-day' + (d.day && d.day < today ? ' is-late' : '') + (d.day === today ? ' is-today' : '')}>
+                    <h3 className="mw-plan-title">📅 {dayTitle(d.day)} <small>{jobs.length}</small>{d.day && d.day < today && <span className="mw-late-tag">{tr('Late')}</span>}<StatusMix jobs={jobs} /></h3>
+                    {d.parts.map((pt) => (
+                      <div key={pt.part || 'any'} className={'mw-part is-' + (pt.part || 'any')}>
+                        <h4 className="mw-part-title"><span aria-hidden="true">{partIcon(pt.part)}</span> {partName(pt.part)} <small>{pt.places.reduce((n, pl) => n + pl.jobs.length, 0)}</small></h4>
+                        <div className="mw-todo-list">{pt.places.flatMap((pl) => pl.jobs).map(card)}</div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </section>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="mw-plan">
+              {todoGroups.map((g) => (
+                <section key={g.key} className="mw-plan-day">
+                  <h3 className="mw-plan-title">
+                    {g.place !== null ? <>📍 {g.place}</> : g.person ? <Person p={g.person} size={26} /> : <>👤 {tr('Nobody yet')}</>}
+                    <small>{g.jobs.length}</small>
+                    {g.late > 0 && <span className="mw-late-tag">{g.late === 1 ? tr('1 overdue') : tr('{n} overdue', { n: g.late })}</span>}
+                    <StatusMix jobs={g.jobs} />
+                  </h3>
+                  <div className="mw-todo-list">{g.jobs.map(card)}</div>
                 </section>
               ))}
             </div>
@@ -1046,7 +1192,7 @@ export default function MaintenanceOrders({ myId }) {
 
       {presenting && <MaintenancePresent orders={orders} routines={data.routines} today={today} scopeName={can.seeAll ? tr('All places') : tr('My jobs')}
         onClose={() => setPresenting(false)} onOpen={(o) => setOpenId(o.id)} paused={!!job || !!form || !!routineForm || importing} />}
-      {job && <JobPanel key={job.id + job.status} job={job} can={can} myId={myId} busy={busy} onAct={moveJob} onDelete={deleteJob} onEdit={(j) => { setOpenId(null); setForm({ job: j }); }} onClose={() => setOpenId(null)} />}
+      {job && <JobPanel key={job.id + job.status} job={job} can={can} myId={myId} busy={busy} startWith={openDo} onAct={moveJob} onDelete={deleteJob} onEdit={(j) => { setOpenId(null); setOpenDo(null); setForm({ job: j }); }} onClose={() => { setOpenId(null); setOpenDo(null); }} />}
       {form && <JobForm job={form.job} can={can} employees={employees} places={places} busy={busy} onSave={saveJob} onClose={() => setForm(null)} />}
       {routineForm && <RoutineForm routine={routineForm.routine} employees={employees} places={places} busy={busy} onSave={saveRoutine} onClose={() => setRoutineForm(null)} />}
       {routineDoing && <RoutineDoneDialog routine={routineDoing} busy={busy} onDone={(body) => routineDone(routineDoing, body).catch(() => {})} onClose={() => setRoutineDoing(null)} />}

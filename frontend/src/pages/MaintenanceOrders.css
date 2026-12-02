@@ -113,25 +113,85 @@
 .mw-week-place strong { font-size: 13.5px; font-weight: 600; }
 .mw-week-place small { font-size: 12px; color: var(--color-text-muted); overflow-wrap: anywhere; }
 .mw-week-tick { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--mw-completed); color: #fff; font-size: 11px; font-weight: 800; margin-top: 1px; }
-/* Jobs to do: the same place cards as the last 7 days, the mark in the job's status colour. */
-.mw-week-place.is-open h4 small { background: color-mix(in srgb, var(--mw-scheduled) 14%, transparent); color: var(--mw-scheduled); }
-.mw-week-place.is-open .mw-week-tick { background: var(--st, var(--mw-scheduled)); font-size: 10px; }
 .mw-week-late { color: var(--mw-urgent); }
-/* Jobs to do: by day, then morning, afternoon and evening, then place
-   (mw-plan, not mw-day: that is the tables' date cell, kept on one line). */
+/* Jobs to do: by day, then morning, afternoon and evening, then place — or
+   by place, or by person (mw-plan, not mw-day: that is the tables' date
+   cell, kept on one line). Each group's title has its count and its jobs'
+   statuses as coloured dots. */
 .mw-plan { display: grid; gap: 22px; }
 .mw-plan-day { display: grid; gap: 12px; padding-top: 4px; }
 .mw-plan-day + .mw-plan-day { border-top: 1px solid var(--wo-line); padding-top: 18px; }
-.mw-plan-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0; font-size: 17px; font-weight: 800; }
+.mw-plan-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin: 0; font-size: 17px; font-weight: 800; }
 .mw-plan-title small { padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, var(--mw-scheduled) 14%, transparent); color: var(--mw-scheduled); font-size: 12px; }
 .mw-plan-day.is-late .mw-plan-title { color: var(--mw-urgent); }
 .mw-plan-day.is-today .mw-plan-title small { background: var(--mw-scheduled); color: #fff; }
+.mw-plan-mix { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; margin-left: auto; color: var(--color-text-muted); font-size: 12.5px; font-weight: 600; }
+.mw-plan-mix span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.mw-plan-mix i { width: 8px; height: 8px; border-radius: 50%; background: var(--st); }
 .mw-part { display: grid; gap: 8px; }
 .mw-part-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); }
 .mw-part-title::after { content: ''; flex: 1; height: 1px; background: var(--wo-line); }
-.mw-week-prio { color: var(--mw-high); }
-.mw-open-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.mw-open-acts select { width: auto; min-width: 170px; }
+.mw-part-title small { order: 2; padding: 0 7px; border-radius: 999px; background: var(--wo-soft); font-size: 11.5px; letter-spacing: 0; }
+.mw-part-title::after { order: 3; }
+
+/* The bar over the jobs: chips to show some (each with how many), find, group by. */
+.mw-todo-bar { display: grid; gap: 10px; margin-bottom: 18px; }
+.mw-todo-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mw-todo-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 8px 6px 12px; border-radius: 999px; border: 1px solid var(--wo-line); background: var(--wo-card); color: var(--color-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
+.mw-todo-chip:hover { border-color: var(--st, var(--mw-scheduled)); }
+.mw-todo-chip.is-hot { --st: var(--mw-urgent); }
+.mw-todo-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--st); }
+.mw-todo-chip b { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--wo-soft); font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+.mw-todo-chip.is-on { border-color: var(--st, var(--mw-scheduled)); background: color-mix(in srgb, var(--st, var(--mw-scheduled)) 12%, var(--wo-card)); color: var(--st, var(--mw-scheduled)); }
+.mw-todo-chip.is-on b { background: var(--st, var(--mw-scheduled)); color: #fff; }
+.mw-todo-find { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mw-todo-find .search-input-wrap { flex: 1 1 260px; }
+.mw-todo-group { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--wo-soft); border: 1px solid var(--wo-line); }
+.mw-todo-group button { padding: 7px 12px; border: 0; border-radius: 9px; background: none; color: var(--color-text-muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.mw-todo-group button.is-on { background: var(--color-bg); color: var(--color-text); box-shadow: 0 1px 3px rgba(15, 23, 42, .14); }
+
+/* A job to do: when | what, where, who and how far along | the buttons — as a routine's card.
+   The edge is the job's status colour; red and tinted when it is overdue. */
+.mw-todo-list { display: grid; gap: 10px; }
+.mw-todo { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; border-radius: var(--wo-r); border: 1px solid var(--wo-line); background: var(--wo-card); box-shadow: var(--wo-shadow); border-left: 5px solid var(--st, var(--mw-scheduled)); }
+.mw-todo.is-overdue { border-left-color: var(--mw-urgent); background: color-mix(in srgb, var(--mw-urgent) 5%, var(--wo-card)); }
+.mw-todo-when { display: flex; flex-direction: column; gap: 2px; }
+.mw-todo-when strong { font-size: 15px; }
+.mw-todo-when small { font-size: 12.5px; font-weight: 700; color: var(--mw-scheduled); }
+.mw-todo-when.is-today small { color: var(--mw-in_progress); }
+.mw-todo-when.is-late small { color: var(--mw-urgent); }
+.mw-todo-when.is-none small { color: var(--color-text-muted); }
+.mw-todo-when span { font-size: 12.5px; color: var(--color-text-muted); white-space: nowrap; }
+.mw-todo-main { display: flex; gap: 14px; align-items: flex-start; min-width: 0; }
+.mw-todo-text { flex: 1; min-width: 0; display: grid; gap: 7px; }
+.mw-todo-text h4 { margin: 0; }
+.mw-todo-title { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; font-weight: 700; line-height: 1.35; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.mw-todo-title:hover { color: var(--mw-scheduled); text-decoration: underline; text-underline-offset: 3px; }
+.mw-todo-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mw-todo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; color: var(--color-text-muted); font-size: 12.5px; }
+.mw-todo-meta .mw-person { color: var(--color-text); font-weight: 600; }
+.mw-todo-place { color: var(--color-text); font-weight: 700; }
+.mw-todo-place small { color: var(--color-text-muted); font-weight: 600; }
+.mw-todo-nobody { color: var(--mw-high); font-weight: 700; }
+.mw-todo-note { margin: 0; padding: 6px 10px; border-left: 3px solid var(--mw-on_hold); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--mw-on_hold) 7%, transparent); font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.mw-todo-thumb { position: relative; flex: none; width: 64px; height: 64px; padding: 0; border-radius: 12px; border: 1px solid var(--wo-line); background: var(--wo-soft); overflow: hidden; display: grid; place-items: center; cursor: pointer; font-size: 22px; }
+.mw-todo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mw-todo-thumb b { position: absolute; right: 4px; bottom: 4px; padding: 0 6px; border-radius: 999px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 11px; }
+.mw-todo-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; max-width: 290px; }
+
+/* How far along: New → Scheduled → In progress → Done, in the job's colour. */
+.mw-steps { display: flex; align-items: center; flex: 0 1 380px; min-width: 0; list-style: none; margin: 0; padding: 0; }
+.mw-steps li { flex: 1; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11.5px; font-weight: 700; color: var(--color-text-muted); }
+.mw-steps li::after { content: ''; flex: 1; min-width: 8px; height: 2px; margin-right: 5px; border-radius: 2px; background: var(--wo-line); }
+.mw-steps li:last-child { flex: none; }
+.mw-steps li:last-child::after { display: none; }
+.mw-steps li span { white-space: nowrap; }
+.mw-steps i { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--wo-line); background: var(--wo-card); }
+.mw-steps li.is-past i { background: var(--st); border-color: var(--st); }
+.mw-steps li.is-past::after { background: var(--st); }
+.mw-steps li.is-now { color: var(--st); }
+.mw-steps li.is-now i { background: var(--st); border-color: var(--st); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st) 22%, transparent); }
+.mw-steps li:not(.is-now) span { font-weight: 600; opacity: .8; }
 /* A routine's open work order, on its card; and those not on a card. */
 .mw-rt-wo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0 0 !important; padding: 7px 10px; border-radius: 10px; background: var(--wo-soft); font-size: 12.5px !important; }
 .mw-rt-wo .is-late { color: var(--mw-urgent); font-weight: 700; }
@@ -204,6 +264,7 @@
 
 /* Glass: the cards let the frosted page through. */
 :root[data-theme='glass'] .mw .mw-flow-node, :root[data-theme='glass'] .mw .mw-week-place, :root[data-theme='glass'] .mw .mw-rt,
+:root[data-theme='glass'] .mw .mw-todo, :root[data-theme='glass'] .mw .mw-todo-chip,
 :root[data-theme='glass'] .mw .mw-table-wrap, :root[data-theme='glass'] .mw .mw-tabs {
   background: color-mix(in srgb, var(--color-bg) 62%, transparent); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
 }
@@ -214,6 +275,10 @@
   .mw-filters .search-input-wrap { grid-column: 1 / -1; }
   .mw-rt { grid-template-columns: minmax(0, 1fr); }
   .mw-rt-acts { justify-content: flex-start; max-width: none; }
+  .mw-todo { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .mw-todo-when { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .mw-todo-acts { justify-content: flex-start; max-width: none; }
+  .mw-plan-mix { margin-left: 0; flex-basis: 100%; }
 }
 @media (max-width: 560px) {
   .mw .wo-tile strong { font-size: 22px; }
@@ -223,9 +288,16 @@
   .mw-two, .mw-three, .mw-job-grid { grid-template-columns: minmax(0, 1fr); }
   .mw-people button { grid-template-columns: minmax(0, 1fr) repeat(3, 52px); }
   .mw-names li { grid-template-columns: minmax(0, 1fr); }
+  .mw-todo { padding: 12px 12px 12px 13px; }
+  .mw-todo-thumb { width: 52px; height: 52px; }
+  .mw-steps { flex-basis: 100%; }
+  .mw-steps li:not(.is-now) span { display: none; }
+  .mw-todo-chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -2px; padding: 0 2px 4px; scrollbar-width: none; }
+  .mw-todo-group { width: 100%; }
+  .mw-todo-group button { flex: 1; padding: 7px 6px; }
 }
 @media print {
-  .mw-tabs, .mw-filters, .mw-rt-acts, .mw-bill-acts { display: none; }
+  .mw-tabs, .mw-filters, .mw-rt-acts, .mw-bill-acts, .mw-todo-acts, .mw-todo-bar { display: none; }
 }
 
 /* Photos of the finished work, on a job (components/DonePhotos.jsx). */
