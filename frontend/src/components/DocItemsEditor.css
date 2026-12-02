@@ -7,6 +7,8 @@
 .doc-items-table { table-layout: fixed; width: 100%; min-width: 980px; }
 .doc-items-table th, .doc-items-table td { padding-left: 6px; padding-right: 6px; }
 .doc-items-table td .input { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 8px; }
+/* …but the item search box keeps its room for the magnifier (CatalogPicker.css). */
+.doc-items-table td .input.catpick-input { padding-left: 28px; }
 .doc-items-table td input.input[type="number"] { text-align: right; }
 .doc-items-table th:nth-child(1), .doc-items-table td:nth-child(1) { width: 30px; }
 .doc-items-table th:nth-child(3), .doc-items-table td:nth-child(3) { width: 78px; }
