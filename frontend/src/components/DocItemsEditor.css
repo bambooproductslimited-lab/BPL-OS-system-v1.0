@@ -1,14 +1,23 @@
 .doc-items-editor { display: flex; flex-direction: column; gap: 10px; }
 .doc-items-scroll { overflow-x: auto; }
-.doc-items-table { min-width: 760px; }
-.doc-items-table th:nth-child(1), .doc-items-table td:nth-child(1) { width: 28px; }
-.doc-items-table th:nth-child(3), .doc-items-table td:nth-child(3) { width: 70px; }
-.doc-items-table th:nth-child(4), .doc-items-table td:nth-child(4) { width: 80px; }
-.doc-items-table th:nth-child(5), .doc-items-table td:nth-child(5) { width: 100px; }
-.doc-items-table th:nth-child(6), .doc-items-table td:nth-child(6) { width: 80px; }
-.doc-items-table th:nth-child(7), .doc-items-table td:nth-child(7) { width: 90px; }
-.doc-items-table th:nth-child(8), .doc-items-table td:nth-child(8) { width: 70px; }
-.doc-items-desc-cell { min-width: 220px; vertical-align: top; }
+/* Every column on screen at once: a fixed layout where the item takes what
+   the number columns leave, and each box fills its own column (left to
+   itself a box is ~185px wide, which pushed the price and the total out of
+   the window). Below 1100px wide each line becomes a card instead. */
+.doc-items-table { table-layout: fixed; width: 100%; min-width: 980px; }
+.doc-items-table th, .doc-items-table td { padding-left: 6px; padding-right: 6px; }
+.doc-items-table td .input { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 8px; }
+.doc-items-table td input.input[type="number"] { text-align: right; }
+.doc-items-table th:nth-child(1), .doc-items-table td:nth-child(1) { width: 30px; }
+.doc-items-table th:nth-child(3), .doc-items-table td:nth-child(3) { width: 78px; }
+.doc-items-table th:nth-child(4), .doc-items-table td:nth-child(4) { width: 84px; }
+.doc-items-table th:nth-child(5), .doc-items-table td:nth-child(5) { width: 112px; }
+.doc-items-table th:nth-child(6), .doc-items-table td:nth-child(6) { width: 84px; }
+.doc-items-table th:nth-child(7), .doc-items-table td:nth-child(7) { width: 78px; }
+.doc-items-table th:nth-child(8), .doc-items-table td:nth-child(8) { width: 68px; }
+.doc-items-table th:nth-child(9), .doc-items-table td:nth-child(9) { width: 132px; text-align: right; }
+.doc-items-table th:nth-child(10), .doc-items-table td:nth-child(10) { width: 46px; }
+.doc-items-desc-cell { vertical-align: top; }
 .doc-items-reorder-cell { vertical-align: top; padding-top: 10px; text-align: center; white-space: nowrap; }
 .doc-items-reorder-btn {
   display: block; width: 100%; border: none; background: none; cursor: pointer;
@@ -32,7 +41,7 @@
   font-size: 11px;
   color: var(--color-text-faint);
 }
-.doc-items-total-cell { font-weight: 600; white-space: nowrap; }
+.doc-items-total-cell { font-weight: 600; white-space: nowrap; padding-top: 22px !important; font-variant-numeric: tabular-nums; }
 .doc-items-remove { font-size: 12px; padding: 6px 10px; }
 .doc-items-add { font-size: 12px; width: fit-content; }
 .doc-items-quick-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -108,3 +117,26 @@
 .doc-items-option.is-b { border-color: #0ea5e9; box-shadow: inset 4px 0 0 #0ea5e9; }
 .doc-items-option.is-c { border-color: #f59e0b; box-shadow: inset 4px 0 0 #f59e0b; }
 @media (prefers-reduced-motion: reduce) { .dop-card { animation: none; } }
+
+/* Narrower windows: each line a card — the item across the top, then the
+   numbers in a grid with their names over them, the line total last. */
+@media (max-width: 1099px) {
+  .doc-items-table { min-width: 0; table-layout: auto; }
+  .doc-items-table thead { display: none; }
+  .doc-items-table, .doc-items-table tbody { display: block; width: 100%; }
+  .doc-items-table tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 10px; padding: 12px 0; border-bottom: 1px solid var(--color-divider); }
+  .doc-items-table tbody tr:last-child { border-bottom: 0; }
+  .doc-items-table td { display: block; width: auto !important; padding: 0 !important; border: 0 !important; text-align: left !important; }
+  .doc-items-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--color-text-faint); }
+  .doc-items-reorder-cell { grid-row: 1; grid-column: 1 / 3; display: flex !important; gap: 6px; }
+  .doc-items-reorder-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 30px; font-size: 11px; border: 1px solid var(--color-divider); border-radius: 8px; }
+  .doc-items-remove-cell { grid-row: 1; grid-column: 3 / 5; justify-self: end; }
+  .doc-items-desc-cell { grid-column: 1 / -1; }
+  .doc-items-total-cell { grid-column: span 2; align-self: end; font-size: 16px; }
+  .doc-items-total-cell::before { font-size: 11px; }
+}
+@media (max-width: 560px) {
+  .doc-items-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .doc-items-reorder-cell { grid-column: 1 / 2; }
+  .doc-items-remove-cell { grid-column: 2 / 3; }
+}

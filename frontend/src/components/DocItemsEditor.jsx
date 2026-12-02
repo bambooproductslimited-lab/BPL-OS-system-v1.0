@@ -263,18 +263,18 @@ export default function DocItemsEditor({
                     );
                   })()}
                 </td>
-                <td><input className="input" type="number" value={it.qty} onChange={(e) => setField(idx, 'qty', e.target.value)} /></td>
-                <td><input className="input" value={it.unit} onChange={(e) => setField(idx, 'unit', e.target.value)} /></td>
-                <td><input className="input" type="number" value={it.unitPrice} onChange={(e) => setField(idx, 'unitPrice', e.target.value)} /></td>
-                <td><input className="input" type="number" value={it.discount} onChange={(e) => setField(idx, 'discount', e.target.value)} /></td>
-                <td>
-                  <select className="input" value={it.discountType} onChange={(e) => setField(idx, 'discountType', e.target.value)}>
+                <td data-label={tr('Qty')}><input className="input" type="number" value={it.qty} onChange={(e) => setField(idx, 'qty', e.target.value)} aria-label={tr('Qty')} /></td>
+                <td data-label={tr('Unit')}><input className="input" value={it.unit} onChange={(e) => setField(idx, 'unit', e.target.value)} aria-label={tr('Unit')} /></td>
+                <td data-label={tr('Price (') + cur + ')'}><input className="input" type="number" value={it.unitPrice} onChange={(e) => setField(idx, 'unitPrice', e.target.value)} aria-label={tr('Price (') + cur + ')'} /></td>
+                <td data-label={tr('Disc.')}><input className="input" type="number" value={it.discount} onChange={(e) => setField(idx, 'discount', e.target.value)} aria-label={tr('Disc.')} /></td>
+                <td data-label={tr('Type')}>
+                  <select className="input" value={it.discountType} onChange={(e) => setField(idx, 'discountType', e.target.value)} aria-label={tr('Type')}>
                     <option value="fixed">{cur}</option><option value="percent">%</option>
                   </select>
                 </td>
-                <td><input className="input" type="number" value={it.taxRate} onChange={(e) => setField(idx, 'taxRate', e.target.value)} /></td>
-                <td className="doc-items-total-cell">{money(lineTotal(it), cur)}</td>
-                <td>{items.length > 1 && <button type="button" className="btn btn-secondary doc-items-remove" onClick={() => removeLine(idx)}>✕</button>}</td>
+                <td data-label={tr('Tax %')}><input className="input" type="number" value={it.taxRate} onChange={(e) => setField(idx, 'taxRate', e.target.value)} aria-label={tr('Tax %')} /></td>
+                <td className="doc-items-total-cell" data-label={tr('Line total')}>{money(lineTotal(it), cur)}</td>
+                <td className="doc-items-remove-cell">{items.length > 1 && <button type="button" className="btn btn-secondary doc-items-remove" onClick={() => removeLine(idx)} aria-label={tr('Remove line')} title={tr('Remove line')}>✕</button>}</td>
               </tr>
             ))}
           </tbody>

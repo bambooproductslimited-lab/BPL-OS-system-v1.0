@@ -1,8 +1,10 @@
 /* .dialog (theme.css, shared by every other dialog in the app) caps
    max-width at 520px — too narrow for the items table below, so this
    overrides it with a same-specificity-defeating compound selector
-   rather than relying on cascade order between the two stylesheets. */
-.dialog.docwizard { width: min(900px, 94vw); max-width: min(900px, 94vw); max-height: 88vh; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+   rather than relying on cascade order between the two stylesheets.
+   1240px: room for every column of the lines — item, qty, unit, price,
+   discount, tax and line total — side by side (DocItemsEditor.css). */
+.dialog.docwizard { width: min(1240px, 96vw); max-width: min(1240px, 96vw); max-height: 88vh; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
 .docwizard-title { margin: 0; }
 
 .docwizard-steps { display: flex; gap: 6px; border-bottom: var(--divider-width) solid var(--color-divider); padding-bottom: 12px; }
