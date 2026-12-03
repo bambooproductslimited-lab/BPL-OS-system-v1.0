@@ -4,6 +4,7 @@ import { Status, fmtDate } from '../components/DashKit';
 import { money } from '../lib/currency';
 import { codeLabel } from '../lib/codeLabels.js';
 import { tr } from '../lib/i18n.jsx';
+import RefundReceiptPreview from '../components/RefundReceiptPreview';
 
 // The refunds on a booking, in its window (Bookings), under its payments:
 // money that did come in going back to the tenant. Each one with its bill,
@@ -17,6 +18,9 @@ import { tr } from '../lib/i18n.jsx';
 // as a credit note on the bill (POST /poki/invoices/:id/credit-notes,
 // backend creditNotes.service), so the invoice, the receipts and the money
 // always agree. Money that never came in is reversed instead (Payments).
+// Each refund has its receipt for the tenant, to print or share
+// (components/RefundReceiptPreview.jsx); it opens by itself once a refund
+// is made, ready to print and sign.
 const METHODS = ['mobile_money', 'cash', 'bank_transfer', 'card', 'cheque'];
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -26,6 +30,7 @@ export default function PokiBookingRefunds({ booking, canManage, version, onRefu
   const [form, setForm] = useState(null); // { invoiceId, why: 'charge' | 'over', amount, method, reference, reason }
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  const [receiptFor, setReceiptFor] = useState(null); // the credit note whose refund receipt is open
   const first = useRef(true);
 
   const load = useCallback(() => api.get('/poki/bookings/' + booking.id + '/refunds').then(setData).catch((e) => setError(e.message)), [booking.id]);
@@ -72,6 +77,7 @@ export default function PokiBookingRefunds({ booking, canManage, version, onRefu
         ? tr('{amount} refunded to the tenant ({creditNo}).', { amount: m(res.creditNote.refundAmount), creditNo: res.creditNote.creditNo })
         : tr('{amount} taken off {invoiceNo} ({creditNo}).', { amount: m(res.creditNote.amount), invoiceNo: bill.invoiceNo, creditNo: res.creditNote.creditNo }));
       await load();
+      if (res.creditNote.refundAmount > 0) setReceiptFor(res.creditNote.id);
       if (onRefunded) onRefunded(res);
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
@@ -101,7 +107,10 @@ export default function PokiBookingRefunds({ booking, canManage, version, onRefu
                   <span className="dk-muted tl-small">{fmtDate(r.date)}{r.method ? ' · ' + codeLabel(r.method) : ''}{r.reference ? ' · ' + r.reference : ''}{r.byName ? ' · ' + tr('by {name}', { name: r.byName }) : ''}</span>
                   <span className="dk-muted tl-small">{codeLabel(r.docKind)} {r.invoiceNo} · {r.creditNo}{r.taken > 0 ? ' · ' + tr('{amount} taken off the bill', { amount: money(r.taken, r.currency) }) : ''}</span>
                 </span>
-                <span className="pkpay-side">{r.refunded > 0 ? <Status tone="info">{tr('Paid back')}</Status> : <Status tone="muted">{tr('Charged less')}</Status>}</span>
+                <span className="pkpay-side">
+                  {r.refunded > 0 ? <Status tone="info">{tr('Paid back')}</Status> : <Status tone="muted">{tr('Charged less')}</Status>}
+                  {r.refunded > 0 && <button type="button" className="btn btn-secondary pkpay-btn" onClick={() => setReceiptFor(r.id)}>🧾 {tr('Receipt')}</button>}
+                </span>
               </div>
               {r.reason && <p className="pkref-why">{r.reason}</p>}
             </li>
@@ -121,6 +130,7 @@ export default function PokiBookingRefunds({ booking, canManage, version, onRefu
         </ul>
       )}
 
+      {receiptFor && <RefundReceiptPreview creditNoteId={receiptFor} onClose={() => setReceiptFor(null)} />}
       {form && bill && (
         <form className="pkpay-confirm pkref-form" onSubmit={save}>
           <p>{tr('Give money back to {tenant}', { tenant: booking.tenantName })}</p>
@@ -172,6 +182,7 @@ export default function PokiBookingRefunds({ booking, canManage, version, onRefu
                 ? tr('They still owed {owed} on it: {amount} of this clears that, so only {back} goes back.', { owed: m(plan.owedNow), amount: m(plan.cleared), back: m(plan.refund) })
                 : tr('They still owed {owed} on it: this only lowers what they owe; nothing is paid back.', { owed: m(plan.owedNow) })}</li>}
               <li>{tr('A credit note is made and kept with the bill.')}</li>
+              {plan.refund > 0 && <li>{tr('Then the refund receipt opens, ready to print for the tenant to sign.')}</li>}
             </ul>
           )}
           <div className="pkpay-confirm-acts">

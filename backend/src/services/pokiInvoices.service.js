@@ -409,6 +409,40 @@ async function bookingRefunds(ctx, bookingId) {
   return { bills: bills, refunds: refunds };
 }
 
+// The refund receipt for the tenant (GET /poki/credit-notes/:id/refund-receipt):
+// everything the printed receipt says — Poki's letterhead, the tenant, the
+// booking and unit, the bill and what it charged before and after, how much
+// was paid back, how, the reference, who paid it and why. Only a credit note
+// on one of Poki's bills; its number is the receipt's.
+async function refundReceipt(ctx, creditNoteId) {
+  poki.canRead(ctx);
+  var companyId = await poki.pokiCompanyId();
+  var r = (await pool.query(
+    'SELECT n.*, i.invoice_no, i.doc_kind, i.grand_total, i.balance_due, i.company_id, i.poki_booking_id, ' +
+    '  c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email, c.address AS customer_address, ' +
+    '  l.booking_no, u.code AS unit_code, pp.name AS property_name, ' +
+    "  pm.method AS refund_method, pm.reference AS refund_reference, pm.date::text AS refund_date, e.first_name || ' ' || e.last_name AS by_name, " +
+    // What the bill charged before this credit note: its total less the credit notes made before it.
+    '  i.grand_total - coalesce((SELECT sum(o.amount) FROM credit_notes o WHERE o.invoice_id = n.invoice_id AND (o.created_at, o.id) < (n.created_at, n.id)), 0) AS charged_before ' +
+    'FROM credit_notes n JOIN invoices i ON i.id = n.invoice_id JOIN customers c ON c.id = n.customer_id ' +
+    'LEFT JOIN poki_bookings l ON l.id = i.poki_booking_id LEFT JOIN poki_units u ON u.id = l.unit_id LEFT JOIN poki_properties pp ON pp.id = u.property_id ' +
+    'LEFT JOIN payments pm ON pm.id = n.refund_payment_id LEFT JOIN employees e ON e.id = n.created_by ' +
+    'WHERE n.id = $1', [creditNoteId])).rows[0];
+  if (!r || r.company_id !== companyId) fail('notfound', 'Refund not found.');
+  var before = Number(r.charged_before);
+  return {
+    id: r.id, creditNo: r.credit_no, currency: r.currency,
+    date: r.refund_date ? r.refund_date.slice(0, 10) : new Date(r.created_at).toISOString().slice(0, 10),
+    company: await letterhead(r.company_id),
+    tenantName: r.customer_name, tenantPhone: r.customer_phone || '', tenantEmail: r.customer_email || '', tenantAddress: r.customer_address || '',
+    bookingNo: r.booking_no || null, unitCode: r.unit_code || null, propertyName: r.property_name || null,
+    invoiceNo: r.invoice_no, docKind: r.doc_kind,
+    chargedBefore: before, taken: Number(r.amount), chargedAfter: Math.round((before - Number(r.amount)) * 100) / 100,
+    refunded: Number(r.refund_amount), method: r.refund_method || null, reference: r.refund_reference || '',
+    reason: r.reason || '', paidByName: r.by_name || '', balanceNow: Number(r.balance_due)
+  };
+}
+
 // Reversing a payment recorded by mistake on one of Poki's bills
 // (POST /poki/payments/:id/reverse { reason }): the tenant owes it again.
 // payments.service reverse does it; this proves the payment is on a Poki
@@ -422,7 +456,7 @@ async function reversePayment(ctx, paymentId, p) {
 }
 
 module.exports = {
-  bookingPayments: bookingPayments, reversePayment: reversePayment, bookingRefunds: bookingRefunds,
+  bookingPayments: bookingPayments, reversePayment: reversePayment, bookingRefunds: bookingRefunds, refundReceipt: refundReceipt,
   remove: remove,
   get: get, recordPayment: recordPayment, voidInvoice: voidInvoice,
   listCreditNotes: listCreditNotes, createCreditNote: createCreditNote,

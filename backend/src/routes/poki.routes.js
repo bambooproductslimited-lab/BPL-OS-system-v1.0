@@ -257,6 +257,10 @@ router.get('/bookings/:id/payments', async function (req, res, next) {
 router.get('/bookings/:id/refunds', async function (req, res, next) {
   try { res.json(await pokiInvoices.bookingRefunds(req.ctx, req.params.id)); } catch (e) { next(e); }
 });
+// The refund receipt for the tenant, to print or share (a credit note on a Poki bill).
+router.get('/credit-notes/:id/refund-receipt', async function (req, res, next) {
+  try { res.json(await pokiInvoices.refundReceipt(req.ctx, req.params.id)); } catch (e) { next(e); }
+});
 // A payment recorded by mistake, reversed: the tenant owes it again ({ reason }).
 router.post('/payments/:id/reverse', async function (req, res, next) {
   try { res.json(await pokiInvoices.reversePayment(req.ctx, req.params.id, req.body)); } catch (e) { next(e); }

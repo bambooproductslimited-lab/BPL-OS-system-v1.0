@@ -116,3 +116,14 @@ test('refunds: charging them less pays back what was paid over; listed apart fro
   assert.equal(p1000.canReverse, false, 'money went back from its bill: not offered for reversing');
   await assert.rejects(pokiInvoices.reversePayment(pokiOnly, p1000.id, { reason: 'x' }), function (e) { return e.code === 'conflict'; }, 'a payment partly refunded is not reversed');
 });
+
+test('the refund receipt: Poki\'s letterhead, the tenant, the bill before and after, how it went back', async function () {
+  var refunds = (await pokiInvoices.bookingRefunds(boss, booking.id)).refunds;
+  var rc = await pokiInvoices.refundReceipt(boss, refunds[0].id);
+  assert.equal(rc.creditNo, refunds[0].creditNo);
+  assert.deepEqual([rc.tenantName, rc.bookingNo, rc.unitCode, rc.invoiceNo], [MARK + ' Tenant', booking.bookingNo, MARK + '-A', inv.invoice_no]);
+  assert.deepEqual([rc.chargedBefore, rc.taken, rc.chargedAfter, rc.refunded, rc.method, rc.reference, rc.balanceNow], [3500, 3000, 500, 500, 'mobile_money', 'ZQ-MOMO-1', 0]);
+  assert.ok(rc.company && rc.company.name, 'headed by the company that billed the tenant');
+  await assert.rejects(pokiInvoices.refundReceipt(boss, '00000000-0000-0000-0000-000000000000'), function (e) { return e.code === 'notfound'; });
+  await assert.rejects(pokiInvoices.refundReceipt(Object.assign({}, boss, { can: function () { return false; } }), refunds[0].id), function (e) { return e.code === 'forbidden'; });
+});

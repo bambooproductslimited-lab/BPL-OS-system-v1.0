@@ -1,0 +1,14 @@
+/* The refund receipt (RefundReceiptPreview.jsx): ReceiptPreview.css's
+   layout, plus the company line under its name, the reason, the refunded
+   amount and two signature lines — the tenant's for the money, and whoever
+   paid it. Prints in black on the page like the other receipts. */
+.rr .rr-sub { font-size: 12px; font-weight: 600; color: var(--color-text-muted); }
+.rr .rr-eyebrow { color: var(--color-danger, #b3261e); }
+.rr-why { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--color-bg-subtle); }
+.rr-why .receipt-preview-eyebrow { display: block; }
+.rr .rr-amount strong { font-size: 20px; }
+.rr-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 18px; font-size: 12.5px; }
+.rr-sign div { display: flex; flex-direction: column; gap: 3px; }
+.rr-sign small { color: var(--color-text-muted); font-size: 11px; }
+.rr-line { display: block; height: 34px; border-bottom: 1px solid var(--color-text); margin-bottom: 4px; }
+@media (max-width: 520px) { .rr-sign { grid-template-columns: minmax(0, 1fr); } }
