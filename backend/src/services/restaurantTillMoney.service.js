@@ -37,9 +37,10 @@ var TILL_METHODS = access.TILL_METHODS;
 // The money each way of paying is taken in: Alipay and WeChat Pay in RMB
 // only, Mobile Money in cedis only, cash in cedis or US dollars; VIP and IOU
 // are accounts kept in cedis.
-var METHOD_CURRENCIES = { cash: ['GHS', 'USD'], mobile_money: ['GHS'], alipay: ['CNY'], wechat: ['CNY'], vip: ['GHS'], iou: ['GHS'], gift_card: ['GHS'], card: ['GHS'], app: ['GHS'] };
+var METHOD_CURRENCIES = { cash: ['GHS', 'USD'], mobile_money: ['GHS'], alipay: ['CNY'], wechat: ['CNY'], vip: ['GHS'], iou: ['GHS'], gift_card: ['GHS'], card: ['GHS'], app: ['GHS'], other: ['GHS'] };
 var PAID_IN = { cash: 'Cash is taken in cedis or US dollars.', mobile_money: 'Mobile Money is paid in cedis only.', alipay: 'Alipay is paid in RMB only.',
-  wechat: 'WeChat Pay is paid in RMB only.', vip: 'VIP is in cedis.', iou: 'An IOU is in cedis.', gift_card: 'A gift card is in cedis.', card: 'A card is charged in cedis.', app: 'An app\'s order is in cedis.' };
+  wechat: 'WeChat Pay is paid in RMB only.', vip: 'VIP is in cedis.', iou: 'An IOU is in cedis.', gift_card: 'A gift card is in cedis.', card: 'A card is charged in cedis.', app: 'An app\'s order is in cedis.',
+  other: 'Other ways of paying are in cedis.' };
 // A card (migration 0176): its brand, how it was read, and the last 4 digits
 // and the terminal's approval code if the cashier types them.
 var CARD_BRANDS = ['Visa', 'Mastercard', 'Verve', 'American Express', 'Other'];
@@ -55,7 +56,7 @@ var METHOD_NAME = { cash: 'cash', mobile_money: 'Mobile Money', alipay: 'Alipay'
 // A tip paid on top (migration 0172) is not the sale's: each part counts
 // its share of the bill only.
 var ORDER_METHODS_SQL =
-  '(SELECT o.id AS order_id, o.company_id, o.created_at, o.cashier_id, p.method, round(p.amount * o.total / (o.total + o.tip), 2) AS amount, ' +
+  "(SELECT o.id AS order_id, o.company_id, o.created_at, o.cashier_id, CASE WHEN p.method = 'other' AND p.label <> '' THEN 'other:' || p.label ELSE p.method END AS method, round(p.amount * o.total / (o.total + o.tip), 2) AS amount, " +
   '   round(p.amount * o.total / (o.total + o.tip) - CASE WHEN o.total > 0 THEN o.refunded_total * p.amount / (o.total + o.tip) ELSE 0 END, 2) AS net ' +
   " FROM restaurant_order_payments p JOIN restaurant_orders o ON o.id = p.order_id WHERE o.status = 'completed' AND o.total + o.tip > 0 " +
   ' UNION ALL ' +
@@ -121,6 +122,12 @@ function planPayments(session, total, list, opts) {
       card = { brand: brand, last4: last4 || null, entry: entry, ref: String(c.ref || '').trim().slice(0, 40), provider: 'terminal', providerRef: null,
         terminal: String(c.terminal || '').trim().slice(0, 40) };
     }
+    // Another way of paying: what it was (Bank transfer, Hubtel…), always.
+    var label = '';
+    if (method === 'other') {
+      label = String(p.label == null ? '' : p.label).replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!label) fail('invalid', 'Say what the other payment was, e.g. Bank transfer.');
+    }
     var tendered = null, change = 0;
     if (method === 'cash' && p.tendered !== undefined && p.tendered !== null && p.tendered !== '') {
       tendered = round2(p.tendered);
@@ -129,7 +136,7 @@ function planPayments(session, total, list, opts) {
       change = round2(tendered * rate - amount);
       if (change < 0) change = 0;
     }
-    return { method: method, amount: amount, currency: currency, rate: rate, foreignAmount: foreign, tendered: tendered, changeGiven: change, sortOrder: i, giftCode: giftCode, card: card };
+    return { method: method, amount: amount, currency: currency, rate: rate, foreignAmount: foreign, tendered: tendered, changeGiven: change, sortOrder: i, giftCode: giftCode, card: card, label: label };
   });
   var sum = round2(rows.reduce(function (a, r) { return a + r.amount; }, 0));
   if (Math.abs(sum - total) > 0.009) {
@@ -148,11 +155,11 @@ async function savePayments(client, orderId, rows) {
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
     await client.query(
-      'INSERT INTO restaurant_order_payments (order_id, method, amount, currency, rate, foreign_amount, tendered, change_given, sort_order, gift_card_id, card_brand, card_last4, card_entry, card_ref, provider, provider_ref) ' +
-      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)',
+      'INSERT INTO restaurant_order_payments (order_id, method, amount, currency, rate, foreign_amount, tendered, change_given, sort_order, gift_card_id, card_brand, card_last4, card_entry, card_ref, provider, provider_ref, label) ' +
+      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)',
       [orderId, r.method, r.amount, r.currency, r.rate, r.foreignAmount, r.tendered, r.changeGiven, r.sortOrder, r.giftCardId || null,
         r.card ? r.card.brand : null, r.card ? r.card.last4 : null, r.card ? r.card.entry : null, r.card ? [r.card.terminal, r.card.ref].filter(Boolean).join(' · ') : '',
-        r.card ? r.card.provider : null, r.card ? r.card.providerRef : null]);
+        r.card ? r.card.provider : null, r.card ? r.card.providerRef : null, r.label || '']);
   }
 }
 async function paymentsOf(db, orderIds) {
@@ -162,14 +169,14 @@ async function paymentsOf(db, orderIds) {
   rows.forEach(function (r) {
     if (!by.has(r.order_id)) by.set(r.order_id, []);
     by.get(r.order_id).push({ method: r.method, amount: round2(r.amount), currency: r.currency, rate: Number(r.rate), foreignAmount: r.foreign_amount == null ? null : round2(r.foreign_amount),
-      tendered: r.tendered == null ? null : round2(r.tendered), changeGiven: round2(r.change_given), giftCard: r.gift_code ? r.gift_code.slice(-4) : null,
+      tendered: r.tendered == null ? null : round2(r.tendered), changeGiven: round2(r.change_given), giftCard: r.gift_code ? r.gift_code.slice(-4) : null, label: r.label || '',
       card: r.method === 'card' || r.provider === 'paystack' ? { brand: r.card_brand || null, last4: r.card_last4 || null, entry: r.card_entry || null, ref: r.card_ref || '', provider: r.provider || null } : null });
   });
   return by;
 }
 function paymentText(rows) {
   return rows.map(function (r) {
-    return METHOD_NAME[r.method] + ' ' + (r.currency === 'GHS' ? r.amount.toFixed(2) : CURRENCY_NAME[r.currency] + ' ' + Number(r.foreignAmount).toFixed(2) + ' (GHS ' + r.amount.toFixed(2) + ')');
+    return (r.method === 'other' && r.label ? r.label : METHOD_NAME[r.method]) + ' ' + (r.currency === 'GHS' ? r.amount.toFixed(2) : CURRENCY_NAME[r.currency] + ' ' + Number(r.foreignAmount).toFixed(2) + ' (GHS ' + r.amount.toFixed(2) + ')');
   }).join(' + ');
 }
 

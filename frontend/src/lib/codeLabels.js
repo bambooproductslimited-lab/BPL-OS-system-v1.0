@@ -77,6 +77,8 @@ function tidy(code) {
 // For the interface: follows the reader's language.
 export function codeLabel(code) {
   if (code === null || code === undefined || code === '') return '';
+  // The till's other ways of paying keep their name ('other:Bank transfer').
+  if (typeof code === 'string' && code.indexOf('other:') === 0) return code.slice(6);
   return Object.prototype.hasOwnProperty.call(LABELS, code) ? tr(LABELS[code]) : tidy(code);
 }
 

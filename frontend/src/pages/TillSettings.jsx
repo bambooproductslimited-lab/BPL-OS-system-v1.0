@@ -87,7 +87,8 @@ const METHOD = {
   wechat: [() => tr('WeChat Pay'), () => tr('Scanned with the customer\'s WeChat, in RMB only.')],
   vip: [() => tr('VIP'), () => tr('From money a VIP customer put down.')],
   iou: [() => tr('IOU'), () => tr('A customer with an IOU account pays later.')],
-  card: [() => tr('Card'), () => tr('On the bank\'s card terminal; the card\'s brand and last 4 digits are noted.')]
+  card: [() => tr('Card'), () => tr('On the bank\'s card terminal; the card\'s brand and last 4 digits are noted.')],
+  other: [() => tr('Other ways'), () => tr('Bank transfer and the others you name below; the cashier says which.')]
 };
 // What each foreign currency is taken for (tillShared METHOD_CURRENCIES).
 const FX_FOR = { USD: () => tr('For cash'), CNY: () => tr('For Alipay and WeChat Pay') };
@@ -106,6 +107,41 @@ GROUPS.forEach(([g, , tabs]) => tabs.forEach(([k]) => { GROUP_OF[k] = g; }));
 function tablesDraftOf(tables) { return (tables || []).map((t) => ({ ...t, key: t.id })); }
 
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+// Other ways of paying (backend migration 0234): the names the till shows as
+// buttons of their own (at most 8, each up to 30 letters); the cashier can
+// still tap Other and type another. Past sales keep the name they were paid by.
+function OtherWays({ names, onChange }) {
+  const [add, setAdd] = useState('');
+  const n = add.replace(/\s+/g, ' ').trim();
+  const dup = !!n && names.some((x) => x.toLowerCase() === n.toLowerCase());
+  const full = names.length >= 8;
+  function push() { if (!n || dup || full) return; onChange(names.concat([n.slice(0, 30)])); setAdd(''); }
+  return (
+    <div className="ts-fx ts-other">
+      <div className="ts-fx-head">
+        <strong>{tr('Other ways of paying')}</strong>
+        <small className="dk-muted">{tr('Each one is a button on the till, printed on the receipt and counted under its name in the reports. The cashier can still tap Other and type another.')}</small>
+      </div>
+      <ul className="ts-other-list">
+        {names.map((x, i) => (
+          <li key={x}>
+            <span className="ts-other-ico"><MethodGlyph method={'other:' + x} /></span><span className="ts-other-name">{x}</span>
+            <button type="button" className="ts-other-x" aria-label={tr('Remove {name}', { name: x })} title={tr('Remove {name}', { name: x })} onClick={() => onChange(names.filter((_, j) => j !== i))}>×</button>
+          </li>
+        ))}
+        {!names.length && <li className="is-empty dk-muted">{tr('None yet: the cashier types each one.')}</li>}
+      </ul>
+      <div className="ts-other-add">
+        <input className="input" maxLength={30} value={add} disabled={full} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); push(); } }}
+          placeholder={tr('e.g. Bank transfer, cheque, Hubtel')} aria-label={tr('A way of paying to add')} />
+        <button type="button" className="btn btn-secondary" disabled={!n || dup || full} onClick={push}>{tr('Add')}</button>
+      </div>
+      {dup && <small className="ts-other-why">{tr('{name} is on the list already.', { name: n })}</small>}
+      {full && <small className="dk-muted">{tr('Up to 8: take one off to add another.')}</small>}
+    </div>
+  );
+}
 
 export default function TillSettings({ token, companyName, logoUrl, onClose, onSaved, onAuth, initialTab }) {
   const [step, setStep] = useState('opening'); // opening | pin | edit
@@ -325,6 +361,7 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
                     );
                   })}
                 </div>
+                {draft.paymentMethods.includes('other') && <OtherWays names={draft.otherMethods || []} onChange={(list) => set(['otherMethods'], list)} />}
                 <div className="ts-fx">
                   <div className="ts-fx-head">
                     <strong>{tr('Foreign money at the till')}</strong>

@@ -265,12 +265,12 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
     // Each way it was paid; foreign money with its rate; change in cedis.
     paidListed = true;
     order.payments.forEach(function (p) {
-      out = out.concat(line(twoColumn(METHOD_EN[p.method] || p.method, money2(p.amount), width)));
+      out = out.concat(line(twoColumn((p.method === 'other' && p.label) || METHOD_EN[p.method] || p.method, money2(p.amount), width)));
       if (p.currency !== 'GHS') out = out.concat(line('  ' + (p.currency === 'CNY' ? 'RMB' : p.currency) + ' ' + Number(p.foreignAmount).toFixed(2) + ' @ ' + p.rate));
       if (p.tendered != null) out = out.concat(line('  Received ' + (p.currency === 'GHS' ? 'GHS' : p.currency === 'CNY' ? 'RMB' : p.currency) + ' ' + Number(p.tendered).toFixed(2)));
     });
     if (order.change > 0) out = out.concat(line(twoColumn('Change', money2(order.change), width)));
-  } else out = out.concat(line('Paid by ' + (METHOD_EN[order.paymentMethod] || String(order.paymentMethod || '').replace('_', ' '))));
+  } else out = out.concat(line('Paid by ' + (order.paymentLabel || METHOD_EN[order.paymentMethod] || String(order.paymentMethod || '').replace('_', ' '))));
   if (order.vipBalance != null) out = out.concat(line(twoColumn('VIP balance left', money2(order.vipBalance), width)));
   // The cash received and the change, unless listed with the payments above.
   if (order.cashTendered != null && !paidListed && !(order.payments && order.payments.length > 1)) {

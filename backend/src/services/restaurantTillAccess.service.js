@@ -27,8 +27,22 @@ var front = require('./restaurantTillFront.service');
 
 // Ways of paying (Alipay and WeChat Pay since migration 0157), and the
 // foreign money the till can take at the manager's rate (cedis for one).
-// "Other" was taken off the till (old sales paid that way keep their name).
-var TILL_METHODS = ['cash', 'mobile_money', 'alipay', 'wechat', 'vip', 'iou', 'card'];
+// "Other" (migration 0234): a way of paying with its name — one the manager
+// lists in the settings (otherMethods: Bank transfer, Hubtel…) or one the
+// cashier types — kept on the payment, so a sale says how it was paid.
+var TILL_METHODS = ['cash', 'mobile_money', 'alipay', 'wechat', 'vip', 'iou', 'card', 'other'];
+// The names of the other ways of paying, as the till shows them: at most 8,
+// each up to 30 letters; Bank transfer to start with.
+var OTHER_DEFAULT = ['Bank transfer'];
+function otherNames(list) {
+  var seen = {}, out = [];
+  (Array.isArray(list) ? list : []).forEach(function (n) {
+    n = String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, 30);
+    if (!n || seen[n.toLowerCase()] || out.length >= 8) return;
+    seen[n.toLowerCase()] = true; out.push(n);
+  });
+  return out;
+}
 // New ways of paying that start off (a card needs a terminal first).
 var OFF_AT_FIRST = ['card'];
 // What the till offered before Alipay and WeChat: settings saved then
@@ -59,6 +73,7 @@ var DEFAULTS = {
   defaultRole: 'cashier',
   roles: ROLE_DEFAULTS,
   paymentMethods: TILL_METHODS.filter(function (m) { return OFF_AT_FIRST.indexOf(m) < 0; }),
+  otherMethods: OTHER_DEFAULT,
   currencies: { USD: { on: false, rate: 0 }, CNY: { on: false, rate: 0 } },
   ratesSetAt: null,
   ratesSetBy: null,
@@ -144,6 +159,7 @@ function merged(stored) {
     var pm = TILL_METHODS.filter(function (m) { return s.paymentMethods.indexOf(m) >= 0 || (known.indexOf(m) < 0 && OFF_AT_FIRST.indexOf(m) < 0); });
     if (pm.length) out.paymentMethods = pm;
   }
+  if (Array.isArray(s.otherMethods)) out.otherMethods = otherNames(s.otherMethods);
   if (s.currencies) {
     CURRENCIES.forEach(function (c) {
       var x = s.currencies[c];
@@ -241,7 +257,7 @@ async function profile(token) {
   return {
     role: a.role, can: a.can, cashierOnDuty: await cashierOnDuty(session.posCompanyId, session.posEmployeeId),
     settings: {
-      paymentMethods: a.settings.paymentMethods, currencies: a.settings.currencies, ratesSetAt: a.settings.ratesSetAt, receipt: a.settings.receipt,
+      paymentMethods: a.settings.paymentMethods, otherMethods: a.settings.otherMethods, currencies: a.settings.currencies, ratesSetAt: a.settings.ratesSetAt, receipt: a.settings.receipt,
       idleMinutes: a.settings.idleMinutes, requireWaiter: a.settings.requireWaiter, defaultFulfillment: a.settings.defaultFulfillment, kitchen: a.settings.kitchen,
       discounts: a.settings.discounts, serviceCharge: a.settings.serviceCharge, tax: a.settings.tax,
       courses: a.settings.courses, hours: a.settings.hours, happyHours: a.settings.happyHours,
@@ -386,6 +402,11 @@ function cleanSettings(p, base) {
     var pm = TILL_METHODS.filter(function (m) { return Array.isArray(p.paymentMethods) && p.paymentMethods.indexOf(m) >= 0; });
     if (!pm.length) fail('invalid', 'Keep at least one way of paying.');
     out.paymentMethods = pm;
+  }
+  if (p.otherMethods !== undefined) {
+    if (!Array.isArray(p.otherMethods)) fail('invalid', 'List the other ways of paying.');
+    if (p.otherMethods.some(function (n) { return String(n == null ? '' : n).trim().length > 30; })) fail('invalid', 'Keep each other way of paying to 30 letters.');
+    out.otherMethods = otherNames(p.otherMethods);
   }
   if (p.currencies) {
     CURRENCIES.forEach(function (c) {

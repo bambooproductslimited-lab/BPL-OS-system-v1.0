@@ -196,7 +196,12 @@ test('split bills, foreign money at the manager\'s rate, Alipay and WeChat Pay; 
   await assert.rejects(one({ method: 'mobile_money', currency: 'CNY' }), /Mobile Money is paid in cedis only/);
   await assert.rejects(one({ method: 'cash', currency: 'CNY' }), /Cash is taken in cedis or US dollars/);
   await assert.rejects(one({ method: 'vip', currency: 'USD' }), /VIP is in cedis/);
-  await assert.rejects(one({ method: 'other' }), /Payment method/);
+  // Another way of paying, always with its name (migration 0234).
+  await assert.rejects(one({ method: 'other' }), /Say what the other payment was/);
+  await assert.rejects(one({ method: 'other', label: '   ' }), /Say what the other payment was/);
+  await assert.rejects(one({ method: 'other', currency: 'USD', label: 'Bank transfer' }), /Other ways of paying are in cedis/);
+  var bank = await one({ method: 'other', label: '  Bank   transfer ' });
+  assert.deepEqual([bank.paymentMethod, bank.paymentLabel, bank.payments[0].label, bank.payments[0].amount], ['other', 'Bank transfer', 'Bank transfer', 20]);
   // The drawer: 120 cedis kept from the split, minus the 50 cedis change for
   // the dollars (the $40 are counted apart); Mobile Money and Alipay are not cash.
   var d = await pos.getOpenDrawerSession(tok.ama);
@@ -207,6 +212,9 @@ test('split bills, foreign money at the manager\'s rate, Alipay and WeChat Pay; 
   var by = {};
   shift.byMethod.forEach(function (m) { by[m.method] = m.total; });
   assert.ok(by.cash >= 670 && by.mobile_money >= 80 && by.alipay === 60 && by.wechat === 20);
+  assert.equal(by['other:Bank transfer'], 20, 'another way of paying counts under its name');
+  var recent = shift.recent.find(function (r) { return r.id === bank.id; });
+  assert.equal(recent.paymentLabel, 'Bank transfer');
   // An older till that sends paymentMethod still sells, and the part is kept.
   var old = await pos.createOrder(tok.ama, { items: [{ menuItemId: beer, qty: 1 }], paymentMethod: 'cash', cashTendered: 50 });
   assert.deepEqual([old.paymentMethod, old.cashTendered, old.change, old.payments.length], ['cash', 50, 30, 1]);

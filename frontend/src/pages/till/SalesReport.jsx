@@ -4,6 +4,7 @@ import { posFetch } from '../../lib/posApi';
 import { money } from '../../lib/currency';
 import { activeIntlLocale, msg, tr } from '../../lib/i18n.jsx';
 import { CURRENCY_LABEL, FULFILLMENT, FulfillmentIcon, MethodGlyph, fmt, fulfillmentName, methodName } from './tillShared';
+import { payName } from './tillOther';
 import { modsWords } from './tillBill';
 import { saveFile } from '../../lib/saveFile';
 
@@ -75,7 +76,7 @@ export default function SalesReport({ token, pin, onFail }) {
       const rows = d.rows.map((r) => [
         new Date(r.at).toLocaleString(activeIntlLocale()), r.orderNo, r.kind === 'refund' ? tr('Refund') : r.status === 'voided' ? tr('Voided') : tr('Sale'),
         fulfillmentName(r.fulfillment), r.table || '', r.customer || '', r.cashier || '',
-        r.kind === 'refund' ? methodName(r.method) : r.payments.map((p) => methodName(p.method) + ' ' + (p.currency === 'GHS' ? p.amount.toFixed(2) : CURRENCY_LABEL[p.currency] + ' ' + Number(p.foreignAmount).toFixed(2))).join(' + '),
+        r.kind === 'refund' ? methodName(r.method) : r.payments.map((p) => payName(p) + ' ' + (p.currency === 'GHS' ? p.amount.toFixed(2) : CURRENCY_LABEL[p.currency] + ' ' + Number(p.foreignAmount).toFixed(2))).join(' + '),
         r.items.map((i) => i.qty + '× ' + i.name + (i.note ? ' (' + i.note + ')' : '')).join('; '), r.total.toFixed(2), r.kind === 'sale' ? r.refunded.toFixed(2) : ''
       ]);
       const csv = [head].concat(rows).map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
@@ -328,7 +329,7 @@ export default function SalesReport({ token, pin, onFail }) {
                           <ul className="sr-parts">
                             {r.payments.map((p, i) => (
                               <li key={i} data-m={p.method}>
-                                <MethodGlyph method={p.method} /><strong>{methodName(p.method)}</strong>
+                                <MethodGlyph method={p.method === 'other' && p.label ? 'other:' + p.label : p.method} /><strong>{payName(p)}</strong>
                                 <span>{p.currency !== 'GHS' ? tr('{foreign} at {rate} = {amount}', { foreign: fmt(p.foreignAmount, p.currency), rate: p.rate, amount: money(p.amount) }) : money(p.amount)}</span>
                                 {p.tendered != null && <small>{tr('handed {given}, change {change}', { given: fmt(p.tendered, p.currency), change: money(p.changeGiven) })}</small>}
                               </li>

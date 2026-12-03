@@ -26,7 +26,8 @@ function waNumber(v) { return require('./crmProductSheets.service').waNumber(v);
 function mail() { return require('./mail.service'); }
 function access() { return require('./restaurantTillAccess.service'); }
 var METHOD_WORDS = { cash: 'Cash', mobile_money: 'Mobile Money', card: 'Card', vip: 'VIP account', iou: 'IOU', gift_card: 'Gift card', alipay: 'Alipay', wechat: 'WeChat Pay', paystack: 'Paystack', app: 'Delivery app' };
-function methodWords(m) { return METHOD_WORDS[m] || String(m || '').replace(/_/g, ' '); }
+// Another way of paying keeps its name ('other:Bank transfer', ORDER_METHODS_SQL).
+function methodWords(m) { m = String(m || ''); if (m.indexOf('other:') === 0) return m.slice(6); return METHOD_WORDS[m] || m.replace(/_/g, ' '); }
 
 // ── settings (restaurantTillAccess) ──
 

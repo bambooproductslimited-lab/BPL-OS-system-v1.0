@@ -70,6 +70,7 @@ import { playNewTicket } from '../kiosk/kioskSounds';
 import {
   FULFILLMENT, FulfillmentIcon, KitchenTag, fmt, fulfillmentName, lineBody, lineFromTab, lineKey, methodName, moveLabel, round2
 } from './till/tillShared';
+import { payName, saleWay } from './till/tillOther';
 import { statusName } from './delivery/dlShared';
 import './till/till.css';
 import { applyTheme, clearTheme, getInitialTheme, saveTheme } from '../lib/theme';
@@ -168,7 +169,7 @@ const FALLBACK_ACCESS = {
   role: 'cashier',
   can: { till: true, charge: true, keepOpen: true, customItem: true, removeTable: true, refund: true, approveRefunds: false, vipTopUp: true, iou: true, iouPaid: true, favorites: true, kds: true },
   settings: {
-    paymentMethods: ['cash', 'mobile_money', 'alipay', 'wechat', 'vip', 'iou'], currencies: { USD: { on: false, rate: 0 }, CNY: { on: false, rate: 0 } },
+    paymentMethods: ['cash', 'mobile_money', 'alipay', 'wechat', 'vip', 'iou', 'other'], otherMethods: ['Bank transfer'], currencies: { USD: { on: false, rate: 0 }, CNY: { on: false, rate: 0 } },
     receipt: { footer: 'Thank you!', extra: '', showLogo: true }, idleMinutes: 0, requireWaiter: false, defaultFulfillment: 'dine_in', kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
     discounts: [], serviceCharge: { on: false, rate: 0, types: {} }, tax: { included: true, list: [] },
     courses: { on: false, names: [], categories: {} }, hours: { categories: {} }, happyHours: []
@@ -1479,12 +1480,12 @@ export default function RestaurantPosPage() {
   // need the customer's account on the server.
   function keepSale(body, payments) {
     if (payments.some((pm) => !OFFLINE_METHODS.includes(pm.method))) {
-      setCheckoutError(tr('No internet: VIP, IOU and gift cards need the server. Take cash, Mobile Money, Alipay or WeChat Pay, or wait for the internet.'));
+      setCheckoutError(tr('No internet: VIP, IOU and gift cards need the server. Take cash, Mobile Money, Alipay, WeChat Pay or another way, or wait for the internet.'));
       return;
     }
     const total = bill.total;
     const label = currentTab ? currentTab.name : pickupLabel() || whereText();
-    enqueue({ kind: 'sale', ref: body.clientRef, body: { ...body, takenAt: new Date().toISOString() }, label, total, method: payments.length > 1 ? 'split' : payments[0].method });
+    enqueue({ kind: 'sale', ref: body.clientRef, body: { ...body, takenAt: new Date().toISOString() }, label, total, method: payments.length > 1 ? 'split' : payments[0].method === 'other' && payments[0].label ? 'other:' + payments[0].label : payments[0].method });
     // The kitchen's tickets for what it had not had yet, through the print hub or printed here.
     kitchenOffline(newDishes(cart, currentTab ? sentLines : []), {
       ref: body.clientRef, label, tableName: fulfillment === 'dine_in' && selectedTable ? selectedTable.name : '', waiterName: fulfillment === 'dine_in' && selectedWaiter ? selectedWaiter.name : '',
@@ -1497,8 +1498,8 @@ export default function RestaurantPosPage() {
       items: bill.lines.map((l) => ({ name: l.name, qty: l.qty, unitPrice: l.price, gross: l.gross, discount: l.discount, discountName: l.discountSpec ? l.discountSpec.name : null, compReason: l.comp ? l.comp.reason : null, lineTotal: l.net, note: l.note || '', modifiers: l.modifiers || [] })),
       itemsGross: bill.itemsGross, discountTotal: bill.discountTotal, billDiscount: bill.billDiscount ? { name: bill.billDiscountName, amount: bill.billDiscount } : null,
       serviceCharge: bill.serviceCharge, serviceName: bill.serviceName, serviceRate: bill.serviceRate, taxes: bill.taxes, taxTotal: bill.taxTotal, taxIncluded: bill.taxIncluded,
-      subtotal: bill.subtotal, total, paymentMethod: payments.length > 1 ? 'split' : payments[0].method,
-      payments: payments.map((pm) => ({ method: pm.method, currency: pm.currency || 'GHS', amount: pm.amount != null ? Number(pm.amount) : total, tendered: pm.tendered })),
+      subtotal: bill.subtotal, total, paymentMethod: payments.length > 1 ? 'split' : payments[0].method, paymentLabel: payments.length === 1 && payments[0].method === 'other' ? payments[0].label : null,
+      payments: payments.map((pm) => ({ method: pm.method, label: pm.label || '', currency: pm.currency || 'GHS', amount: pm.amount != null ? Number(pm.amount) : total, tendered: pm.tendered })),
       cashTendered: one && one.method === 'cash' && one.tendered != null ? one.tendered : null, change: change != null && change > 0 ? change : null,
       fulfillment, customerName: body.customerName || '', customerPhone: body.customerPhone || '', deliveryAddress: body.deliveryAddress || '',
       tableName: fulfillment === 'dine_in' && selectedTable ? selectedTable.name : null, waiterName: fulfillment === 'dine_in' && selectedWaiter ? selectedWaiter.name : null,
@@ -2027,7 +2028,7 @@ export default function RestaurantPosPage() {
             <div className="pos-receipt-lines pos-receipt-cash">
               {receipt.payments.map((p, i) => (
                 <div key={i} className="pos-receipt-line">
-                  <span>{methodName(p.method)}{p.giftCard ? ' •••• ' + p.giftCard : ''}{p.currency !== 'GHS' ? ' · ' + fmt(p.foreignAmount, p.currency) + ' @ ' + p.rate : ''}{p.tendered != null ? ' · ' + tr('received {amount}', { amount: fmt(p.tendered, p.currency) }) : ''}</span>
+                  <span>{payName(p)}{p.giftCard ? ' •••• ' + p.giftCard : ''}{p.currency !== 'GHS' ? ' · ' + fmt(p.foreignAmount, p.currency) + ' @ ' + p.rate : ''}{p.tendered != null ? ' · ' + tr('received {amount}', { amount: fmt(p.tendered, p.currency) }) : ''}</span>
                   <span>{money(p.amount)}</span>
                 </div>
               ))}
@@ -2051,7 +2052,7 @@ export default function RestaurantPosPage() {
             {receipt.paymentMethod === 'vip' ? tr('Paid from {name}\'s VIP account', { name: receipt.guestName || tr('the customer') })
               : receipt.paymentMethod === 'iou' ? (receipt.iouPaidAt ? tr('IOU, paid {date}', { date: new Date(receipt.iouPaidAt).toLocaleDateString(activeIntlLocale()) }) : tr('IOU: owed by {name}', { name: receipt.guestName || tr('the customer') }))
                 : receipt.paymentMethod === 'split' ? tr('Split payment')
-                  : <>{tr('Paid by')} {methodName(receipt.paymentMethod)}</>}
+                  : <>{tr('Paid by')} {saleWay(receipt)}</>}
             {receipt.vipBalance != null && <><br />{tr('VIP balance left: {amount}', { amount: money(receipt.vipBalance) })}</>}
             {tillSettings.receipt.footer && <><br /><b className="pos-receipt-thanks">{tillSettings.receipt.footer}</b></>}
           </div>
@@ -2073,7 +2074,7 @@ export default function RestaurantPosPage() {
               {receipt.paymentMethod === 'iou' ? tr('{amount} owed by {name}', { amount: money(receipt.total), name: receipt.guestName || tr('the customer') })
                 : receipt.paymentMethod === 'vip' ? tr('{amount} from {name}\'s VIP account', { amount: money(receipt.total), name: receipt.guestName || tr('the customer') })
                   : receipt.paymentMethod === 'split' ? tr('{amount} paid {n} ways', { amount: money(receipt.total), n: (receipt.payments || []).length })
-                    : tr('{amount} paid by {method}', { amount: money(receipt.total), method: methodName(receipt.paymentMethod) })}
+                    : tr('{amount} paid by {method}', { amount: money(receipt.total), method: saleWay(receipt) })}
             </p>
           )}
           {!receipt.reprint && receipt.vipBalance != null && <p className="dk-muted">{tr('VIP balance left: {amount}', { amount: money(receipt.vipBalance) })}</p>}
@@ -2859,7 +2860,7 @@ export default function RestaurantPosPage() {
                     <li key={o.id} className="dk-row">
                       <div className="dk-row-main">
                         <div className="dk-row-title">{o.orderNo} <KitchenTag kitchen={o.kitchen} compact /></div>
-                        <div className="dk-muted dk-row-meta">{[timeOf(o.createdAt), o.fulfillment ? fulfillmentName(o.fulfillment) : null, o.tableName || o.customerName, o.items === 1 ? tr('1 item') : tr('{n} items', { n: o.items }), methodName(o.paymentMethod)].filter(Boolean).join(' · ')}</div>
+                        <div className="dk-muted dk-row-meta">{[timeOf(o.createdAt), o.fulfillment ? fulfillmentName(o.fulfillment) : null, o.tableName || o.customerName, o.items === 1 ? tr('1 item') : tr('{n} items', { n: o.items }), saleWay(o)].filter(Boolean).join(' · ')}</div>
                       </div>
                       <div className="dk-row-side">
                         <div className="dk-row-amount">{money(o.total)}</div>

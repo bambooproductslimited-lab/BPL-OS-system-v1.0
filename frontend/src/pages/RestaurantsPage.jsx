@@ -766,7 +766,7 @@ export default function RestaurantsPage() {
                               <strong className="rs-amount">{money(o.total)}</strong>
                               {o.refunded > 0 && o.status !== 'voided' && <Status tone="warn">{o.refunded >= o.total ? tr('Refunded') : tr('{amount} refunded', { amount: money(o.refunded) })}</Status>}
                               {o.paymentMethod === 'iou' && o.status !== 'voided' && !o.iouPaidAt && <Status tone="warn">{tr('Not paid yet')}</Status>}
-                              {o.status === 'voided' ? <Status tone="bad">{tr('Voided')}</Status> : <span className="rsf-pay" style={{ '--p': PAY_COLOR[o.paymentMethod] || 'var(--rsf-other)' }}><Icon name={PAY_ICON[o.paymentMethod] || 'receipt'} />{codeLabel(o.paymentMethod)}</span>}
+                              {o.status === 'voided' ? <Status tone="bad">{tr('Voided')}</Status> : <span className="rsf-pay" style={{ '--p': PAY_COLOR[o.paymentMethod] || 'var(--rsf-other)' }}><Icon name={PAY_ICON[o.paymentMethod] || 'receipt'} />{o.paymentLabel || codeLabel(o.paymentMethod)}</span>}
                             </span>
                           </button>
                           {canManage && o.status === 'completed' && <span className="rs-row-menu"><RowMenu actions={[{ label: tr('Void'), onClick: () => voidOrder(o), danger: true }]} /></span>}
@@ -1380,7 +1380,7 @@ export default function RestaurantsPage() {
                         {o.status === 'voided' ? <Status tone="bad">{tr('Voided')}</Status>
                           : o.paymentMethod === 'iou' ? (o.iouPaidAt ? <Status tone="good">{tr('IOU paid {date} by {method}', { date: when(o.iouPaidAt), method: o.iouPaidMethod ? codeLabel(o.iouPaidMethod) : '—' })}</Status> : <Status tone="warn">{tr('IOU: not paid yet')}</Status>)
                             : o.paymentMethod === 'vip' ? <Status tone="good">{tr('Paid from the VIP balance')}</Status>
-                              : <Status tone="good">{tr('Paid by {method}', { method: codeLabel(o.paymentMethod).toLowerCase() })}</Status>}
+                              : <Status tone="good">{tr('Paid by {method}', { method: o.paymentLabel || codeLabel(o.paymentMethod).toLowerCase() })}</Status>}
                         {o.refunded > 0 && <Status tone="warn">{tr('{amount} refunded', { amount: money(o.refunded) })}</Status>}
                       </div>
                     </div>

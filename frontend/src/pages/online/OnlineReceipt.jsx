@@ -5,7 +5,8 @@ import { restaurantLogoUrl } from '../../lib/restaurantLogos';
 import { activeIntlLocale, tr } from '../../lib/i18n.jsx';
 import { applyTheme, getInitialTheme } from '../../lib/theme';
 import DeviceLanguage from '../../components/DeviceLanguage';
-import { fmt, methodName } from '../till/tillShared';
+import { fmt } from '../till/tillShared';
+import { payName } from '../till/tillOther';
 import { modsWords, serviceWords } from '../till/tillBill';
 import FeedbackCard from './FeedbackCard';
 import './online.css';
@@ -92,7 +93,7 @@ export default function OnlineReceipt({ token }) {
           <div className="on-rc-paid">
             <h2>{tr('How it was paid')}</h2>
             {r.payments.map((p, i) => (
-              <div key={i}><span>{methodName(p.method)}{p.giftCard ? ' •••• ' + p.giftCard : ''}{p.currency && p.currency !== 'GHS' && p.foreignAmount ? ' · ' + fmt(p.foreignAmount, p.currency) : ''}</span><b>{money(p.amount)}</b></div>
+              <div key={i}><span>{payName(p)}{p.giftCard ? ' •••• ' + p.giftCard : ''}{p.currency && p.currency !== 'GHS' && p.foreignAmount ? ' · ' + fmt(p.foreignAmount, p.currency) : ''}</span><b>{money(p.amount)}</b></div>
             ))}
             {r.change > 0 && <div className="is-change"><span>{tr('Change due')}</span><b>{money(r.change)}</b></div>}
           </div>

@@ -217,3 +217,12 @@
 .fc-row .pos-line-x { grid-area: auto; }
 .fc-qty .input { flex: 1; width: auto; min-width: 0; }
 .fb-score .fb-face { font-size: 54px; opacity: 1; }
+
+/* Other ways of paying (PayDialog): each named one (data-m="other:…") in
+   the same blue as Other; Other asks how it was paid. */
+.pos-methods button[data-m^='other:'] { --m: #0284c7; }
+.pos-methods button[data-m^='other:'] span { overflow-wrap: anywhere; text-align: center; }
+.tl-otherpay { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.tl-otherpay small { font-size: 12.5px; }
+.tl-part-other { min-width: 9em; }
+.pos-methods button[data-m='other'] { --m: #0284c7; }

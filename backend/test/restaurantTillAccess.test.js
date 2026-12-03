@@ -77,7 +77,8 @@ test('with nothing set, everyone is a cashier: sells, keeps tables, runs a drawe
   var p = await access.profile(tok.ama);
   assert.equal(p.role, 'cashier');
   assert.deepEqual([p.can.till, p.can.charge, p.can.keepOpen, p.can.refund, p.can.kds, p.can.approveRefunds], [true, true, true, true, true, false]);
-  assert.deepEqual(p.settings.paymentMethods, ['cash', 'mobile_money', 'alipay', 'wechat', 'vip', 'iou']);
+  assert.deepEqual(p.settings.paymentMethods, ['cash', 'mobile_money', 'alipay', 'wechat', 'vip', 'iou', 'other']);
+  assert.deepEqual(p.settings.otherMethods, ['Bank transfer']);
   assert.deepEqual(p.settings.kitchen, { warnAfter: 10, lateAfter: 20, printReady: false });
   assert.equal(p.settings.receipt.footer, 'Thank you!');
   await assert.rejects(access.openSettings(tok.ama, null, IP), /A manager opens the till settings/);
@@ -110,6 +111,13 @@ test('a manager sets roles, ways of paying, receipts, signing out, waiters and k
   assert.equal(log.length, 1);
   assert.equal(log[0].actor_name, 'Abena Zqs');
   assert.match(log[0].summary, /paymentMethods.*4 people's roles/);
+  // The other ways of paying, named: tidied, each once, at most 8.
+  await assert.rejects(access.saveSettings(tok.ama, { managerPin: PINS.boss, settings: { otherMethods: 'Bank transfer' } }, IP), /List the other ways of paying/);
+  await assert.rejects(access.saveSettings(tok.ama, { managerPin: PINS.boss, settings: { otherMethods: ['x'.repeat(31)] } }, IP), /30 letters/);
+  var named = await access.saveSettings(tok.ama, { managerPin: PINS.boss, settings: { otherMethods: [' Bank  transfer ', 'bank transfer', '', 'Zqs cheque', 'Hubtel', 'A', 'B', 'C', 'D', 'E', 'F'] } }, IP);
+  assert.deepEqual(named.settings.otherMethods, ['Bank transfer', 'Zqs cheque', 'Hubtel', 'A', 'B', 'C', 'D', 'E']);
+  assert.deepEqual(named.settings.paymentMethods, ['cash', 'mobile_money', 'iou'], 'the ways of paying stay as they were');
+  assert.deepEqual((await access.profile(tok.ama)).settings.otherMethods, named.settings.otherMethods);
 
   // A manager signed in opens them with no PIN, and cannot demote themselves.
   tok.kojo = (await login('kojo', 'till')).token;

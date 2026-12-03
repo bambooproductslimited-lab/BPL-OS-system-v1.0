@@ -20,7 +20,9 @@ export function MethodGlyph({ method }) {
       </svg>
     );
   }
-  return <Icon name={{ cash: 'cash', mobile_money: 'phone', vip: 'spark', iou: 'owed', other: 'info', split: 'layers', card: 'card' }[method] || 'cash'} />;
+  // Another way of paying: a bank for a transfer or a cheque, else a receipt.
+  if (typeof method === 'string' && method.indexOf('other:') === 0) return <Icon name={/bank|transfer|cheque|check/i.test(method) ? 'building' : 'receipt'} />;
+  return <Icon name={{ cash: 'cash', mobile_money: 'phone', vip: 'spark', iou: 'owed', other: 'doc', split: 'layers', card: 'card' }[method] || 'cash'} />;
 }
 export const METHOD_LABEL = {
   cash: msg('Cash'), mobile_money: msg('Mobile Money'), alipay: msg('Alipay'), wechat: msg('WeChat Pay'),
@@ -31,7 +33,14 @@ export const METHOD_LABEL = {
   // Mobile Money paid on the customer's phone through Paystack.
   app: msg('Paid on the app'), paystack: msg('Pay by phone')
 };
-export function methodName(m) { return METHOD_LABEL[m] ? tr(METHOD_LABEL[m]) : m; }
+// Another way of paying keeps its name (backend migration 0234): a report's
+// 'other:Bank transfer', or a payment's label.
+export function methodName(m) {
+  if (typeof m === 'string' && m.indexOf('other:') === 0) return m.slice(6);
+  return METHOD_LABEL[m] ? tr(METHOD_LABEL[m]) : m;
+}
+// A named other way's money is that of Other (pay screen: 'other:Bank transfer').
+function baseMethod(m) { return typeof m === 'string' && m.indexOf('other:') === 0 ? 'other' : m; }
 
 // Cedis, and the foreign money a manager can turn on (CNY is shown as RMB).
 // A drawer's money in or out for a customer's account (backend
@@ -62,9 +71,9 @@ export function round2(n) { return Math.round(Number(n) * 100) / 100; }
 // (restaurantTillMoney METHOD_CURRENCIES): Alipay and WeChat Pay in RMB
 // only, Mobile Money in cedis only, cash in cedis or US dollars; VIP and IOU
 // in cedis. Of those, the ones the till takes now (live: liveCurrencies).
-export const METHOD_CURRENCIES = { cash: ['GHS', 'USD'], mobile_money: ['GHS'], alipay: ['CNY'], wechat: ['CNY'], vip: ['GHS'], iou: ['GHS'], gift_card: ['GHS'], card: ['GHS'], app: ['GHS'], paystack: ['GHS'] };
+export const METHOD_CURRENCIES = { cash: ['GHS', 'USD'], mobile_money: ['GHS'], alipay: ['CNY'], wechat: ['CNY'], vip: ['GHS'], iou: ['GHS'], gift_card: ['GHS'], card: ['GHS'], app: ['GHS'], paystack: ['GHS'], other: ['GHS'] };
 export function methodCurrencies(method, live) {
-  const ok = METHOD_CURRENCIES[method] || ['GHS'];
+  const ok = METHOD_CURRENCIES[baseMethod(method)] || ['GHS'];
   return live.filter((c) => ok.includes(c.code));
 }
 

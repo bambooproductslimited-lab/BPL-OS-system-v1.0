@@ -3,6 +3,7 @@ import { posFetch } from '../../lib/posApi';
 import { money } from '../../lib/currency';
 import { tr } from '../../lib/i18n.jsx';
 import { CURRENCY_LABEL, MethodGlyph, fmt, liveCurrencies, methodCurrencies, methodName, round2 } from './tillShared';
+import { otherMethodsOf, wireMethod } from './tillOther';
 import { CardFields, PhonePay } from './CardPay';
 import { cardOk, paidAheadWords } from './tillBill';
 import './fifth.css';
@@ -27,6 +28,9 @@ import './fifth.css';
 // An order paid ahead through Paystack — on the self-order kiosk, or by
 // guests from the table (paidAhead: their part of the bill, with any tip)
 // — is taken with those payments, and what is left another way.
+// Other ways of paying (backend migration 0234): each one the manager named
+// in the settings (Bank transfer…) is a button of its own; "Other" asks the
+// cashier what it was. The name is kept on the payment and the receipt.
 
 const NEEDS_CUSTOMER = { vip: true, iou: true };
 
@@ -34,7 +38,8 @@ export default function PayDialog({ token, title, total: wholeTotal, methods: ti
   const giftOn = !!(settings.giftCards && settings.giftCards.on);
   const phoneOn = !!(settings.card && settings.card.paystack);
   const terminals = (settings.card && settings.card.terminals) || [];
-  const methods = tillMethods.concat(giftOn ? ['gift_card'] : [], phoneOn ? ['paystack'] : []);
+  const methods = tillMethods.flatMap((m) => (m === 'other' ? otherMethodsOf(settings).concat(['other']) : [m])).concat(giftOn ? ['gift_card'] : [], phoneOn ? ['paystack'] : []);
+  const [otherSaid, setOtherSaid] = useState(''); // "Other": what it was
   const [card, setCard] = useState({ brand: 'Visa', entry: 'tap', last4: '', ref: '', terminal: terminals[0] || '' });
   const [phonePaid, setPhonePaid] = useState(null);
   const tips = settings.tips && settings.tips.on ? settings.tips : null;
@@ -129,6 +134,7 @@ export default function PayDialog({ token, title, total: wholeTotal, methods: ti
     if (!(a > 0)) return tr('Give it an amount.');
     if (!allowed(p.method)) return p.method === 'vip' ? tr('Needs a customer with a VIP account.') : tr('Needs a customer with an IOU account.');
     if (p.method === 'gift_card' && String(p.code || '').replace(/\D/g, '').length !== 16) return tr('Type the 16-digit number on the gift card.');
+    if (p.method === 'other' && !String(p.label || '').trim()) return tr('Say how it was paid.');
     if (p.method === 'cash' && p.tendered !== '') {
       const owes = p.currency === 'GHS' ? a : round2(a / rateOf(p.currency));
       if (Number(p.tendered) < owes) return tr('Less than this part.');
@@ -139,7 +145,8 @@ export default function PayDialog({ token, title, total: wholeTotal, methods: ti
 
   const singleOk = !split && allowed(method) && !(method === 'cash' && changeCedis !== null && changeCedis < 0) && !vipShort && !iouOver && !(mode === 'dish' && !(picked > 0))
     && !(method === 'gift_card' && (!gift || giftShort)) && !(tip > 0 && method === 'iou')
-    && !(method === 'card' && !cardOk(card)) && !(method === 'paystack' && !(phonePaid && Math.abs(phonePaid.amount - total) < 0.005));
+    && !(method === 'card' && !cardOk(card)) && !(method === 'paystack' && !(phonePaid && Math.abs(phonePaid.amount - total) < 0.005))
+    && !(method === 'other' && !otherSaid.trim());
   // The rest of the bill another way, after what is left on the card.
   function splitWithCard() {
     const onCard = round2(Math.min(gift.balance, total));
@@ -161,11 +168,11 @@ export default function PayDialog({ token, title, total: wholeTotal, methods: ti
   function complete() {
     if (ahead.length) { completeAhead(); return; }
     if (method === 'paystack') { onComplete([{ paystackRef: phonePaid.reference }], null, tip); return; }
-    const one = [{ method: method, currency: currency, tendered: method === 'cash' && given !== '' ? Number(given) : undefined, code: method === 'gift_card' ? gift.code : undefined,
+    const one = [{ ...wireMethod(method, otherSaid), currency: currency, tendered: method === 'cash' && given !== '' ? Number(given) : undefined, code: method === 'gift_card' ? gift.code : undefined,
       card: method === 'card' ? { brand: card.brand, entry: card.entry, last4: card.last4 || undefined, ref: card.ref || undefined, terminal: card.terminal || undefined } : undefined }];
     if (mode === 'dish') { onComplete(one, Object.keys(pick).filter((k) => pick[k] > 0).map((k) => ({ key: k, qty: pick[k] })), tip); return; }
     if (split) {
-      onComplete(parts.map((p) => ({ method: p.method, currency: p.currency, amount: round2(p.amount), tendered: p.method === 'cash' && p.tendered !== '' ? Number(p.tendered) : undefined,
+      onComplete(parts.map((p) => ({ ...wireMethod(p.method, p.label), currency: p.currency, amount: round2(p.amount), tendered: p.method === 'cash' && p.tendered !== '' ? Number(p.tendered) : undefined,
         code: p.method === 'gift_card' ? String(p.code || '').replace(/\D/g, '') : undefined })), null, tip);
     } else {
       onComplete(one, null, tip);
@@ -315,6 +322,14 @@ export default function PayDialog({ token, title, total: wholeTotal, methods: ti
               </p>
             )}
             {method === 'card' && <CardFields terminals={terminals} value={card} onChange={setCard} />}
+            {method === 'other' && (
+              <div className="tl-otherpay">
+                <label htmlFor="tl-other-said" className="pos-big-label">{tr('How was it paid?')}</label>
+                <input id="tl-other-said" className="input pos-big-input" maxLength={40} autoFocus autoComplete="off" value={otherSaid}
+                  onChange={(e) => setOtherSaid(e.target.value)} placeholder={tr('e.g. Bank transfer, cheque, Hubtel')} />
+                <small className="dk-muted">{tr('Printed on the receipt and counted under this name in the reports. A manager can add it as a button in the till settings.')}</small>
+              </div>
+            )}
             {method === 'paystack' && <PhonePay token={token} amount={total} paid={phonePaid} onPaid={setPhonePaid} onReset={() => setPhonePaid(null)} />}
             {method === 'gift_card' && (
               <div className="tl-giftpay">
@@ -376,6 +391,7 @@ export default function PayDialog({ token, title, total: wholeTotal, methods: ti
                       </select>
                     ) : p.currency !== 'GHS' && <span className="tl-part-cur is-fixed">{CURRENCY_LABEL[p.currency]}</span>}
                     <input className="input tl-part-amt" type="number" min="0" step="0.01" inputMode="decimal" value={p.amount} onChange={(e) => setPart(i, { amount: e.target.value })} aria-label={tr('Amount in cedis')} placeholder="0.00" />
+                    {p.method === 'other' && <input className="input tl-part-given tl-part-other" maxLength={40} value={p.label || ''} onChange={(e) => setPart(i, { label: e.target.value })} placeholder={tr('How was it paid?')} aria-label={tr('How was it paid?')} />}
                     {p.method === 'gift_card' && <input className="input tl-part-given" inputMode="numeric" value={p.code || ''} onChange={(e) => setPart(i, { code: e.target.value.replace(/[^\d ]/g, '').slice(0, 19) })} placeholder={tr('Card number')} aria-label={tr('The number on the gift card')} />}
                     {left > 0.004 && <button type="button" className="pos-link" onClick={() => setPart(i, { amount: String(round2(a + left)) })}>{tr('+ the rest')}</button>}
                     {p.currency !== 'GHS' && a > 0 && <small className="tl-part-fx">= {fmt(round2(a / r), p.currency)}</small>}

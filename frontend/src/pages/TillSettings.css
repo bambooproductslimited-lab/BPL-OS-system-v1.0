@@ -718,3 +718,16 @@
 }
 :root[data-theme='dark'] .ts-guests-bubble p { color: #dcfce7; background: #14532d; }
 :root[data-theme='dark'] .ts-lo-pts, :root[data-theme='dark'] .sr-tips .sr-x-list b { color: #fbbf24; }
+
+/* Other ways of paying (OtherWays): the names the till shows as buttons. */
+.ts-other-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 0; padding: 0; list-style: none; }
+.ts-other-list li { display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 5px; border-radius: 999px; background: var(--pos-card); border: 1px solid #0284c7; box-shadow: 0 0 0 1px #0284c7; font-weight: 700; font-size: 14px; }
+.ts-other-list li.is-empty { padding: 6px 12px; border-color: var(--pos-line); box-shadow: none; font-weight: 500; }
+.ts-other-ico { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; background: #0284c7; }
+.ts-other-ico .dk-icon { width: 15px; height: 15px; }
+.ts-other-x { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; font: inherit; font-size: 18px; line-height: 1; color: var(--color-text-muted); background: none; border: 0; border-radius: 50%; cursor: pointer; }
+.ts-other-x:hover { color: #b91c1c; background: color-mix(in srgb, #ef4444 12%, transparent); }
+.ts-other-add { display: flex; gap: 8px; max-width: 460px; }
+.ts-other-add .input { flex: 1; min-width: 0; }
+.ts-other-why { color: #b91c1c; font-weight: 600; }
+.sr [data-m='other'], .sr [data-m^='other:'] { --m: #0284c7; }

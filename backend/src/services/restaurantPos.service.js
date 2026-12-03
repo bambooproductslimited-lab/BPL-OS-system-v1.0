@@ -165,6 +165,8 @@ function rowToOrder(order, items, payments) {
   return {
     id: order.id, companyId: order.company_id, orderNo: order.order_no, cashierId: order.cashier_id,
     subtotal: Number(order.subtotal), total: Number(order.total), paymentMethod: order.payment_method,
+    // Another way of paying (migration 0234): what it was, e.g. Bank transfer.
+    paymentLabel: order.payment_method === 'other' && payments[0] ? payments[0].label || null : null,
     itemsGross: itemsGross, discountTotal: Number(order.discount_total || 0), serviceCharge: Number(order.service_charge || 0),
     serviceName: adj.service ? adj.service.name : null, serviceRate: adj.service ? adj.service.rate : 0, serviceOff: !!adj.serviceOff,
     billDiscount: adj.discount ? { name: adj.discount.name, amount: adj.discount.amount, by: adj.discount.by } : null,
@@ -1308,7 +1310,8 @@ async function publicReceipt(tok) {
     itemsGross: full.itemsGross, discountTotal: full.discountTotal, billDiscount: full.billDiscount ? { name: full.billDiscount.name, amount: full.billDiscount.amount } : null,
     subtotal: full.subtotal, serviceCharge: full.serviceCharge, serviceName: full.serviceName, serviceRate: full.serviceRate,
     taxes: full.taxes, taxTotal: full.taxTotal, taxIncluded: full.taxIncluded, total: full.total,
-    paymentMethod: o.payment_method, payments: paid.map(function (x) { return { method: x.method, amount: x.amount, currency: x.currency, foreignAmount: x.foreignAmount, rate: x.rate, tendered: x.tendered, giftCard: x.giftCard || null }; }),
+    paymentMethod: o.payment_method, paymentLabel: o.payment_method === 'other' && paid[0] ? paid[0].label || null : null,
+    payments: paid.map(function (x) { return { method: x.method, amount: x.amount, currency: x.currency, foreignAmount: x.foreignAmount, rate: x.rate, tendered: x.tendered, giftCard: x.giftCard || null, label: x.label || '' }; }),
     change: full.change, refunded: Number(o.refunded_total), refunds: refunds, tip: Number(o.tip || 0),
     points: o.points_earned || o.points_used ? { earned: o.points_earned || 0, used: o.points_used || 0 } : null,
     footer: settings.receipt.footer || '', extra: settings.receipt.extra || ''
@@ -1344,6 +1347,7 @@ async function shiftSummary(token) {
   var orders = (await pool.query('SELECT count(*)::int AS n, coalesce(sum(o.total - o.refunded_total), 0) AS total FROM restaurant_orders o WHERE ' + WHERE, args)).rows[0];
   var recent = (await pool.query(
     'SELECT o.id, o.order_no, o.total, o.refunded_total, o.payment_method, o.created_at, o.fulfillment, o.customer_name, t.name AS table_name, ' +
+    "  (SELECT p.label FROM restaurant_order_payments p WHERE p.order_id = o.id AND p.method = 'other' ORDER BY p.sort_order LIMIT 1) AS payment_label, " +
     '  (SELECT sum(qty) FROM restaurant_order_items i WHERE i.order_id = o.id) AS items ' +
     'FROM restaurant_orders o LEFT JOIN restaurant_tables t ON t.id = o.table_id WHERE ' + WHERE + ' ORDER BY o.created_at DESC LIMIT 8', args)).rows;
   out.byMethod = byMethod.map(function (r) { return { method: r.payment_method, orders: r.n, total: Math.round(Number(r.total) * 100) / 100 }; });
@@ -1351,7 +1355,7 @@ async function shiftSummary(token) {
   out.sales = Math.round(Number(orders.total) * 100) / 100;
   var st = await kitchen.statusOf(pool, session.posCompanyId, 'order_id', recent.map(function (r) { return r.id; }));
   out.recent = recent.map(function (r) {
-    return { id: r.id, orderNo: r.order_no, total: Number(r.total), refunded: Number(r.refunded_total), paymentMethod: r.payment_method, createdAt: r.created_at,
+    return { id: r.id, orderNo: r.order_no, total: Number(r.total), refunded: Number(r.refunded_total), paymentMethod: r.payment_method, paymentLabel: r.payment_label || null, createdAt: r.created_at,
       tableName: r.table_name || null, fulfillment: r.fulfillment || '', customerName: r.customer_name || '', items: Number(r.items || 0), kitchen: st[r.id] || null };
   });
   // Refunds, IOUs paid and VIP top-ups handled on this drawer.
@@ -1411,6 +1415,7 @@ async function listOrders(ctx, companyId, opts) {
   var res = await pool.query(
     'SELECT o.*, e.first_name, e.last_name, t.name AS table_name, w.first_name AS waiter_first_name, w.last_name AS waiter_last_name, ' +
     'g.name AS guest_name, count(*) OVER() AS total_count, ' +
+    "  (SELECT p.label FROM restaurant_order_payments p WHERE p.order_id = o.id AND p.method = 'other' ORDER BY p.sort_order LIMIT 1) AS payment_label, " +
     "coalesce(sum(o.total - o.refunded_total) FILTER (WHERE o.status = 'completed') OVER(), 0) AS revenue_total, count(*) FILTER (WHERE o.status = 'voided') OVER() AS voided_count " +
     'FROM restaurant_orders o JOIN employees e ON e.id = o.cashier_id ' +
     'LEFT JOIN restaurant_tables t ON t.id = o.table_id LEFT JOIN employees w ON w.id = o.waiter_id LEFT JOIN restaurant_guests g ON g.id = o.guest_id ' +
@@ -1425,7 +1430,7 @@ async function listOrders(ctx, companyId, opts) {
       return {
         id: r.id, companyId: r.company_id, orderNo: r.order_no, cashierName: r.first_name + ' ' + r.last_name,
         tableName: r.table_name, waiterName: r.waiter_first_name ? r.waiter_first_name + ' ' + r.waiter_last_name : null, guestName: r.guest_name,
-        subtotal: Number(r.subtotal), total: Number(r.total), refunded: Number(r.refunded_total), paymentMethod: r.payment_method, status: r.status, createdAt: r.created_at,
+        subtotal: Number(r.subtotal), total: Number(r.total), refunded: Number(r.refunded_total), paymentMethod: r.payment_method, paymentLabel: r.payment_label || null, status: r.status, createdAt: r.created_at,
         iouPaidAt: r.iou_paid_at || null
       };
     }),
@@ -1456,7 +1461,7 @@ async function getOrder(ctx, id) {
     id: order.id, companyId: order.company_id, orderNo: order.order_no, cashierName: order.first_name + ' ' + order.last_name,
     tableName: order.table_name, waiterName: order.waiter_first_name ? order.waiter_first_name + ' ' + order.waiter_last_name : null,
     guestName: order.guest_name, guestPhone: order.guest_phone,
-    subtotal: Number(order.subtotal), total: Number(order.total), paymentMethod: order.payment_method, status: order.status, createdAt: order.created_at,
+    subtotal: Number(order.subtotal), total: Number(order.total), paymentMethod: order.payment_method, paymentLabel: full.paymentLabel, status: order.status, createdAt: order.created_at,
     items: full.items,
     itemsGross: full.itemsGross, discountTotal: full.discountTotal, serviceCharge: full.serviceCharge, serviceName: full.serviceName, serviceRate: full.serviceRate,
     billDiscount: full.billDiscount, taxes: full.taxes, taxTotal: full.taxTotal, taxIncluded: full.taxIncluded,
