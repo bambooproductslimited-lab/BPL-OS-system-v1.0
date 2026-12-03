@@ -326,7 +326,8 @@ async function createCreditNote(ctx, id, p) {
 // Every payment on a booking's bills — its rent and deposit, utilities,
 // service charge, repairs — oldest first, with its receipt, and for one
 // reversed as recorded by mistake, who reversed it, when and why; the line
-// that reverses one is left off (it is shown with the payment it cancels).
+// that reverses one is left off (it is shown with the payment it cancels),
+// and so are refunds (bookingRefunds).
 // GET /poki/bookings/:id/payments, for the booking's window.
 async function bookingPayments(ctx, bookingId) {
   poki.canRead(ctx);
@@ -339,11 +340,12 @@ async function bookingPayments(ctx, bookingId) {
     'SELECT pm.id, pm.date, pm.amount, pm.currency, pm.method, pm.reference, pm.source, pm.reversed_at, pm.reversal_reason, ' +
     '  i.id AS invoice_id, i.invoice_no, i.doc_kind, i.status AS invoice_status, i.balance_due, ' +
     "  e.first_name || ' ' || e.last_name AS received_by_name, rv.first_name || ' ' || rv.last_name AS reversed_by_name, " +
-    '  r.receipt_no, r.cancelled_at AS receipt_cancelled_at ' +
+    '  r.receipt_no, r.cancelled_at AS receipt_cancelled_at, ' +
+    "  EXISTS (SELECT 1 FROM payments x WHERE x.invoice_id = i.id AND x.source = 'refund') AS refunded_on_bill " +
     'FROM payments pm JOIN invoices i ON i.id = pm.invoice_id ' +
     'LEFT JOIN employees e ON e.id = pm.received_by LEFT JOIN employees rv ON rv.id = pm.reversed_by ' +
     'LEFT JOIN receipts r ON r.payment_id = pm.id ' +
-    "WHERE i.poki_booking_id = $1 AND i.company_id = $2 AND pm.source <> 'reversal' " +
+    "WHERE i.poki_booking_id = $1 AND i.company_id = $2 AND pm.source NOT IN ('reversal', 'refund') " +
     'ORDER BY pm.date, i.invoice_no, pm.id', [bookingId, companyId]);
   return res.rows.map(function (r) {
     var amount = Number(r.amount);
@@ -354,10 +356,57 @@ async function bookingPayments(ctx, bookingId) {
       receiptNo: r.receipt_no || null, receiptCancelled: !!r.receipt_cancelled_at,
       refund: r.source === 'refund',
       reversed: r.reversed_at ? { at: r.reversed_at, byName: r.reversed_by_name || '', reason: r.reversal_reason || '' } : null,
-      // Whether it may be reversed: a payment received by hand on a live bill.
-      canReverse: !r.reversed_at && amount > 0 && (r.source === 'manual') && r.invoice_status !== 'void'
+      // Whether it may be reversed: a payment received by hand on a live bill
+      // nothing was refunded from (that money did come in).
+      canReverse: !r.reversed_at && amount > 0 && (r.source === 'manual') && r.invoice_status !== 'void' && !r.refunded_on_bill
     };
   });
+}
+
+// A booking's bills and the refunds made on them, for its window's Refunds
+// (GET /poki/bookings/:id/refunds). Each bill: what it charges, what was
+// taken off it (credit notes), paid, still owed — and what could be given
+// back: what was paid on it, and what was paid over what it charges.
+// Each refund: its credit note — what it took off the bill (charging less:
+// leaving early, a price agreed down) and what it paid back, how, and why.
+// A refund is made as a credit note on the bill
+// (POST /poki/invoices/:id/credit-notes, creditNotes.service): one rule for
+// every refund, the invoice and the money always agreeing. The deposit
+// given back at the end is on the booking itself (refundDeposit).
+async function bookingRefunds(ctx, bookingId) {
+  poki.canRead(ctx);
+  var companyId = await poki.pokiCompanyId();
+  var b = (await pool.query(
+    'SELECT l.id FROM poki_bookings l JOIN poki_units u ON u.id = l.unit_id JOIN poki_properties p ON p.id = u.property_id WHERE l.id = $1 AND p.company_id = $2',
+    [bookingId, companyId])).rows[0];
+  if (!b) fail('notfound', 'Booking not found.');
+  var r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
+  var bills = (await pool.query(
+    "SELECT id, invoice_no, doc_kind, currency, grand_total, credit_total, amount_paid, balance_due, issued_at FROM invoices " +
+    "WHERE poki_booking_id = $1 AND company_id = $2 AND status <> 'void' ORDER BY issued_at, invoice_no", [bookingId, companyId])).rows.map(function (r) {
+    var creditable = Math.max(0, r2(Number(r.grand_total) - Number(r.credit_total)));
+    var paid = r2(r.amount_paid);
+    return {
+      id: r.id, invoiceNo: r.invoice_no, docKind: r.doc_kind, currency: r.currency,
+      grandTotal: Number(r.grand_total), creditTotal: Number(r.credit_total), amountPaid: paid, balanceDue: Number(r.balance_due),
+      creditable: creditable, overpaid: Math.max(0, r2(paid - creditable))
+    };
+  });
+  var refunds = (await pool.query(
+    'SELECT n.id, n.credit_no, n.created_at, n.amount, n.refund_amount, n.reason, n.currency, i.id AS invoice_id, i.invoice_no, i.doc_kind, ' +
+    "  pm.method AS refund_method, pm.reference AS refund_reference, pm.date AS refund_date, e.first_name || ' ' || e.last_name AS by_name " +
+    'FROM credit_notes n JOIN invoices i ON i.id = n.invoice_id ' +
+    'LEFT JOIN payments pm ON pm.id = n.refund_payment_id LEFT JOIN employees e ON e.id = n.created_by ' +
+    'WHERE i.poki_booking_id = $1 AND i.company_id = $2 ORDER BY n.created_at', [bookingId, companyId])).rows.map(function (r) {
+    return {
+      id: r.id, creditNo: r.credit_no, at: r.created_at,
+      date: r.refund_date ? String(r.refund_date instanceof Date ? r.refund_date.toISOString() : r.refund_date).slice(0, 10) : String(new Date(r.created_at).toISOString()).slice(0, 10),
+      taken: Number(r.amount), refunded: Number(r.refund_amount), currency: r.currency, reason: r.reason || '',
+      method: r.refund_method || null, reference: r.refund_reference || '', byName: r.by_name || '',
+      invoiceId: r.invoice_id, invoiceNo: r.invoice_no, docKind: r.doc_kind
+    };
+  });
+  return { bills: bills, refunds: refunds };
 }
 
 // Reversing a payment recorded by mistake on one of Poki's bills
@@ -373,7 +422,7 @@ async function reversePayment(ctx, paymentId, p) {
 }
 
 module.exports = {
-  bookingPayments: bookingPayments, reversePayment: reversePayment,
+  bookingPayments: bookingPayments, reversePayment: reversePayment, bookingRefunds: bookingRefunds,
   remove: remove,
   get: get, recordPayment: recordPayment, voidInvoice: voidInvoice,
   listCreditNotes: listCreditNotes, createCreditNote: createCreditNote,

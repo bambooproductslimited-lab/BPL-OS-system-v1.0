@@ -3,7 +3,10 @@
 // The payment stays on record marked reversed, a reversal line cancels it on
 // the same day, its receipt is cancelled, the booking owes its rent again and
 // its deposit is no longer held; and a Poki manager may do it without
-// Bamboo Products' invoice permission (migration 0233). Own records (ZQPR).
+// Bamboo Products' invoice permission (migration 0233). And refunds, money
+// that did come in going back (bookingRefunds; made as credit notes): the
+// booking's bills with what can go back, each refund with what it took off
+// and paid back; refunds kept out of the payments list. Own records (ZQPR).
 var test = require('node:test');
 var assert = require('node:assert/strict');
 var { pool } = require('../src/db/pool');
@@ -88,4 +91,28 @@ test('the tenant then pays: it counts as usual', async function () {
   assert.deepEqual([b.balanceTotal, b.paidTotal], [2500, 1000]);
   var list = await pokiInvoices.bookingPayments(boss, booking.id);
   assert.deepEqual(list.map(function (p) { return [p.amount, !!p.reversed, p.canReverse]; }), [[3500, true, false], [1000, false, true]]);
+});
+
+test('refunds: charging them less pays back what was paid over; listed apart from payments', async function () {
+  // Now 1000 paid of 3500. Leaving early: 3000 off the bill — 2500 of it clears what they owed, 500 goes back.
+  var before = await pokiInvoices.bookingRefunds(boss, booking.id);
+  var bill = before.bills.find(function (b) { return b.id === inv.id; });
+  assert.deepEqual([bill.creditable, bill.amountPaid, bill.balanceDue, bill.overpaid], [3500, 1000, 2500, 0]);
+  assert.deepEqual(before.refunds, []);
+  await assert.rejects(pokiInvoices.createCreditNote(nobody, inv.id, { amount: 100, reason: 'x' }), function (e) { return e.code === 'forbidden'; });
+
+  var made = await pokiInvoices.createCreditNote(pokiOnly, inv.id, { amount: 3000, refundAmount: 500, refundMethod: 'mobile_money', refundReference: 'ZQ-MOMO-1', reason: 'Leaving early: 2 months not used' });
+  assert.deepEqual([made.invoice.balanceDue, made.creditNote.refundAmount], [0, 500]);
+  var after = await pokiInvoices.bookingRefunds(boss, booking.id);
+  assert.equal(after.refunds.length, 1);
+  var r = after.refunds[0];
+  assert.deepEqual([r.taken, r.refunded, r.method, r.reference, r.reason, r.invoiceNo, r.date], [3000, 500, 'mobile_money', 'ZQ-MOMO-1', 'Leaving early: 2 months not used', inv.invoice_no, day(0)]);
+  var b = await poki.getBooking(boss, booking.id);
+  assert.deepEqual([b.balanceTotal, b.paidTotal], [0, 500], 'nothing owed; 1000 paid less 500 given back');
+
+  var pays = await pokiInvoices.bookingPayments(boss, booking.id);
+  assert.ok(pays.every(function (p) { return !p.refund && p.amount > 0; }), 'the refund is not in the payments list');
+  var p1000 = pays.find(function (p) { return p.amount === 1000; });
+  assert.equal(p1000.canReverse, false, 'money went back from its bill: not offered for reversing');
+  await assert.rejects(pokiInvoices.reversePayment(pokiOnly, p1000.id, { reason: 'x' }), function (e) { return e.code === 'conflict'; }, 'a payment partly refunded is not reversed');
 });

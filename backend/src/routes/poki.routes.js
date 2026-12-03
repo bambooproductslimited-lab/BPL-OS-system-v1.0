@@ -253,6 +253,10 @@ router.post('/invoices/cleanup', async function (req, res, next) {
 router.get('/bookings/:id/payments', async function (req, res, next) {
   try { res.json(await pokiInvoices.bookingPayments(req.ctx, req.params.id)); } catch (e) { next(e); }
 });
+// A booking's bills and the refunds made on them (made as credit notes).
+router.get('/bookings/:id/refunds', async function (req, res, next) {
+  try { res.json(await pokiInvoices.bookingRefunds(req.ctx, req.params.id)); } catch (e) { next(e); }
+});
 // A payment recorded by mistake, reversed: the tenant owes it again ({ reason }).
 router.post('/payments/:id/reverse', async function (req, res, next) {
   try { res.json(await pokiInvoices.reversePayment(req.ctx, req.params.id, req.body)); } catch (e) { next(e); }

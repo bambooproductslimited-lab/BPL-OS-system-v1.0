@@ -17,6 +17,7 @@ import './PokiRentals.css';
 import { LeaseBar, PkBanner } from './PokiFun';
 import PokiMoveDialog from './PokiMoveDialog';
 import PokiBookingPayments from './PokiBookingPayments';
+import PokiBookingRefunds from './PokiBookingRefunds';
 import { bookingPay } from '../lib/pokiPay.js';
 
 // Bookings — who occupies which unit, for how long, on what terms. A booking
@@ -167,6 +168,7 @@ export default function PokiBookingsPage() {
   const [view, setView] = useState(() => readPref('bos.pokiBookingsView', 'cards'));
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(null); // booking id
+  const [moneyV, setMoneyV] = useState(0); // bumped when a payment is reversed or a refund made: the window's lists read again
 
   const [dialog, setDialog] = useState(null); // 'booking' | 'deposit' | 'refund' | 'renew' | 'end' | 'agreement'
   const [editId, setEditId] = useState(null);
@@ -632,7 +634,8 @@ export default function PokiBookingsPage() {
             <ul className="rs-lines">
               <li><span /><span>{tr('Rent for the term')}</span><strong>{money(cur.rentTotal, cur.currency)}</strong></li>
               <li><span /><span>{tr('Invoiced — rent, deposit and any charges')}</span><strong>{money(cur.invoicedTotal || 0, cur.currency)}</strong></li>
-              <li><span>−</span><span>{tr('Paid')}</span><strong>{money(cur.paidTotal || 0, cur.currency)}</strong></li>
+              {cur.creditedTotal > 0 && <li><span>−</span><span>{tr('Taken off — charged less (credit notes)')}</span><strong>{money(cur.creditedTotal, cur.currency)}</strong></li>}
+              <li><span>−</span><span>{cur.creditedTotal > 0 ? tr('Paid, less money given back') : tr('Paid')}</span><strong>{money(cur.paidTotal || 0, cur.currency)}</strong></li>
               <li className="rs-total"><span>=</span><span>{tr('Still to pay')}</span><strong className={cur.balanceTotal > 0 ? 'pk-owe' : ''}>{money(cur.balanceTotal || 0, cur.currency)}</strong></li>
             </ul>
             <dl className="tl-facts">
@@ -657,7 +660,8 @@ export default function PokiBookingsPage() {
                 ? tr('Nothing has been billed on this booking, so it shows nothing owed — not because it was paid. Press Edit, then Save, to bill its rent of {amount}.', { amount: money(cur.rentTotal, cur.currency) })
                 : tr('Its rent is set at {amount}, so nothing is billed and nothing shows as owed — not because it was paid. Press Edit and put in the rent: its invoice follows.', { amount: money(0, cur.currency) })}</p>
             )}
-            <PokiBookingPayments bookingId={cur.id} canManage={canManage} onReversed={(r) => { setToast(tr('Payment reversed: {tenant} owes {amount} again on {invoiceNo}.', { tenant: cur.tenantName, amount: money(r.amount, r.currency), invoiceNo: r.invoiceNo })); load(); }} />
+            <PokiBookingPayments bookingId={cur.id} canManage={canManage} version={moneyV} onReversed={(r) => { setToast(tr('Payment reversed: {tenant} owes {amount} again on {invoiceNo}.', { tenant: cur.tenantName, amount: money(r.amount, r.currency), invoiceNo: r.invoiceNo })); setMoneyV((v) => v + 1); load(); }} />
+            <PokiBookingRefunds booking={cur} canManage={canManage} version={moneyV} onRefunded={() => { setMoneyV((v) => v + 1); load(); }} />
             {cur.notes && <p className="tl-notes">{cur.notes}</p>}
             <div className="dialog-actions tl-actions">
               <button type="button" className="btn btn-secondary" onClick={() => openAgreement(cur)}>{tr('Agreement')}</button>

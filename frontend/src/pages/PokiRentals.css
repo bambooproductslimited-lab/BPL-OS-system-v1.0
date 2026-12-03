@@ -195,3 +195,23 @@
 .pkpay-error { margin: 0; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); font-size: 13px; font-weight: 600; }
 .pkpay-done { margin: 0; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--color-accent) 10%, transparent); font-size: 13px; font-weight: 600; }
 .tl-stock-row .is-note { font-weight: 700; color: var(--dk-warn, #b45309); }
+
+/* A booking's refunds (PokiBookingRefunds.jsx), under its payments: money
+   that came in going back — charging less, or paid over the bill — and the
+   deposit returned; the form says what the bill and the tenant end up at. */
+.pkref-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pkpay-row.is-refund-row { border-left: 3px solid var(--dk-info, #2a78d6); }
+.pkref-why { margin: 6px 0 0; font-size: 12.5px; color: var(--color-text-muted); }
+.pkref-form { background: color-mix(in srgb, var(--dk-info, #2a78d6) 6%, var(--color-bg-subtle)); }
+.pkref-why-pick { margin: 0; padding: 0; border: 0; display: grid; gap: 6px; }
+.pkref-why-pick legend { margin-bottom: 4px; font-size: 12.5px; font-weight: 700; }
+.pkref-why-pick label { display: flex; gap: 9px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--color-divider); background: var(--color-bg); cursor: pointer; }
+.pkref-why-pick label.is-on { border-color: var(--dk-info, #2a78d6); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dk-info, #2a78d6) 18%, transparent); }
+.pkref-why-pick label.is-off { opacity: .55; cursor: default; }
+.pkref-why-pick input { margin-top: 3px; }
+.pkref-why-pick span { display: grid; gap: 1px; }
+.pkref-why-pick small { color: var(--color-text-muted); font-weight: 400; }
+.pkref-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pkref-bad { color: var(--color-danger); font-weight: 700; }
+.pkref-plan { margin: 0; padding: 8px 10px 8px 26px; border-radius: 8px; background: var(--color-bg); display: grid; gap: 3px; font-size: 12.5px; }
+@media (max-width: 560px) { .pkref-grid { grid-template-columns: minmax(0, 1fr); } }

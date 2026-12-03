@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { Status, fmtDate } from '../components/DashKit';
 import { money } from '../lib/currency';
@@ -11,9 +11,9 @@ import { tr } from '../lib/i18n.jsx';
 // twice, a payment on the wrong tenant — is reversed here, with why: it
 // stays on record marked reversed, its receipt is cancelled, and the tenant
 // owes it again (backend payments.service reverse,
-// POST /poki/payments/:id/reverse). Money that really moved is not
-// reversed: a refund, or a payment made online.
-export default function PokiBookingPayments({ bookingId, canManage, onReversed }) {
+// POST /poki/payments/:id/reverse). Money that really came in and goes
+// back to the tenant is a refund (PokiBookingRefunds.jsx, below it).
+export default function PokiBookingPayments({ bookingId, canManage, version, onReversed }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   const [rev, setRev] = useState(null); // the payment being reversed
@@ -23,6 +23,9 @@ export default function PokiBookingPayments({ bookingId, canManage, onReversed }
 
   const load = useCallback(() => api.get('/poki/bookings/' + bookingId + '/payments').then(setList).catch((e) => setError(e.message)), [bookingId]);
   useEffect(() => { setList(null); setRev(null); setDone(null); load(); }, [load]);
+  // Something else changed the money (a refund): read it again.
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } load(); }, [version, load]);
 
   async function reverse(e) {
     e.preventDefault();
@@ -53,7 +56,7 @@ export default function PokiBookingPayments({ bookingId, canManage, onReversed }
                   <span className="dk-muted tl-small">{codeLabel(p.docKind)} {p.invoiceNo}{p.receiptNo ? ' · ' + tr('receipt {no}', { no: p.receiptNo }) + (p.receiptCancelled ? ' (' + tr('cancelled') + ')' : '') : ''}</span>
                 </span>
                 <span className="pkpay-side">
-                  {p.reversed ? <Status tone="bad">{tr('Reversed')}</Status> : p.refund ? <Status tone="info">{tr('Refund')}</Status> : <Status tone="good">{tr('Received')}</Status>}
+                  {p.reversed ? <Status tone="bad">{tr('Reversed')}</Status> : <Status tone="good">{tr('Received')}</Status>}
                   {canManage && p.canReverse && !(rev && rev.id === p.id) && (
                     <button type="button" className="btn btn-secondary pkpay-btn" onClick={() => { setRev(p); setReason(''); setDone(null); setError(null); }}>↩ {tr('Reverse…')}</button>
                   )}

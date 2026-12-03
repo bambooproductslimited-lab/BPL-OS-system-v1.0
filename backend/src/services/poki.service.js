@@ -614,6 +614,8 @@ function rowToBooking(r) {
     rentInvoiced: r.rent_invoiced_total != null ? Number(r.rent_invoiced_total) : undefined,
     freeDays: Number(r.duration_days) > 0 && !(Number(r.daily_rate) > 0),
     paidTotal: r.paid_total != null ? Number(r.paid_total) : undefined,
+    // Taken off its bills by credit notes (charging less: leaving early, a price agreed down).
+    creditedTotal: r.credited_total != null ? Number(r.credited_total) : undefined,
     balanceTotal: r.balance_total != null ? Number(r.balance_total) : undefined
   };
 }
@@ -627,6 +629,7 @@ var BOOKING_SELECT =
   "       COALESCE(SUM(i.grand_total) FILTER (WHERE i.status <> 'void'), 0) AS invoiced_total, " +
   "       COALESCE(SUM(i.grand_total) FILTER (WHERE i.status <> 'void' AND i.doc_kind = 'rent'), 0) AS rent_invoiced_total, " +
   "       COALESCE(SUM(i.amount_paid) FILTER (WHERE i.status <> 'void'), 0) AS paid_total, " +
+  "       COALESCE(SUM(i.credit_total) FILTER (WHERE i.status <> 'void'), 0) AS credited_total, " +
   "       COALESCE(SUM(i.balance_due) FILTER (WHERE i.status <> 'void'), 0) AS balance_total, " +
   '       (SELECT f.booking_no FROM poki_bookings f WHERE f.id = l.moved_from_id) AS moved_from_no, ' +
   '       (SELECT fu.code FROM poki_bookings f JOIN poki_units fu ON fu.id = f.unit_id WHERE f.id = l.moved_from_id) AS moved_from_unit, ' +
