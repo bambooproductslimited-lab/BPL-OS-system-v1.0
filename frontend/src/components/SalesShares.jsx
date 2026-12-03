@@ -9,10 +9,16 @@ import './SalesShares.css';
 // On the employee's pay, for someone who may manage payroll: their shares,
 // what each came to this pay period so far and the last one, and adding,
 // changing, pausing or taking one away. Saved at once (not with the
-// employee's form). Each pay run pays it for its own dates.
+// employee's form). Each pay run pays it for its own dates, between the
+// days it is counted from and until, when set (backend migration 0236).
 
-const NONE = { id: null, companyId: '', label: '', percent: '', categories: [], menuItemIds: [], startsOn: '', active: true };
-function shortDate(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString(activeIntlLocale(), { day: 'numeric', month: 'short' }) : ''; }
+const NONE = { id: null, companyId: '', label: '', percent: '', categories: [], menuItemIds: [], startsOn: '', endsOn: '', active: true };
+// A day as '5 Nov', with its year when not this year ('4 Nov 2027').
+function shortDate(d) {
+  if (!d) return '';
+  const x = new Date(d + 'T00:00:00');
+  return x.toLocaleDateString(activeIntlLocale(), { day: 'numeric', month: 'short', year: x.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
+}
 function span(p) { return p ? shortDate(p.from) + ' – ' + shortDate(p.to) : ''; }
 // Enter in a box here must not save the employee's form around it.
 function noEnter(e) { if (e.key === 'Enter') e.preventDefault(); }
@@ -53,13 +59,14 @@ function Editor({ start, onSaved, onCancel, employeeId }) {
     return () => { live = false; };
   }, [d.companyId]);
   // What it would have come to, as it is typed.
-  const ready = d.companyId && Number(d.percent) > 0 && Number(d.percent) <= 100 && (d.categories.length || d.menuItemIds.length);
-  const key = JSON.stringify([d.companyId, d.percent, d.categories, d.menuItemIds, d.startsOn]);
+  const badDates = !!(d.startsOn && d.endsOn && d.endsOn < d.startsOn);
+  const ready = d.companyId && Number(d.percent) > 0 && Number(d.percent) <= 100 && (d.categories.length || d.menuItemIds.length) && !badDates;
+  const key = JSON.stringify([d.companyId, d.percent, d.categories, d.menuItemIds, d.startsOn, d.endsOn]);
   useEffect(() => {
     if (!ready) { setPre(null); return undefined; }
     let live = true;
     const t = setTimeout(() => {
-      api.post('/payroll/sales-shares/preview', { companyId: d.companyId, percent: Number(d.percent), categories: d.categories, menuItemIds: d.menuItemIds, startsOn: d.startsOn || null })
+      api.post('/payroll/sales-shares/preview', { companyId: d.companyId, percent: Number(d.percent), categories: d.categories, menuItemIds: d.menuItemIds, startsOn: d.startsOn || null, endsOn: d.endsOn || null })
         .then((r) => live && setPre(r)).catch(() => live && setPre(null));
     }, 350);
     return () => { live = false; clearTimeout(t); };
@@ -80,7 +87,7 @@ function Editor({ start, onSaved, onCancel, employeeId }) {
     setBusy(true); setErr(null);
     try {
       const r = await api.post('/payroll/employees/' + employeeId + '/sales-shares', {
-        id: d.id || undefined, companyId: d.companyId, label: d.label, percent: Number(d.percent), categories: d.categories, menuItemIds: d.menuItemIds, startsOn: d.startsOn || null, active: d.active
+        id: d.id || undefined, companyId: d.companyId, label: d.label, percent: Number(d.percent), categories: d.categories, menuItemIds: d.menuItemIds, startsOn: d.startsOn || null, endsOn: d.endsOn || null, active: d.active
       });
       onSaved(r);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
@@ -146,13 +153,21 @@ function Editor({ start, onSaved, onCancel, employeeId }) {
         </div>
       )}
       <div className="ssh-row is-foot">
-        <div className="field"><label htmlFor="ssh-from">{tr('Counted from (optional)')}</label>
-          <input id="ssh-from" className="input" type="date" value={d.startsOn || ''} onChange={(e) => setD({ ...d, startsOn: e.target.value })} />
+        <div className="ssh-dates">
+          <div className="field"><label htmlFor="ssh-from">{tr('Counted from (optional)')}</label>
+            <input id="ssh-from" className="input" type="date" value={d.startsOn || ''} max={d.endsOn || undefined} onChange={(e) => setD({ ...d, startsOn: e.target.value })} />
+          </div>
+          <div className="field"><label htmlFor="ssh-until">{tr('Counted until (optional)')}</label>
+            <input id="ssh-until" className="input" type="date" value={d.endsOn || ''} min={d.startsOn || undefined} onChange={(e) => setD({ ...d, endsOn: e.target.value })} />
+          </div>
+          <small className="dk-muted">{d.startsOn || d.endsOn ? tr('Pay runs count only the days in between.') : tr('Empty: every pay run counts all its days, from now on.')}</small>
         </div>
         <p className="ssh-pre" role="status">
-          {!ready ? tr('Pick the restaurant, the share and what it is of.')
+          {badDates ? tr('The last day counted is before the first.')
+            : !ready ? tr('Pick the restaurant, the share and what it is of.')
             : !pre ? tr('Working it out…')
               : <>
+                {pre.range && <span className="ssh-range">{tr('From {from} to {to}:', { from: shortDate(pre.range.from), to: shortDate(pre.range.to) })} <Figures f={pre.range} percent={Number(d.percent)} /></span>}
                 <span>{tr('This pay period so far ({days}):', { days: span(pre.thisPeriod) })} <Figures f={pre.thisPeriod} percent={Number(d.percent)} /></span>
                 <span>{tr('Last pay period ({days}):', { days: span(pre.lastPeriod) })} <Figures f={pre.lastPeriod} percent={Number(d.percent)} /></span>
               </>}
@@ -196,17 +211,17 @@ export default function SalesShares({ employeeId, name }) {
       {!data && !err && <p className="dk-muted">{tr('Loading…')}</p>}
       {shares.map((s) => (
         edit && edit.id === s.id ? null : (
-          <div key={s.id} className={'ssh-card' + (s.active ? '' : ' is-paused')}>
+          <div key={s.id} className={'ssh-card' + (s.active && !s.ended ? '' : ' is-paused')}>
             <div className="ssh-card-top">
               <b className="ssh-big">{s.percent}%</b>
               <div className="ssh-card-what">
                 <strong>{s.label || s.name}</strong>
-                <small>{s.companyName}{s.startsOn ? ' · ' + tr('counted from {date}', { date: shortDate(s.startsOn) }) : ''}{s.active ? '' : ' · ' + tr('paused')}</small>
+                <small>{s.companyName}{s.startsOn ? ' · ' + tr('counted from {date}', { date: shortDate(s.startsOn) }) : ''}{s.endsOn ? ' · ' + tr('until {date}', { date: shortDate(s.endsOn) }) : ''}{s.ended ? ' · ' + tr('ended') : !s.active ? ' · ' + tr('paused') : ''}</small>
               </div>
               <div className="ssh-card-btns">
-                <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => setEdit({ ...NONE, ...s, percent: String(s.percent), startsOn: s.startsOn || '' })}>{tr('Change')}</button>
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => setEdit({ ...NONE, ...s, percent: String(s.percent), startsOn: s.startsOn || '', endsOn: s.endsOn || '' })}>{tr('Change')}</button>
                 <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
-                  onClick={() => act(() => api.post('/payroll/employees/' + employeeId + '/sales-shares', { id: s.id, companyId: s.companyId, label: s.label, percent: s.percent, categories: s.categories, menuItemIds: s.menuItemIds, startsOn: s.startsOn, active: !s.active }))}>
+                  onClick={() => act(() => api.post('/payroll/employees/' + employeeId + '/sales-shares', { id: s.id, companyId: s.companyId, label: s.label, percent: s.percent, categories: s.categories, menuItemIds: s.menuItemIds, startsOn: s.startsOn, endsOn: s.endsOn, active: !s.active }))}>
                   {s.active ? tr('Pause') : tr('Resume')}
                 </button>
                 <button type="button" className="btn btn-secondary btn-sm ssh-del" disabled={busy}
@@ -220,6 +235,7 @@ export default function SalesShares({ employeeId, name }) {
               {s.dishes.map((x) => <span key={x.id} className="ssh-chip is-dish">{x.name}</span>)}
             </div>
             <div className="ssh-periods">
+              {s.range && <div className="ssh-range"><small>{s.ended ? tr('All of it') : tr('Since it started')} · {shortDate(s.range.from)} – {shortDate(s.range.to)}</small><Figures f={s.range} percent={s.percent} /></div>}
               <div><small>{tr('This pay period so far')} · {span(s.thisPeriod)}</small><Figures f={s.thisPeriod} percent={s.percent} /></div>
               <div><small>{tr('Last pay period')} · {span(s.lastPeriod)}</small><Figures f={s.lastPeriod} percent={s.percent} /></div>
             </div>

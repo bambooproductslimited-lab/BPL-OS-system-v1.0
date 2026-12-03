@@ -25,7 +25,7 @@
 .ssh-edit { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--color-bg); border: 1px solid var(--color-accent); }
 .ssh-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .6fr) minmax(0, 1.3fr); gap: 10px; align-items: end; }
 .ssh-row .field { margin: 0; }
-.ssh-row.is-foot { grid-template-columns: minmax(0, .8fr) minmax(0, 2fr); align-items: start; }
+.ssh-row.is-foot { grid-template-columns: minmax(0, 1fr); align-items: start; }
 .ssh-pick { display: flex; flex-direction: column; gap: 8px; }
 .ssh-pick-label { font-weight: 700; font-size: 13px; }
 .ssh-cats { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -50,3 +50,11 @@
 @media (max-width: 640px) {
   .ssh-row, .ssh-row.is-foot { grid-template-columns: minmax(0, 1fr); }
 }
+/* Counted from / until (backend migration 0236), and the whole range's figures. */
+.ssh-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 230px)); gap: 8px 12px; align-content: start; }
+.ssh-dates .field { margin: 0; }
+.ssh-dates small { grid-column: 1 / -1; font-size: 12px; }
+.ssh-range { color: var(--color-text); }
+.ssh-pre .ssh-range { padding-bottom: 4px; border-bottom: 1px dashed var(--color-border); }
+.ssh-periods > .ssh-range { background: color-mix(in srgb, #f97316 10%, var(--color-bg-subtle)); }
+@media (max-width: 640px) { .ssh-dates { grid-template-columns: minmax(0, 1fr); } }

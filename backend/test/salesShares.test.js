@@ -171,6 +171,34 @@ test('the connector: the menu with each category\'s sales, then a share set (and
   await shares.remove(boss, chef, now.shares[0].id);
 });
 
+test('between two days: counted from and until; a run outside them pays none of it (migration 0236)', async function () {
+  await assert.rejects(shares.save(boss, chef, Object.assign(RULE(), { startsOn: '2034-04-10', endsOn: '2034-04-09' })), /last day counted is before the first/);
+  var s = await shares.checked(Object.assign(RULE(), { startsOn: '2034-04-01', endsOn: '2034-04-05' }));
+  // Only the 2nd and the 5th: 200 + 72 + 54; the refund on the 15th is after.
+  var f = await shares.figure(pool, s, '2034-03-27', '2034-04-26');
+  assert.deepEqual([f.from, f.to, f.sales, f.refunds, f.base, f.amount], ['2034-04-01', '2034-04-05', 326, 0, 326, 32.6]);
+  // Its whole range, as the employee's record shows it: up to today, so
+  // days still to come count nothing yet (these test sales are in 2034).
+  var pv = await shares.preview(boss, Object.assign(RULE(), { startsOn: '2034-04-01', endsOn: '2034-04-05' }));
+  assert.deepEqual([pv.range.from, pv.range.notYet, pv.range.amount], ['2034-04-01', true, 0]);
+  var saved = await shares.save(boss, chef, Object.assign(RULE(), { startsOn: '2034-04-01', endsOn: '2034-04-05' }));
+  var sh = saved.shares[0];
+  assert.deepEqual([sh.startsOn, sh.endsOn, sh.ended, sh.range.notYet], ['2034-04-01', '2034-04-05', false, true]);
+  // On a payslip for those days, and none on one after it ended.
+  var on = await shares.forSlip(pool, chef, '2034-03-27', '2034-04-26');
+  assert.deepEqual([on.amount, on.lines.length, on.lines[0].from, on.lines[0].to], [32.6, 1, '2034-04-01', '2034-04-05']);
+  var after = await shares.forSlip(pool, chef, '2034-04-27', '2034-05-26');
+  assert.deepEqual([after.amount, after.lines.length], [0, 0]);
+  var before = await shares.forSlip(pool, chef, '2034-02-27', '2034-03-26');
+  assert.deepEqual([before.amount, before.lines.length], [0, 0]);
+  // Ended (until a day gone by): shown as ended.
+  var past = await shares.save(boss, chef, { id: sh.id, companyId: co, percent: 10, categories: ['Zq Sushi'], startsOn: '2020-01-01', endsOn: '2020-01-31' });
+  assert.equal(past.shares[0].ended, true);
+  var log = (await pool.query("SELECT summary FROM audit_logs WHERE action = 'payroll.salesShare' AND entity_id = $1 AND summary LIKE '%2020-01-01%' LIMIT 1", [chef])).rows[0];
+  assert.match(log.summary, /counted from 2020-01-01, until 2020-01-31/);
+  await shares.remove(boss, chef, sh.id);
+});
+
 test('the pay periods around a day: from the 27th, or the 1st', function () {
   assert.deepEqual(shares.periodsAround(27, '2026-12-03'), { current: { from: '2026-11-27', to: '2026-12-03', end: '2026-12-26' }, last: { from: '2026-10-27', to: '2026-11-26' } });
   assert.deepEqual(shares.periodsAround(27, '2026-12-27'), { current: { from: '2026-12-27', to: '2026-12-27', end: '2027-01-26' }, last: { from: '2026-11-27', to: '2026-12-26' } });

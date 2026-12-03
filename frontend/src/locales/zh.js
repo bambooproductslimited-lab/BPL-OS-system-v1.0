@@ -19495,4 +19495,10 @@ export default {
   "sales {amount}": "销售额 {amount}",
   "this person": "此人",
   "{percent}% of {name} sales ({base})": "{name}销售额（{base}）的 {percent}%",
+  "Counted until (optional)": "截止日期（可选）",
+  "Empty: every pay run counts all its days, from now on.": "留空：从现在起，每次发薪都计算其全部天数。",
+  "From {from} to {to}:": "{from} 至 {to}：",
+  "Pay runs count only the days in between.": "发薪只计算这两个日期之间的天数。",
+  "Since it started": "开始以来",
+  "The last day counted is before the first.": "截止日期早于起算日期。",
 };

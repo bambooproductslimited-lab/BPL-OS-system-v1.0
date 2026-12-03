@@ -19495,4 +19495,10 @@ export default {
   "sales {amount}": "ventes {amount}",
   "this person": "cette personne",
   "{percent}% of {name} sales ({base})": "{percent} % des ventes de {name} ({base})",
+  "Counted until (optional)": "Compté jusqu'au (facultatif)",
+  "Empty: every pay run counts all its days, from now on.": "Vide : chaque paie compte tous ses jours, à partir de maintenant.",
+  "From {from} to {to}:": "Du {from} au {to} :",
+  "Pay runs count only the days in between.": "Les paies ne comptent que les jours entre les deux.",
+  "Since it started": "Depuis le début",
+  "The last day counted is before the first.": "Le dernier jour compté est avant le premier.",
 };

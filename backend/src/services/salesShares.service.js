@@ -7,7 +7,8 @@ var { audit } = require('../utils/audit');
 // chef paid 10% of the Japanese food sold each month: one restaurant (a
 // company with a till menu), its menu categories and/or single dishes, and
 // the percent. payroll.service.js puts it on each of the person's payslips
-// for the pay run's dates (from starts_on, if later).
+// for the pay run's dates (from starts_on and until ends_on, migration
+// 0236, when the run's dates go beyond them).
 //
 // What counts: each dish line of a completed sale (not voided) on those
 // days, at what it sold for after its own discount and its share of a
@@ -38,8 +39,9 @@ function cleanCategories(list) {
 var LINE_NET = 'i.line_total * CASE WHEN t.items > 0 AND o.subtotal < t.items THEN o.subtotal / t.items ELSE 1 END';
 var MATCH = '(lower(m.category) = ANY($4::text[]) OR i.menu_item_id = ANY($5::uuid[]))';
 async function figure(db, s, from, to) {
-  var starts = isoDate(s.starts_on);
+  var starts = isoDate(s.starts_on), ends = isoDate(s.ends_on);
   if (starts && starts > from) from = starts;
+  if (ends && ends < to) to = ends;
   var cats = (s.categories || []).map(function (c) { return String(c).toLowerCase(); });
   var dishes = s.menu_item_ids || [];
   if (from > to) return { from: from, to: to, sales: 0, refunds: 0, base: 0, amount: 0, sold: 0 };
@@ -68,7 +70,7 @@ function rowToShare(r) {
   return {
     id: r.id, employeeId: r.employee_id, companyId: r.company_id, companyName: r.company_name, label: r.label || '',
     percent: Number(r.percent), categories: r.categories || [], dishes: r.dishes || [], menuItemIds: r.menu_item_ids || [],
-    startsOn: isoDate(r.starts_on),
+    startsOn: isoDate(r.starts_on), endsOn: isoDate(r.ends_on),
     active: !!r.active, createdAt: r.created_at, updatedAt: r.updated_at
   };
 }
@@ -87,12 +89,26 @@ async function forSlip(db, employeeId, from, to) {
   var lines = [], amount = 0;
   for (var i = 0; i < rows.length; i++) {
     var s = rowToShare(rows[i]);
+    // Not counted on these days at all (it starts after, or ended before): not on this payslip.
+    if ((s.startsOn && s.startsOn > to) || (s.endsOn && s.endsOn < from)) continue;
     var f = await figure(db, rows[i], from, to);
     lines.push({ id: s.id, name: shareName(s), companyName: s.companyName, percent: s.percent, categories: s.categories, dishes: s.dishes.map(function (d) { return d.name; }),
       from: f.from, to: f.to, sales: f.sales, refunds: f.refunds, base: f.base, amount: f.amount });
     amount += f.amount;
   }
   return { amount: r2(amount), lines: lines };
+}
+
+// From the day it is counted from, until the day it ends (or today, if
+// that is sooner): null for a share with no first day.
+function today() { return new Date().toISOString().slice(0, 10); }
+async function wholeRange(db, s) {
+  var from = isoDate(s.starts_on);
+  if (!from) return null;
+  var to = isoDate(s.ends_on);
+  if (!to || to > today()) to = today();
+  if (from > to) return { from: from, to: from, sales: 0, refunds: 0, base: 0, amount: 0, sold: 0, notYet: true };
+  return figure(db, s, from, to);
 }
 
 // The monthly pay periods (settings.payroll.periodStartDay: the 27th, or
@@ -134,7 +150,9 @@ async function ofEmployee(ctx, employeeId) {
     out.push(Object.assign(rowToShare(rows[i]), {
       name: shareName(rowToShare(rows[i])),
       thisPeriod: await figure(pool, rows[i], per.current.from, per.current.to),
-      lastPeriod: await figure(pool, rows[i], per.last.from, per.last.to)
+      lastPeriod: await figure(pool, rows[i], per.last.from, per.last.to),
+      range: await wholeRange(pool, rows[i]),
+      ended: !!(rows[i].ends_on && isoDate(rows[i].ends_on) < today())
     }));
   }
   return { shares: out, periods: per };
@@ -172,7 +190,7 @@ async function preview(ctx, p) {
   if (!ctx.can('payroll.manage')) fail('forbidden', 'Your role does not allow this action (payroll.manage).');
   var s = await checked(p);
   var per = await periods(pool);
-  return { thisPeriod: await figure(pool, s, per.current.from, per.current.to), lastPeriod: await figure(pool, s, per.last.from, per.last.to), periods: per };
+  return { thisPeriod: await figure(pool, s, per.current.from, per.current.to), lastPeriod: await figure(pool, s, per.last.from, per.last.to), range: await wholeRange(pool, s), periods: per };
 }
 
 async function checked(p) {
@@ -190,10 +208,12 @@ async function checked(p) {
     ids = found;
   }
   if (!categories.length && !ids.length) fail('invalid', 'Pick the menu categories or dishes whose sales it is a share of.');
+  if (p.startsOn && p.endsOn && String(p.endsOn) < String(p.startsOn)) fail('invalid', 'The last day counted is before the first.');
   return {
     company_id: co.id, company_name: co.name, percent: Math.round(percent * 100) / 100, categories: categories, menu_item_ids: ids,
     label: String(p.label == null ? '' : p.label).replace(/\s+/g, ' ').trim().slice(0, 60),
     starts_on: p.startsOn ? V.date(p.startsOn, 'Counted from') : null,
+    ends_on: p.endsOn ? V.date(p.endsOn, 'Counted until') : null,
     active: p.active === undefined ? true : !!p.active
   };
 }
@@ -206,18 +226,18 @@ async function save(ctx, employeeId, p) {
   var row;
   if (p && p.id) {
     row = (await pool.query(
-      'UPDATE pay_sales_shares SET company_id = $3, percent = $4, categories = $5, menu_item_ids = $6, label = $7, starts_on = $8, active = $9, updated_at = now() WHERE id::text = $1 AND employee_id = $2 RETURNING id',
-      [String(p.id), e.id, s.company_id, s.percent, s.categories, s.menu_item_ids, s.label, s.starts_on, s.active])).rows[0];
+      'UPDATE pay_sales_shares SET company_id = $3, percent = $4, categories = $5, menu_item_ids = $6, label = $7, starts_on = $8, active = $9, ends_on = $10, updated_at = now() WHERE id::text = $1 AND employee_id = $2 RETURNING id',
+      [String(p.id), e.id, s.company_id, s.percent, s.categories, s.menu_item_ids, s.label, s.starts_on, s.active, s.ends_on])).rows[0];
     if (!row) fail('notfound', 'That share of sales was not found.');
   } else {
     row = (await pool.query(
-      'INSERT INTO pay_sales_shares (employee_id, company_id, percent, categories, menu_item_ids, label, starts_on, active, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
-      [e.id, s.company_id, s.percent, s.categories, s.menu_item_ids, s.label, s.starts_on, s.active, ctx.employee ? ctx.employee.id : null])).rows[0];
+      'INSERT INTO pay_sales_shares (employee_id, company_id, percent, categories, menu_item_ids, label, starts_on, active, created_by, ends_on) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',
+      [e.id, s.company_id, s.percent, s.categories, s.menu_item_ids, s.label, s.starts_on, s.active, ctx.employee ? ctx.employee.id : null, s.ends_on])).rows[0];
   }
   var what = s.categories.concat(s.menu_item_ids.length ? [s.menu_item_ids.length + (s.menu_item_ids.length === 1 ? ' dish' : ' dishes')] : []).join(', ');
   await audit(pool, ctx, 'payroll.salesShare', 'employee', e.id,
     (p && p.id ? 'Changed' : 'Gave') + ' ' + e.first_name + ' ' + e.last_name + ' ' + s.percent + '% of ' + s.company_name + '\'s sales of ' + what +
-    (s.label ? ' (' + s.label + ')' : '') + (s.starts_on ? ', counted from ' + s.starts_on : '') + (s.active ? '' : ', paused') + '.');
+    (s.label ? ' (' + s.label + ')' : '') + (s.starts_on ? ', counted from ' + s.starts_on : '') + (s.ends_on ? ', until ' + s.ends_on : '') + (s.active ? '' : ', paused') + '.');
   return ofEmployee(ctx, e.id);
 }
 

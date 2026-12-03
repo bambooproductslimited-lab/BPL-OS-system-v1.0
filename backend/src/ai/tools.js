@@ -901,7 +901,8 @@ TOOLS.push({
       categories: { type: 'array', items: { type: 'string' }, description: 'Menu category names exactly as get_restaurant_menu_sales gives them.' },
       dishes: { type: 'array', items: { type: 'string' }, description: 'Single dish names, if not whole categories.' },
       name: { type: 'string', description: 'What it is called on the payslip, e.g. "Japanese food".' },
-      counted_from: { type: 'string', description: 'Count sales from this day (YYYY-MM-DD), if not from each run\'s first day.' }
+      counted_from: { type: 'string', description: 'Count sales from this day (YYYY-MM-DD), if not from each run\'s first day.' },
+      counted_until: { type: 'string', description: 'Count sales until this day (YYYY-MM-DD), if it ends.' }
     },
     required: ['employee', 'restaurant', 'percent'],
     additionalProperties: false
@@ -920,7 +921,7 @@ TOOLS.push({
       if (hit.length === 1) ids.push(hit[0].id); else problems.push(hit.length ? '"' + n + '" is ' + hit.length + ' dishes' : 'no dish "' + n + '" on ' + co.name + '\'s menu');
     });
     if (problems.length) fail('invalid', 'Nothing was changed: ' + problems.join('; ') + '. Categories: ' + menu.categories.map(function (c) { return c.name; }).join(', ') + '.');
-    var body = { companyId: co.id, percent: input.percent, categories: cats, menuItemIds: ids, label: input.name || '', startsOn: input.counted_from || null, active: true };
+    var body = { companyId: co.id, percent: input.percent, categories: cats, menuItemIds: ids, label: input.name || '', startsOn: input.counted_from || null, endsOn: input.counted_until || null, active: true };
     var s = await salesShares.checked(body);
     var mine = (await salesShares.ofEmployee(ctx, e.id)).shares.filter(function (x) { return x.companyId === co.id; });
     if (mine.length > 1) fail('invalid', e.firstName + ' ' + e.lastName + ' has ' + mine.length + ' shares at ' + co.name + ' already: change them on their employee record.');
@@ -930,7 +931,7 @@ TOOLS.push({
     var fig = function (p, f) { return p + ' (' + f.from + ' to ' + f.to + '): sales ' + f.base.toFixed(2) + ' → ' + f.amount.toFixed(2); };
     return {
       summary: (mine.length ? 'Change ' + e.firstName + ' ' + e.lastName + '\'s share of ' + co.name + '\'s sales (now ' + mine[0].percent + '% of ' + mine[0].name + ') to ' : 'Pay ' + e.firstName + ' ' + e.lastName + ' (' + e.code + ') ') +
-        s.percent + '% of ' + co.name + '\'s sales of ' + what + (s.label ? ' ("' + s.label + '" on the payslip)' : '') + (s.starts_on ? ', counted from ' + s.starts_on : '') +
+        s.percent + '% of ' + co.name + '\'s sales of ' + what + (s.label ? ' ("' + s.label + '" on the payslip)' : '') + (s.starts_on ? ', counted from ' + s.starts_on : '') + (s.ends_on ? ', until ' + s.ends_on : '') +
         ', on every payslip from the next pay run. ' + fig('Last pay period', pv.lastPeriod) + '; ' + fig('this one so far', pv.thisPeriod) + '.',
       payload: { employeeId: e.id, body: body }
     };
