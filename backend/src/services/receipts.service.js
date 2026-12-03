@@ -81,6 +81,17 @@ async function refunds(ctx) {
   return rows.map(function (r) { return shapeRefund(r, pokiId); });
 }
 
+// One customer's refunds (a Poki tenant's, for their file), newest first —
+// only for whoever may see that company.
+async function refundsOfCustomer(ctx, customerId, companyId) {
+  var pokiId = await require('./poki.service').pokiCompanyId();
+  var isPoki = companyId === pokiId;
+  if (isPoki ? !seesPoki(ctx) : !seesBpl(ctx)) fail('forbidden', 'Your role does not allow this action (' + (isPoki ? 'poki.read' : 'invoice.read') + ').');
+  var rows = (await pool.query(REFUND_SELECT + 'WHERE n.refund_amount > 0 AND n.customer_id = $1 AND ' + (isPoki ? 'i.company_id = $2' : bplScopeClause('i')) +
+    ' ORDER BY coalesce(pm.date, n.created_at::date) DESC, n.credit_no DESC', isPoki ? [customerId, pokiId] : [customerId])).rows;
+  return rows.map(function (r) { return shapeRefund(r, pokiId); });
+}
+
 // GET /receipts/refunds/:id — one refund receipt, with the letterhead of
 // the company that billed them (Poki's for a tenant). The viewer must see
 // that company (above); only: Poki's (pokiOnly) for the Poki route.
@@ -96,4 +107,4 @@ async function refundReceipt(ctx, id, pokiOnly) {
   return out;
 }
 
-module.exports = { list: list, refunds: refunds, refundReceipt: refundReceipt };
+module.exports = { list: list, refunds: refunds, refundReceipt: refundReceipt, refundsOfCustomer: refundsOfCustomer };

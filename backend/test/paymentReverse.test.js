@@ -147,3 +147,12 @@ test('refund receipts on the Receipts page: each company\'s to whoever may see t
   assert.ok(rc.company.name, 'with the letterhead');
   await assert.rejects(receipts.refundReceipt(bplOnly, cn.id), function (e) { return e.code === 'forbidden'; });
 });
+
+test('a tenant\'s file lists their refunds, each with its receipt', async function () {
+  var tenantId = (await pool.query('SELECT tenant_id FROM poki_bookings WHERE id = $1', [booking.id])).rows[0].tenant_id;
+  var list = await pokiInvoices.tenantRefunds(boss, tenantId);
+  assert.equal(list.length, 1);
+  assert.deepEqual([list[0].refunded, list[0].bookingNo, list[0].unitCode, list[0].reason], [500, booking.bookingNo, MARK + '-A', 'Leaving early: 2 months not used']);
+  await assert.rejects(pokiInvoices.tenantRefunds(Object.assign({}, boss, { can: function () { return false; } }), tenantId), function (e) { return e.code === 'forbidden'; });
+  await assert.rejects(pokiInvoices.tenantRefunds(boss, '00000000-0000-0000-0000-000000000000'), function (e) { return e.code === 'notfound'; });
+});

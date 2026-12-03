@@ -67,6 +67,10 @@ router.delete('/units/:id', async function (req, res, next) {
 router.get('/tenants', async function (req, res, next) {
   try { res.json(await poki.listTenants(req.ctx)); } catch (e) { next(e); }
 });
+// A tenant's refunds (money given back), for their file; each with its receipt.
+router.get('/tenants/:id/refunds', async function (req, res, next) {
+  try { res.json(await pokiInvoices.tenantRefunds(req.ctx, req.params.id)); } catch (e) { next(e); }
+});
 router.post('/tenants', async function (req, res, next) {
   try { res.status(201).json(await poki.createTenant(req.ctx, req.body)); } catch (e) { next(e); }
 });

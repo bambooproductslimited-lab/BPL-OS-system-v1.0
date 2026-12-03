@@ -9,6 +9,7 @@ import { Glossary, Insights, Section, Status, avatarColor, fmtDate, initials, ju
 import { money, moneyBreakdown } from '../lib/currency';
 import { msg, tr } from '../lib/i18n.jsx';
 import { codeLabel } from '../lib/codeLabels.js';
+import RefundReceiptPreview from '../components/RefundReceiptPreview';
 import './EmployeesPage.css';
 import './ToolRoomPage.css';
 import './RestaurantsPage.css';
@@ -72,6 +73,9 @@ export default function PokiTenantsPage() {
   const [saving, setSaving] = useState(false);
   const [detail, setDetail] = useState(null);
   const [bookings, setBookings] = useState(null);
+  // The tenant's refunds (money given back on their bills), each with its receipt.
+  const [refunds, setRefunds] = useState(null);
+  const [refundFor, setRefundFor] = useState(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -91,8 +95,10 @@ export default function PokiTenantsPage() {
   }, [toast]);
   useEffect(() => {
     setBookings(null);
+    setRefunds(null);
     if (!detail) return;
     api.get('/poki/bookings?tenantId=' + detail).then(setBookings).catch(() => setBookings([]));
+    api.get('/poki/tenants/' + detail + '/refunds').then(setRefunds).catch(() => setRefunds([]));
   }, [detail]);
 
   function openDialog(t) {
@@ -305,6 +311,7 @@ export default function PokiTenantsPage() {
         [tr('Blacklisted'), tr('Not to be let to again.')]
       ]} />
 
+      {refundFor && <RefundReceiptPreview creditNoteId={refundFor} onClose={() => setRefundFor(null)} />}
       {/* ── one tenant ── */}
       {cur && (
         <div className="dialog-backdrop" onClick={() => setDetail(null)}>
@@ -350,6 +357,36 @@ export default function PokiTenantsPage() {
                 ))}
               </ul>
             ) : <p className="dk-muted tl-small">{tr('Never booked.')}</p>}
+            {/* Money given back to them: refunds on their bills, each with its
+                receipt to print or share, and deposits returned at the end. */}
+            {(() => {
+              const deposits = (bookings || []).filter((b) => b.depositRefunded > 0);
+              const list = refunds || [];
+              if (refunds === null) return null;
+              if (!list.length && !deposits.length) return null;
+              return (
+                <>
+                  <h3 className="tl-h3">{tr('Refunds')}</h3>
+                  <ul className="pk-list">
+                    {list.map((r) => (
+                      <li key={r.id}>
+                        <span className="pk-list-main"><strong>{money(r.refunded, r.currency)}</strong><span className="dk-muted tl-small">{r.creditNo} · {fmtDate(r.date)}{r.method ? ' · ' + codeLabel(r.method) : ''}{r.unitCode ? ' · ' + r.unitCode : ''}{r.bookingNo ? ' · ' + r.bookingNo : ''}</span>{r.reason && <span className="dk-muted tl-small">{r.reason}</span>}</span>
+                        <span className="pk-list-side">
+                          <Status tone="info">{tr('Paid back')}</Status>
+                          <button type="button" className="btn btn-secondary pkpay-btn" onClick={() => setRefundFor(r.id)}>🧾 {tr('Receipt')}</button>
+                        </span>
+                      </li>
+                    ))}
+                    {deposits.map((b) => (
+                      <li key={'dep-' + b.id}>
+                        <span className="pk-list-main"><strong>{money(b.depositRefunded, b.currency)}</strong><span className="dk-muted tl-small">{b.bookingNo} · {b.unitCode}{b.depositRefundedOn ? ' · ' + fmtDate(b.depositRefundedOn) : ''}</span></span>
+                        <span className="pk-list-side"><Status tone="info">{tr('Deposit returned')}</Status></span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              );
+            })()}
             <div className="dialog-actions tl-actions">
               {canManage && !cur.bookings && <button type="button" className="btn btn-secondary" onClick={() => remove(cur)}>{tr('Delete')}</button>}
               {canManage && <button type="button" className="btn btn-secondary" onClick={() => openDialog(cur)}>{tr('Edit')}</button>}

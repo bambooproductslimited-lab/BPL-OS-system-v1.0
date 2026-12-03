@@ -414,6 +414,14 @@ async function bookingRefunds(ctx, bookingId) {
 // booking and unit, the bill and what it charged before and after, how much
 // was paid back, how, the reference, who paid it and why. Only a credit note
 // on one of Poki's bills; its number is the receipt's.
+// A tenant's refunds, every booking's, for their file (GET /poki/tenants/:id/refunds).
+async function tenantRefunds(ctx, tenantId) {
+  poki.canRead(ctx);
+  var t = (await pool.query('SELECT customer_id FROM poki_tenants WHERE id = $1', [tenantId])).rows[0];
+  if (!t) fail('notfound', 'Tenant not found.');
+  return require('./receipts.service').refundsOfCustomer(ctx, t.customer_id, await poki.pokiCompanyId());
+}
+
 async function refundReceipt(ctx, creditNoteId) {
   poki.canRead(ctx);
   return require('./receipts.service').refundReceipt(ctx, creditNoteId, true);
@@ -432,7 +440,7 @@ async function reversePayment(ctx, paymentId, p) {
 }
 
 module.exports = {
-  bookingPayments: bookingPayments, reversePayment: reversePayment, bookingRefunds: bookingRefunds, refundReceipt: refundReceipt,
+  bookingPayments: bookingPayments, reversePayment: reversePayment, bookingRefunds: bookingRefunds, refundReceipt: refundReceipt, tenantRefunds: tenantRefunds,
   remove: remove,
   get: get, recordPayment: recordPayment, voidInvoice: voidInvoice,
   listCreditNotes: listCreditNotes, createCreditNote: createCreditNote,
