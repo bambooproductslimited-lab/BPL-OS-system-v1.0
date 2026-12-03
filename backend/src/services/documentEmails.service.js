@@ -74,10 +74,11 @@ async function target(type, id) {
   if (!UUID.test(String(id))) fail('notfound', 'Document not found.');
   if (type === 'receipt') {
     var r = (await pool.query(
-      'SELECT r.id, r.receipt_no, r.invoice_id, r.date, r.amount, r.method, r.balance_after, i.invoice_no, i.currency, i.company_id, ' +
+      'SELECT r.id, r.receipt_no, r.invoice_id, r.date, r.amount, r.method, r.balance_after, r.cancelled_at, i.invoice_no, i.currency, i.company_id, ' +
       '       c.name AS customer_name, c.contact_person, c.email ' +
       'FROM receipts r JOIN invoices i ON i.id = r.invoice_id JOIN customers c ON c.id = r.customer_id WHERE r.id = $1', [id])).rows[0];
     if (!r) fail('notfound', 'Receipt not found.');
+    if (r.cancelled_at) fail('conflict', 'Receipt ' + r.receipt_no + ' was cancelled when its payment was reversed: it is not sent.');
     return {
       type: 'receipt', id: r.id, docNo: r.receipt_no, companyId: r.company_id, currency: r.currency,
       customerName: r.customer_name, contactPerson: r.contact_person || '', email: r.email || '',

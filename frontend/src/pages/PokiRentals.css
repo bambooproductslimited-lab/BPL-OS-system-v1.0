@@ -167,3 +167,31 @@
 .pk-empty-pick small { font-size: 12px; color: var(--color-text-muted); }
 .pk-empty-amt { width: 120px; flex: none; }
 
+
+/* A booking's payments, in its window (PokiBookingPayments.jsx): each with
+   its bill and receipt; one recorded by mistake reversed here, with why —
+   struck through and kept on record, the tenant owing it again. */
+.pkpay { display: grid; gap: 8px; margin: 4px 0 6px; }
+.pkpay-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+.pkpay-title small { padding: 1px 8px; border-radius: 999px; background: var(--color-bg-subtle); color: var(--color-text-muted); font-size: 12px; }
+.pkpay-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pkpay-row { padding: 9px 11px; border-radius: 12px; border: 1px solid var(--color-divider); background: var(--color-bg); }
+.pkpay-row.is-picked { border-color: var(--color-danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 14%, transparent); }
+.pkpay-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pkpay-main { flex: 1 1 220px; min-width: 0; display: grid; gap: 1px; }
+.pkpay-amount { font-size: 15px; font-variant-numeric: tabular-nums; }
+.pkpay-row.is-reversed .pkpay-amount { text-decoration: line-through; color: var(--color-text-muted); }
+.pkpay-row.is-refund .pkpay-amount { color: var(--color-text-muted); }
+.pkpay-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pkpay-btn { padding: 6px 11px; font-size: 13px; }
+.pkpay-why { margin: 6px 0 0; padding: 6px 9px; border-left: 3px solid var(--color-danger); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--color-danger) 7%, transparent); font-size: 12.5px; }
+.pkpay-confirm { display: grid; gap: 8px; margin-top: 10px; padding: 11px 12px; border-radius: 10px; background: color-mix(in srgb, var(--color-danger) 6%, var(--color-bg-subtle)); font-size: 13px; }
+.pkpay-confirm p { margin: 0; font-weight: 600; }
+.pkpay-confirm ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; color: var(--color-text-muted); }
+.pkpay-confirm .field span { font-size: 12.5px; font-weight: 700; }
+.pkpay-confirm-acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.pkpay-confirm .btn-danger { color: #fff; background: var(--color-danger); border-color: var(--color-danger); }
+.pkpay-confirm .btn-danger:disabled { opacity: .55; }
+.pkpay-error { margin: 0; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); font-size: 13px; font-weight: 600; }
+.pkpay-done { margin: 0; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--color-accent) 10%, transparent); font-size: 13px; font-weight: 600; }
+.tl-stock-row .is-note { font-weight: 700; color: var(--dk-warn, #b45309); }

@@ -20,7 +20,9 @@ async function list(ctx) {
       invoiceNo: r.invoice_no, customerName: r.customer_name, customerAddress: r.billing_address || r.address || '',
       customerPhone: r.customer_phone || '', customerEmail: r.customer_email || '',
       invoiceTotal: Number(r.grand_total), invoiceStatus: r.invoice_status,
-      receivedByName: r.first_name + ' ' + r.last_name
+      receivedByName: r.first_name + ' ' + r.last_name,
+      // Its payment reversed as recorded by mistake (payments.service reverse).
+      cancelled: r.cancelled_at ? { at: r.cancelled_at, reason: r.cancel_reason || '' } : null
     };
   });
 }

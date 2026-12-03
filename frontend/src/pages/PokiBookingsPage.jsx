@@ -16,6 +16,8 @@ import './PokiPages.css';
 import './PokiRentals.css';
 import { LeaseBar, PkBanner } from './PokiFun';
 import PokiMoveDialog from './PokiMoveDialog';
+import PokiBookingPayments from './PokiBookingPayments';
+import { bookingPay } from '../lib/pokiPay.js';
 
 // Bookings — who occupies which unit, for how long, on what terms. A booking
 // is a block of time bought up front (so many months plus so many days) and
@@ -449,7 +451,8 @@ export default function PokiBookingsPage() {
     { icon: 'owed', value: String(owing.length), label: tr('not fully paid'), note: moneyBreakdown(sumBy(owing, (b) => b.balanceTotal), tr('everything paid')), tone: inUnpaid.length ? 'bad' : owing.length ? 'alert' : 'good', onClick: () => showOnly('owing') }
   ];
 
-  const paidRunning = running.filter((b) => !(b.balanceTotal > 0)).length;
+  // Paid in full only when something was billed and all of it paid (lib/pokiPay.js).
+  const paidRunning = running.filter((b) => bookingPay(b).kind === 'paid').length;
   const paidPct = running.length ? Math.round((paidRunning / running.length) * 100) : 0;
   const ring = {
     value: paidRunning, max: running.length, big: paidPct + '%', small: tr('paid in full'),
@@ -567,7 +570,7 @@ export default function PokiBookingsPage() {
                   <span className="dk-muted tl-small">{fmtDate(b.startDate)} – {fmtDate(b.endDate)} · {b.durationLabel}</span>
                   {isRunning(b) && <LeaseBar start={b.startDate} end={b.endDate} />}
                   <span className={'tl-stock' + (b.balanceTotal > 0 ? ' is-low' : '')}>
-                    <span className="tl-stock-row"><strong>{b.balanceTotal > 0 ? tr('{amount} to pay', { amount: money(b.balanceTotal, b.currency) }) : tr('Paid in full')}</strong><span className="dk-muted">{tr('of {amount}', { amount: money(b.invoicedTotal || b.rentTotal, b.currency) })}</span></span>
+                    <span className="tl-stock-row"><strong className={bookingPay(b).kind === 'owing' || bookingPay(b).kind === 'paid' ? '' : 'is-note'}>{bookingPay(b).text}</strong><span className="dk-muted">{tr('of {amount}', { amount: money(b.invoicedTotal || b.rentTotal, b.currency) })}</span></span>
                     <span className="tl-stock-bar" aria-hidden="true"><span style={{ width: paidPct + '%' }} /></span>
                   </span>
                 </article>
@@ -649,6 +652,12 @@ export default function PokiBookingsPage() {
             {cur.rentInvoiced !== undefined && !cur.movedFromId && (cur.status === 'draft' || cur.status === 'active') && (cur.rentInvoiced < cur.rentTotal - 0.01 || cur.rentInvoiced > cur.rentTotal + cur.depositAmount + 0.01) && (
               <p className="pk-fix">{tr('Its invoice asks for {invoiced}, but the booking\'s rent is {rent}: the booking was changed before invoices followed changes. Press Edit, then Save, to bring the invoice up to date.', { invoiced: money(cur.rentInvoiced, cur.currency), rent: money(cur.rentTotal, cur.currency) })}</p>
             )}
+            {bookingPay(cur).kind === 'unbilled' && !cur.movedFromId && (cur.status === 'draft' || cur.status === 'active') && (
+              <p className="pk-fix">{cur.rentTotal > 0
+                ? tr('Nothing has been billed on this booking, so it shows nothing owed — not because it was paid. Press Edit, then Save, to bill its rent of {amount}.', { amount: money(cur.rentTotal, cur.currency) })
+                : tr('Its rent is set at {amount}, so nothing is billed and nothing shows as owed — not because it was paid. Press Edit and put in the rent: its invoice follows.', { amount: money(0, cur.currency) })}</p>
+            )}
+            <PokiBookingPayments bookingId={cur.id} canManage={canManage} onReversed={(r) => { setToast(tr('Payment reversed: {tenant} owes {amount} again on {invoiceNo}.', { tenant: cur.tenantName, amount: money(r.amount, r.currency), invoiceNo: r.invoiceNo })); load(); }} />
             {cur.notes && <p className="tl-notes">{cur.notes}</p>}
             <div className="dialog-actions tl-actions">
               <button type="button" className="btn btn-secondary" onClick={() => openAgreement(cur)}>{tr('Agreement')}</button>

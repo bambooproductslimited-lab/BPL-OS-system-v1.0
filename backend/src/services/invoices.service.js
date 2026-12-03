@@ -8,20 +8,28 @@ var { buildLineItems, computeDocTotals, nextDocNumber, addDays, todayISO, insert
 // Every payment recorded against an invoice, oldest first — the receipt
 // history that belongs on the document itself. A customer holding an invoice
 // that says "balance GHS 260" needs to see which payments got it there and
-// when, not just the arithmetic result.
+// when, not just the arithmetic result. A payment reversed as recorded by
+// mistake (payments.service reverse) and the line reversing it are left off
+// that list — they cancel out and the customer never paid them — and kept,
+// with who reversed it, when and why, in paymentHistory for the staff.
+var PAYMENT_COLUMNS =
+  'p.id, p.date, p.amount, p.method, p.reference, p.source, p.reversed_at, p.reversal_reason, p.reverses_payment_id, ' +
+  'EXISTS (SELECT 1 FROM invoice_online_payments o WHERE o.payment_id = p.id AND o.status = \'success\') AS online, e.first_name, e.last_name, ' +
+  "rv.first_name || ' ' || rv.last_name AS reversed_by_name ";
+var PAYMENT_JOINS = 'FROM payments p LEFT JOIN employees e ON e.id = p.received_by LEFT JOIN employees rv ON rv.id = p.reversed_by ';
+function shapePayment(r) {
+  return {
+    id: r.id, date: r.date, amount: Number(r.amount), method: r.method, reference: r.reference || '',
+    receivedByName: r.first_name ? r.first_name + ' ' + r.last_name : '',
+    refund: r.source === 'refund', online: !!r.online,
+    reversed: r.reversed_at ? { at: r.reversed_at, byName: r.reversed_by_name || '', reason: r.reversal_reason || '' } : null,
+    reversal: r.source === 'reversal', reversesPaymentId: r.reverses_payment_id || null
+  };
+}
+function livePayments(list) { return list.filter(function (x) { return !x.reversed && !x.reversal; }); }
 async function loadPayments(db, invoiceId) {
-  var res = await db.query(
-    'SELECT p.id, p.date, p.amount, p.method, p.reference, p.source, EXISTS (SELECT 1 FROM invoice_online_payments o WHERE o.payment_id = p.id AND o.status = \'success\') AS online, e.first_name, e.last_name ' +
-    'FROM payments p LEFT JOIN employees e ON e.id = p.received_by ' +
-    'WHERE p.invoice_id = $1 ORDER BY p.date, p.id',
-    [invoiceId]);
-  return res.rows.map(function (r) {
-    return {
-      id: r.id, date: r.date, amount: Number(r.amount), method: r.method, reference: r.reference || '',
-      receivedByName: r.first_name ? r.first_name + ' ' + r.last_name : '',
-      refund: r.source === 'refund', online: !!r.online
-    };
-  });
+  var res = await db.query('SELECT ' + PAYMENT_COLUMNS + PAYMENT_JOINS + 'WHERE p.invoice_id = $1 ORDER BY p.date, p.id', [invoiceId]);
+  return res.rows.map(shapePayment);
 }
 
 async function rowToInvoice(db, r, extra) {
@@ -29,7 +37,11 @@ async function rowToInvoice(db, r, extra) {
   // `payments` may be supplied by a caller that already loaded them in bulk
   // (see list(), which would otherwise run one query per invoice on top of
   // the one it already runs per invoice for line items).
-  var payments = (extra && extra.payments) || (Number(r.amount_paid) > 0 || Number(r.credit_total) > 0 ? await loadPayments(db, r.id) : []);
+  // (Loaded even with nothing paid now — a payment reversed leaves its
+  // record — unless the caller counted none: payment_rows, Poki's list.)
+  var none = r.payment_rows !== undefined && !(Number(r.payment_rows) > 0);
+  var history = (extra && extra.payments) || (none ? [] : await loadPayments(db, r.id));
+  var payments = livePayments(history);
   return Object.assign({
     id: r.id, invoiceNo: r.invoice_no, salesOrderId: r.sales_order_id, quotationId: r.quotation_id, customerId: r.customer_id,
     items: items, currency: r.currency, subtotal: Number(r.subtotal), discountTotal: Number(r.discount_total), taxTotal: Number(r.tax_total),
@@ -38,8 +50,8 @@ async function rowToInvoice(db, r, extra) {
     poReference: r.po_reference, bankInstructions: r.bank_instructions, status: r.status, issuedAt: r.issued_at, dueDate: r.due_date, paidAt: r.paid_at,
     viewedAt: r.viewed_at || null, seriesId: r.series_id || null, seriesPeriod: r.series_period || null,
     notes: r.notes, terms: r.terms, discount: { value: Number(r.discount_value), type: r.discount_type }, taxRate: Number(r.tax_rate), taxComponents: r.tax_components || [], paymentSchedule: r.payment_schedule || [],
-    payments: payments
-  }, extra || {});
+    payments: payments, paymentHistory: history
+  }, extra || {}, { payments: payments, paymentHistory: history });
 }
 
 // kernel.js: handlers['invoices.list']
@@ -66,16 +78,9 @@ async function list(ctx) {
   var ids = res.rows.map(function (x) { return x.id; });
   var byInvoice = {};
   if (ids.length) {
-    var payRes = await pool.query(
-      'SELECT p.invoice_id, p.id, p.date, p.amount, p.method, p.reference, p.source, EXISTS (SELECT 1 FROM invoice_online_payments o WHERE o.payment_id = p.id AND o.status = \'success\') AS online, e.first_name, e.last_name ' +
-      'FROM payments p LEFT JOIN employees e ON e.id = p.received_by ' +
-      'WHERE p.invoice_id = ANY($1::uuid[]) ORDER BY p.date, p.id', [ids]);
+    var payRes = await pool.query('SELECT p.invoice_id, ' + PAYMENT_COLUMNS + PAYMENT_JOINS + 'WHERE p.invoice_id = ANY($1::uuid[]) ORDER BY p.date, p.id', [ids]);
     payRes.rows.forEach(function (x) {
-      (byInvoice[x.invoice_id] = byInvoice[x.invoice_id] || []).push({
-        id: x.id, date: x.date, amount: Number(x.amount), method: x.method, reference: x.reference || '',
-        receivedByName: x.first_name ? x.first_name + ' ' + x.last_name : '',
-        refund: x.source === 'refund', online: !!x.online
-      });
+      (byInvoice[x.invoice_id] = byInvoice[x.invoice_id] || []).push(shapePayment(x));
     });
   }
   var out = [];

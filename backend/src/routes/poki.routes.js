@@ -249,6 +249,14 @@ router.put('/invoices/:id', async function (req, res, next) {
 router.post('/invoices/cleanup', async function (req, res, next) {
   try { res.json(await invoiceCleanup.applyPoki(req.ctx, req.body)); } catch (e) { next(e); }
 });
+// Every payment on a booking's bills, reversed ones included.
+router.get('/bookings/:id/payments', async function (req, res, next) {
+  try { res.json(await pokiInvoices.bookingPayments(req.ctx, req.params.id)); } catch (e) { next(e); }
+});
+// A payment recorded by mistake, reversed: the tenant owes it again ({ reason }).
+router.post('/payments/:id/reverse', async function (req, res, next) {
+  try { res.json(await pokiInvoices.reversePayment(req.ctx, req.params.id, req.body)); } catch (e) { next(e); }
+});
 router.post('/invoices/:id/payments', async function (req, res, next) {
   try { res.status(201).json(await pokiInvoices.recordPayment(req.ctx, req.params.id, req.body)); } catch (e) { next(e); }
 });

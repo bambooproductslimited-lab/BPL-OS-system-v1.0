@@ -432,7 +432,9 @@ async function receiptPdf(receiptId) {
   var made = newDoc(docLabel), doc = made.doc;
 
   header(doc, lh, docLabel, 'Payment date', docDate(r.date));
-  headingBlock(doc, 'Receipt for ' + r.customer_name, 'Thank you for your payment.');
+  // A receipt whose payment was reversed as recorded by mistake says so first.
+  if (r.cancelled_at) headingBlock(doc, 'CANCELLED — this receipt is not valid', r.cancel_reason || 'Its payment was reversed.');
+  headingBlock(doc, 'Receipt for ' + r.customer_name, r.cancelled_at ? '' : 'Thank you for your payment.');
   blocks(doc, [
     { title: 'Received from', lines: [r.customer_name, r.customer_email] },
     { title: 'Payment', lines: [money(r.amount, cur), method ? 'By ' + method : '', r.reference ? 'Ref ' + r.reference : ''] },

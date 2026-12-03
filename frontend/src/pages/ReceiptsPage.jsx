@@ -83,8 +83,10 @@ export default function ReceiptsPage() {
 
   // ── what the page shows ────────────────────────────────────────────
   const monthKey = todayIso().slice(0, 7);
-  const thisMonth = receipts.filter((r) => String(r.date).slice(0, 7) === monthKey);
-  const recent = receipts.filter((r) => ago(r) < 90);
+  // A receipt cancelled when its payment was reversed (recorded by mistake) counts for nothing.
+  const valid = receipts.filter((r) => !r.cancelled);
+  const thisMonth = valid.filter((r) => String(r.date).slice(0, 7) === monthKey);
+  const recent = valid.filter((r) => ago(r) < 90);
   const final = recent.filter(cleared);
   const partial = recent.filter((r) => !cleared(r));
   const stillOwing = partial.filter((r) => r.invoiceStatus === 'unpaid' || r.invoiceStatus === 'partially_paid');
@@ -112,7 +114,7 @@ export default function ReceiptsPage() {
     ['owing', tr('Still owing'), stillOwing.length], ['all', tr('All'), receipts.length]
   ].filter(([k, , c]) => c > 0 || k === 'month' || k === chip);
 
-  function stateOf(r) { return cleared(r) ? { tone: 'good', text: tr('Paid in full') } : { tone: 'warn', text: tr('{amount} left to pay', { amount: money(r.balanceAfter, r.currency) }) }; }
+  function stateOf(r) { return r.cancelled ? { tone: 'bad', text: tr('Cancelled — payment reversed') } : cleared(r) ? { tone: 'good', text: tr('Paid in full') } : { tone: 'warn', text: tr('{amount} left to pay', { amount: money(r.balanceAfter, r.currency) }) }; }
   function actionsFor(r) {
     return [
       { label: tr('Open'), onClick: () => setDetail(r.id) },

@@ -14,6 +14,7 @@ import './RestaurantsPage.css';
 import './PokiRentals.css';
 import { NextDays, Pipeline, PkBanner, UnitMosaic, daysUntil, unitState } from './PokiFun';
 import { Confetti } from './crm/crmFun';
+import { bookingPay } from '../lib/pokiPay.js';
 
 // Poki Properties — the overview a landlord opens first. The sunset banner
 // (PokiFun.jsx) rings how much of the portfolio is let, with the monthly
@@ -277,7 +278,7 @@ export default function PokiDashboardPage() {
                   <span className="pk-list-main"><strong><UnitLink to={hrefOf(b.unitId)}>{b.tenantName}</UnitLink></strong><span className="dk-muted tl-small">{b.unitCode} · {b.propertyName} · {b.durationLabel}</span></span>
                   <span className="pk-list-side">
                     <span className="tl-small">{fmtDate(b.startDate)}</span>
-                    {b.balanceTotal > 0 ? <Status tone="warn">{tr('{amount} still to pay', { amount: money(b.balanceTotal, b.currency) })}</Status> : <Status tone="good">{tr('Paid')}</Status>}
+                    {b.balanceTotal > 0 ? <Status tone="warn">{tr('{amount} still to pay', { amount: money(b.balanceTotal, b.currency) })}</Status> : bookingPay(b).kind === 'paid' ? <Status tone="good">{tr('Paid')}</Status> : <Status tone={bookingPay(b).tone}>{bookingPay(b).text}</Status>}
                   </span>
                 </li>
               ))}

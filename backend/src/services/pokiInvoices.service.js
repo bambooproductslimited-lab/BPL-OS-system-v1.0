@@ -323,7 +323,57 @@ async function createCreditNote(ctx, id, p) {
   });
 }
 
+// Every payment on a booking's bills — its rent and deposit, utilities,
+// service charge, repairs — oldest first, with its receipt, and for one
+// reversed as recorded by mistake, who reversed it, when and why; the line
+// that reverses one is left off (it is shown with the payment it cancels).
+// GET /poki/bookings/:id/payments, for the booking's window.
+async function bookingPayments(ctx, bookingId) {
+  poki.canRead(ctx);
+  var companyId = await poki.pokiCompanyId();
+  var b = (await pool.query(
+    'SELECT l.id FROM poki_bookings l JOIN poki_units u ON u.id = l.unit_id JOIN poki_properties p ON p.id = u.property_id WHERE l.id = $1 AND p.company_id = $2',
+    [bookingId, companyId])).rows[0];
+  if (!b) fail('notfound', 'Booking not found.');
+  var res = await pool.query(
+    'SELECT pm.id, pm.date, pm.amount, pm.currency, pm.method, pm.reference, pm.source, pm.reversed_at, pm.reversal_reason, ' +
+    '  i.id AS invoice_id, i.invoice_no, i.doc_kind, i.status AS invoice_status, i.balance_due, ' +
+    "  e.first_name || ' ' || e.last_name AS received_by_name, rv.first_name || ' ' || rv.last_name AS reversed_by_name, " +
+    '  r.receipt_no, r.cancelled_at AS receipt_cancelled_at ' +
+    'FROM payments pm JOIN invoices i ON i.id = pm.invoice_id ' +
+    'LEFT JOIN employees e ON e.id = pm.received_by LEFT JOIN employees rv ON rv.id = pm.reversed_by ' +
+    'LEFT JOIN receipts r ON r.payment_id = pm.id ' +
+    "WHERE i.poki_booking_id = $1 AND i.company_id = $2 AND pm.source <> 'reversal' " +
+    'ORDER BY pm.date, i.invoice_no, pm.id', [bookingId, companyId]);
+  return res.rows.map(function (r) {
+    var amount = Number(r.amount);
+    return {
+      id: r.id, date: String(r.date instanceof Date ? r.date.toISOString() : r.date).slice(0, 10), amount: amount, currency: r.currency,
+      method: r.method, reference: r.reference || '', source: r.source, receivedByName: r.received_by_name || '',
+      invoiceId: r.invoice_id, invoiceNo: r.invoice_no, docKind: r.doc_kind, invoiceVoid: r.invoice_status === 'void', invoiceBalance: Number(r.balance_due),
+      receiptNo: r.receipt_no || null, receiptCancelled: !!r.receipt_cancelled_at,
+      refund: r.source === 'refund',
+      reversed: r.reversed_at ? { at: r.reversed_at, byName: r.reversed_by_name || '', reason: r.reversal_reason || '' } : null,
+      // Whether it may be reversed: a payment received by hand on a live bill.
+      canReverse: !r.reversed_at && amount > 0 && (r.source === 'manual') && r.invoice_status !== 'void'
+    };
+  });
+}
+
+// Reversing a payment recorded by mistake on one of Poki's bills
+// (POST /poki/payments/:id/reverse { reason }): the tenant owes it again.
+// payments.service reverse does it; this proves the payment is on a Poki
+// invoice and the caller manages Poki first (actingOnPokiInvoice).
+async function reversePayment(ctx, paymentId, p) {
+  var pay = (await pool.query('SELECT invoice_id FROM payments WHERE id = $1', [paymentId])).rows[0];
+  if (!pay) fail('notfound', 'Payment not found.');
+  return actingOnPokiInvoice(ctx, pay.invoice_id, function (e) {
+    return require('./payments.service').reverse(e, paymentId, p);
+  });
+}
+
 module.exports = {
+  bookingPayments: bookingPayments, reversePayment: reversePayment,
   remove: remove,
   get: get, recordPayment: recordPayment, voidInvoice: voidInvoice,
   listCreditNotes: listCreditNotes, createCreditNote: createCreditNote,
