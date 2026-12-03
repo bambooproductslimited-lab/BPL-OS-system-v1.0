@@ -19446,4 +19446,8 @@ export default {
   "Signature and date": "Signature et date",
   "Paid by {name}": "Payé par {name}",
   "Then the refund receipt opens, ready to print for the tenant to sign.": "Ensuite le reçu de remboursement s’ouvre, prêt à imprimer pour que le locataire le signe.",
+  "Refund receipts": "Reçus de remboursement",
+  "Money given back to customers and tenants, each with its receipt to print or share. Not counted in the receipts above.": "L’argent rendu aux clients et aux locataires, chacun avec son reçu à imprimer ou partager. Non compté dans les reçus ci-dessus.",
+  "No refunds yet.": "Aucun remboursement pour l’instant.",
+  "Proof that money was given back: to whom, how, why and what the invoice charges after it, with lines to sign. One for every refund.": "La preuve qu’un montant a été rendu : à qui, comment, pourquoi et ce que la facture facture ensuite, avec des lignes à signer. Un pour chaque remboursement.",
 };

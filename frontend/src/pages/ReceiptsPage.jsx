@@ -6,6 +6,7 @@ import ContactButtons from '../components/ContactButtons';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
 import RowMenu from '../components/RowMenu';
 import ReceiptPreview from '../components/ReceiptPreview';
+import RefundReceiptPreview from '../components/RefundReceiptPreview';
 import { Glossary, Hero, Insights, Section, Status, avatarColor, fmtDate, initials, jump } from '../components/DashKit';
 import { money, moneyBreakdown } from '../lib/currency';
 import { tr, docTr } from '../lib/i18n.jsx';
@@ -23,7 +24,11 @@ import './PaymentsPage.css';
 // "explains itself" layout as the dashboards (components/DashKit.jsx):
 // what was receipted this month, which receipts cleared an invoice and
 // which left something owing, and the receipts as cards or a list
-// (receipts.service.js list: Bamboo Products' invoices only).
+// (receipts.service.js list: Bamboo Products' invoices only). Below them,
+// the refund receipts: money given back to customers and to Poki's tenants
+// (credit notes with a refund), each to print or share — kept apart, so
+// the money received above stays as it was, and each company's shown only
+// to whoever may see that company (receipts.service.js refunds).
 
 function readPref(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
 function writePref(key, value) { try { localStorage.setItem(key, value); } catch { /* remembered for this visit only */ } }
@@ -53,6 +58,8 @@ export default function ReceiptsPage() {
   const [search, setSearch] = useState('');
   const [chip, setChip] = useState('month');
   const [view, setView] = useState(() => readPref('bos.receiptsView', 'cards'));
+  const [refunds, setRefunds] = useState([]);
+  const [refundFor, setRefundFor] = useState(null); // the refund whose receipt is open
 
   async function handleShare() {
     setShareError(null);
@@ -69,7 +76,9 @@ export default function ReceiptsPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      setReceipts(await api.get('/receipts'));
+      const [rows, back] = await Promise.all([api.get('/receipts'), api.get('/receipts/refunds').catch(() => [])]);
+      setReceipts(rows);
+      setRefunds(back);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -200,8 +209,38 @@ export default function ReceiptsPage() {
         )}
       </Section>
 
+      <Section id="rc-refunds" title={tr('Refund receipts')} sub={tr('Money given back to customers and tenants, each with its receipt to print or share. Not counted in the receipts above.')}>
+        {(() => {
+          const shown = refunds.filter((r) => matchesQuery(search, r.creditNo, r.invoiceNo, r.customerName, r.reference, r.reason, r.bookingNo, r.unitCode));
+          if (!shown.length) return <div className="dk-empty tl-empty"><p>{refunds.length ? tr('Nothing matches. Try another search or filter.') : tr('No refunds yet.')}</p></div>;
+          return (
+            <div className="tl-grid">
+              {shown.map((r) => (
+                <article key={r.id} className="tl-card rc-refund">
+                  <button type="button" className="tl-card-open" onClick={() => setRefundFor(r.id)}>
+                    <Mark r={r} />
+                    <span className="tl-card-head">
+                      <span className="dk-muted tl-small">{r.creditNo} · {fmtDate(r.date)}</span>
+                      <span className="tl-name">{r.customerName}</span>
+                    </span>
+                  </button>
+                  <p className="dk-muted tl-small es-items">{tr('For {no}', { no: r.invoiceNo })}{r.unitCode ? ' · ' + r.unitCode : ''}{r.method ? ' · ' + codeLabel(r.method) : ''}</p>
+                  <div className="tl-tags"><Status tone="info">{tr('Refund')}</Status>{r.company.poki && <Status tone="muted">{r.company.name}</Status>}</div>
+                  {r.reason && <p className="tl-small rc-refund-why">{r.reason}</p>}
+                  <div className="tl-foot">
+                    <span className="es-total rc-refund-amount">− {money(r.refunded, r.currency)}</span>
+                    <button type="button" className="btn btn-secondary rc-refund-btn" onClick={() => setRefundFor(r.id)}>🧾 {tr('Receipt')}</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          );
+        })()}
+      </Section>
+
       <Glossary items={[
         [tr('Receipt'), tr('Proof for the client that a payment was received. One is made for every payment recorded on an invoice.')],
+        [tr('Refund receipt'), tr('Proof that money was given back: to whom, how, why and what the invoice charges after it, with lines to sign. One for every refund.')],
         [tr('Balance after'), tr('What was still owed on the invoice right after this payment.')],
         [tr('Paid in full'), tr('The payment that cleared the invoice.')]
       ]} />
@@ -242,6 +281,7 @@ export default function ReceiptsPage() {
         </div>
       )}
 
+      {refundFor && <RefundReceiptPreview creditNoteId={refundFor} onClose={() => setRefundFor(null)} />}
       {previewR && (
         <ReceiptPreview
           receipt={previewR}

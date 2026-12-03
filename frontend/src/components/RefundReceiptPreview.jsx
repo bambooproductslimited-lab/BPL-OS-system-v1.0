@@ -8,8 +8,9 @@ import PrintLayer from './PrintLayer';
 import './ReceiptPreview.css';
 import './RefundReceiptPreview.css';
 
-// The refund receipt for a tenant — money given back on one of Poki's bills
-// (a credit note with a refund; PokiBookingRefunds.jsx). Like a payment's
+// The refund receipt — money given back to a tenant on one of Poki's bills
+// (PokiBookingRefunds.jsx) or to a customer of Bamboo Products' (a credit
+// note with a refund; both listed on the Receipts page). Like a payment's
 // receipt (ReceiptPreview.jsx), printed or shared as a PDF, but headed by
 // the company that billed the tenant, and the other way round: paid TO the
 // tenant, with the bill before and after, how it went back, why, and lines
@@ -30,7 +31,7 @@ export default function RefundReceiptPreview({ creditNoteId, onClose }) {
   const ref = useRef(null);
   useEffect(() => {
     let alive = true;
-    api.get('/poki/credit-notes/' + creditNoteId + '/refund-receipt').then((x) => alive && setR(x)).catch((e) => alive && setError(e.message));
+    api.get('/receipts/refunds/' + creditNoteId).then((x) => alive && setR(x)).catch((e) => alive && setError(e.message));
     return () => { alive = false; };
   }, [creditNoteId]);
 

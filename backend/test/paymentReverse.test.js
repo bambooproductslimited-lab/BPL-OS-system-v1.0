@@ -127,3 +127,23 @@ test('the refund receipt: Poki\'s letterhead, the tenant, the bill before and af
   await assert.rejects(pokiInvoices.refundReceipt(boss, '00000000-0000-0000-0000-000000000000'), function (e) { return e.code === 'notfound'; });
   await assert.rejects(pokiInvoices.refundReceipt(Object.assign({}, boss, { can: function () { return false; } }), refunds[0].id), function (e) { return e.code === 'forbidden'; });
 });
+
+test('refund receipts on the Receipts page: each company\'s to whoever may see that company', async function () {
+  var receipts = require('../src/services/receipts.service');
+  var cn = (await pokiInvoices.bookingRefunds(boss, booking.id)).refunds[0];
+  var mine = function (list) { return list.filter(function (x) { return x.id === cn.id; }); };
+  var all = await receipts.refunds(boss);
+  assert.equal(mine(all).length, 1, 'the boss sees the tenant\'s refund');
+  var row = mine(all)[0];
+  assert.deepEqual([row.creditNo, row.refunded, row.customerName, row.company.poki, row.bookingNo], [cn.creditNo, 500, MARK + ' Tenant', true, booking.bookingNo]);
+  assert.equal(mine(await receipts.refunds(pokiOnly)).length, 1, 'Poki\'s manager sees Poki\'s refunds');
+  assert.ok((await receipts.refunds(pokiOnly)).every(function (x) { return x.company.poki; }), 'and only Poki\'s');
+  var bplOnly = Object.assign({}, boss, { can: function (p) { return p === 'invoice.read'; } });
+  assert.equal(mine(await receipts.refunds(bplOnly)).length, 0, 'Bamboo Products\' staff do not see Poki\'s tenants');
+  await assert.rejects(receipts.refunds(Object.assign({}, boss, { can: function () { return false; } })), function (e) { return e.code === 'forbidden'; });
+
+  var rc = await receipts.refundReceipt(pokiOnly, cn.id);
+  assert.deepEqual([rc.creditNo, rc.refunded, rc.chargedBefore, rc.chargedAfter], [cn.creditNo, 500, 3500, 500]);
+  assert.ok(rc.company.name, 'with the letterhead');
+  await assert.rejects(receipts.refundReceipt(bplOnly, cn.id), function (e) { return e.code === 'forbidden'; });
+});

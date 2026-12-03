@@ -19446,4 +19446,8 @@ export default {
   "Signature and date": "签名及日期",
   "Paid by {name}": "付款人：{name}",
   "Then the refund receipt opens, ready to print for the tenant to sign.": "然后会打开退款收据，可打印给租户签字。",
+  "Refund receipts": "退款收据",
+  "Money given back to customers and tenants, each with its receipt to print or share. Not counted in the receipts above.": "退还给客户和租户的钱，每笔都有收据可打印或分享。不计入上面的收据。",
+  "No refunds yet.": "暂无退款。",
+  "Proof that money was given back: to whom, how, why and what the invoice charges after it, with lines to sign. One for every refund.": "退款凭证：退给谁、如何退、为什么退，以及之后发票的应收金额，并有签名栏。每笔退款一张。",
 };

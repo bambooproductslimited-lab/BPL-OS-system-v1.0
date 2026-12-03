@@ -12,3 +12,9 @@
   .pm-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .rc .tl-card .tl-foot { flex-wrap: wrap; row-gap: 8px; }
+
+/* Refund receipts on the Receipts page (ReceiptsPage.jsx): money going back. */
+.rc .rc-refund { border-left: 4px solid var(--dk-info, #2a78d6); }
+.rc .rc-refund-why { margin: 0; color: var(--color-text-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rc .rc-refund-amount { color: var(--dk-info, #2a78d6); }
+.rc .rc-refund-btn { padding: 6px 11px; font-size: 13px; }
