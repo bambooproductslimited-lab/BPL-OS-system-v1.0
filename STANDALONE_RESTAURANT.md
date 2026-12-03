@@ -92,10 +92,29 @@ npm run migrate:status # list applied / pending
 Tests (`npm test`) use a separate database named `<name>_test`, which has
 to exist. The `pretest` step builds it again from scratch.
 
-Migrations `0032` and `0056` insert two companies into every new
-database: `BPL` (Bamboo Products Limited) and `PKI` (Poki). In a
-standalone database, rename them or leave them unused. The restaurant
-company is created separately (see "Companies" below).
+**Only Royal Sports Bar in the new database.** On their own, migrations
+`0032` and `0056` put two companies into every new database: `BPL`
+(Bamboo Products Limited) and `PKI` (Poki). Bootstrap also puts the
+administrator's `ADM` department in `BPL`. To start with the one
+restaurant and nothing else, set **`ONLY_COMPANY_CODE`** (for example
+`RSB`) and **`ONLY_COMPANY_NAME`** (`Royal Sports Bar`) before the first
+deploy. Bootstrap (`backend/src/db/onlyCompany.js`) then does this:
+- `BPL`'s row becomes Royal Sports Bar, so the `ADM` department and the administrator belong to it.
+- Poki is removed.
+- Bamboo Products' social-channel placeholders are removed.
+- The settings take the restaurant's name: company name, short name = the code, the one site instead of "Tema Plant, Accra Office", and the name in the documents' terms.
+
+It acts only on a database not yet in use: no company but BPL and PKI,
+at most one employee, and no customers, quotations, invoices, menu items
+or till sales. Otherwise it changes nothing and says why in the deploy
+log. Later deploys see the company is there and skip.
+
+Checked on an empty database: after `npm run migrate` and
+`npm run bootstrap` with `RSB` / `Royal Sports Bar`, the companies
+table holds `RSB | Royal Sports Bar` alone. The admin app's screens load
+with no server errors, and the till signs in as Royal Sports Bar, shows
+the menu, opens a drawer and takes a sale. Screens outside Poki's own
+work without a Poki company (`poki.service.js` `pokiCompanyIdOrNone`).
 
 **Environment variables** (names only; Render dashboard → Environment):
 
@@ -119,6 +138,7 @@ Needed for the till, kitchen screen, delivery screen and ordering website:
 | `APP_URL` | The admin web app's address, for links in emails. Defaults to the first https entry of `CORS_ORIGIN`. |
 | `PUBLIC_URL` | The backend's own public address. Render sets `RENDER_EXTERNAL_URL` itself. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_FIRST_NAME`, `ADMIN_LAST_NAME` | First administrator, read only by `npm run bootstrap` on an empty database. |
+| `ONLY_COMPANY_CODE`, `ONLY_COMPANY_NAME` | The one company of a new database (for example `RSB`, `Royal Sports Bar`): replaces Bamboo Products and Poki on the first deploy (above). Leave them set; later deploys skip. |
 
 Optional, for one feature each:
 
@@ -179,11 +199,12 @@ Every deploy runs the new migrations and then bootstrap, which changes
 nothing once set up. For the new system, give the database and service
 new names (for example `royal-pos-db`, `royal-pos-backend`) in a copy of
 render.yaml, in the new repository, on a Render account the restaurant
-owns or pays for.
+owns or pays for. Add `ONLY_COMPANY_CODE` and `ONLY_COMPANY_NAME` to its
+`envVars` (`sync: false`, set in the dashboard, or as fixed `value:`s).
 
 **Companies, codes and keeping restaurants apart.**
 - A restaurant is a row in `companies` (`code`, `name`, `status`). Staff belong to it through `employees.department_id` → `departments.company_id`.
-- Companies are created in the admin app's **Companies** screen (`backend/src/services/companies.service.js`: `save` inserts `(name, code, status 'active')`). Star Bar is `SBR` and Bamboo Garden is `BGN`. Those rows were created on the live database, not by code.
+- Companies are created in the admin app's **Companies** screen (`backend/src/services/companies.service.js`: `save` inserts `(name, code, status 'active')`). Star Bar is `SBR` and Bamboo Garden is `BGN`. Those rows were created on the live database, not by code. For the standalone system, the company comes from `ONLY_COMPANY_CODE` / `ONLY_COMPANY_NAME` instead.
 - The other codes in the frontend (`SB`, `BG`, `BG1`) are older or alias codes for the same restaurants. `backend/src/services/marketingChannels.js` treats them as one restaurant:
   ```js
   { code: 'SBR', codes: ['SBR', 'SB'], name: /star\s*bar/i, channels: RESTAURANT_CHANNELS },
@@ -195,11 +216,12 @@ owns or pays for.
 - The ordering website picks the restaurant from `?r=<code>`, else the code it was built with.
 - A kitchen screen is also paired to one restaurant (`restaurantKdsScreens.service.js`).
 
-**First admin on an empty database.** Set the four `ADMIN_*` variables
-before the first deploy. `npm run bootstrap` (part of the build command)
-creates that administrator once. That person signs in to the admin web
-app and creates the company, departments, staff and PINs. After that the
-`ADMIN_PASSWORD` variable can be cleared.
+**First admin on an empty database.** Set the four `ADMIN_*` variables,
+and `ONLY_COMPANY_CODE` / `ONLY_COMPANY_NAME`, before the first deploy.
+`npm run bootstrap` (part of the build command) creates the one company
+and that administrator once. That person signs in to the admin web app
+and adds departments, staff and PINs; the company is already there. After
+that the `ADMIN_PASSWORD` variable can be cleared.
 
 ---
 
@@ -406,15 +428,15 @@ on its own backend.
 
 **B. Backend and database (Render)**
 1. In the new repository, rename the database and service in `render.yaml`. Render → New → Blueprint → the new repository.
-2. Before the first deploy, set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_FIRST_NAME`, `ADMIN_LAST_NAME` and `CORS_ORIGIN` (the admin app's address).
+2. Before the first deploy, set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_FIRST_NAME`, `ADMIN_LAST_NAME`, `CORS_ORIGIN` (the admin app's address), and `ONLY_COMPANY_CODE=RSB` and `ONLY_COMPANY_NAME=Royal Sports Bar`, so the new database holds Royal Sports Bar alone.
 3. Set `RESTAURANT_SITE_ORIGINS=https://pos.<domain>,https://kds.<domain>,https://delivery.<domain>,https://online.<domain>`, `ONLINE_SITE_URL=https://online.<domain>`, `DELIVERY_SITE_URL=https://delivery.<domain>` and `ONLINE_SITE_COMPANY=<CODE>`. Add any optional keys (Paystack, maps, mNotify, SMTP).
-4. Deploy. The build runs `npm install && npm run migrate && npm run bootstrap`, which creates the schema and the first admin. Check `https://<backend>/api/health`.
+4. Deploy. The build runs `npm install && npm run migrate && npm run bootstrap`, which creates the schema, the one company and the first admin. The deploy log says "One company only: this database is set up for RSB — Royal Sports Bar." Check `https://<backend>/api/health`.
 
 **C. Admin web app**
 1. `cd frontend && npm install && npm run build` (with the new `VITE_API_URL`).
 2. Upload `dist/` (including `public/.htaccess`, copied into `dist/`) to the admin address, for example `admin.<domain>` → `public_html/app/admin`.
 3. Sign in with the admin account.
-4. **Companies**: create the restaurant with its code (for example `RSB`, "Royal Sports Bar"). Rename or deactivate the seeded `BPL` and `PKI` companies if they shouldn't show.
+4. **Companies**: Royal Sports Bar (`RSB`) is already there and is the only company. Nothing to add or remove.
 5. **Departments** under that company (for example Bar, Kitchen, Waiters).
 6. **Employees** in those departments, each with a **Kiosk PIN** (⋮ → Kiosk PIN). The PIN is their sign-in on the till, kitchen screen and delivery screen.
 

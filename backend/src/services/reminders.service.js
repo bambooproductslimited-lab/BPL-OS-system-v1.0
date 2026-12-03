@@ -47,7 +47,7 @@ async function scopes(ctx) {
   var bpl = ctx.can('invoice.read');
   var pokiRead = ctx.can('poki.read') || ctx.can('poki.manage');
   if (!bpl && !pokiRead) fail('forbidden', 'Your role does not allow this action (invoice.read or poki.read).');
-  return { bpl: bpl, poki: pokiRead, pokiId: pokiRead ? await poki.pokiCompanyId() : null };
+  return { bpl: bpl, poki: pokiRead, pokiId: pokiRead ? await poki.pokiCompanyIdOrNone() : null };
 }
 
 // Unpaid bills due within `windowDays` or already overdue, most overdue first.
@@ -228,7 +228,7 @@ async function bookingsEnding(ctx, opts) {
     "WHERE p.company_id = $1 AND l.status = 'active' AND l.end_date >= $2::date AND l.end_date <= ($2::date + $3::integer) " +
     "AND NOT EXISTS (SELECT 1 FROM poki_bookings nx WHERE nx.renewed_from_id = l.id AND nx.status IN ('draft', 'active')) " +
     'ORDER BY l.end_date, c.name',
-    [await poki.pokiCompanyId(), today, windowDays]
+    [await poki.pokiCompanyIdOrNone(), today, windowDays]
   )).rows;
   return {
     today: today, windowDays: windowDays, smsAvailable: sms.configured(),
@@ -347,7 +347,7 @@ async function autoTexts(opts) {
     if (!settings.autoPaymentReminders && !settings.autoBookingNotices) return 0;
     var budget = sms.AUTO_DAILY_LIMIT - await sms.autoSentToday();
     var today = todayISO();
-    var pokiId = await poki.pokiCompanyId();
+    var pokiId = await poki.pokiCompanyIdOrNone();
 
     if (settings.autoPaymentReminders && budget > 0) {
       var bills = (await pool.query(

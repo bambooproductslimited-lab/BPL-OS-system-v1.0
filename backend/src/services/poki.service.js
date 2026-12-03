@@ -30,6 +30,15 @@ async function pokiCompanyId(db) {
   if (!res.rows[0]) fail('notfound', 'The Poki company record is missing — run database migrations.');
   return res.rows[0].id;
 }
+// For screens that are not Poki's own (payments, receipts, reminders,
+// documents' emails): Poki's id, or, in a database without Poki (a
+// restaurant set up on its own, bootstrap ONLY_COMPANY_CODE), an id no
+// row has, so "is it Poki's?" is simply no.
+var NO_COMPANY = '00000000-0000-0000-0000-000000000000';
+async function pokiCompanyIdOrNone(db) {
+  var res = await (db || pool).query('SELECT id FROM companies WHERE code = $1', [POKI_CODE]);
+  return res.rows[0] ? res.rows[0].id : NO_COMPANY;
+}
 
 function canRead(ctx) {
   if (!ctx.can('poki.read') && !ctx.can('poki.manage')) {
@@ -1642,6 +1651,7 @@ async function autoExpireBookings() {
 }
 
 module.exports = {
+  pokiCompanyIdOrNone: pokiCompanyIdOrNone,
   quoteMove: quoteMove, moveBooking: moveBooking, durationBetween: durationBetween,
   pokiCompanyId: pokiCompanyId, canRead: canRead, canManage: canManage, addMonths: addMonths, addDays: addDays,
   bookingEndDate: bookingEndDate, priceBooking: priceBooking, dailyRateFor: dailyRateFor, describeDuration: describeDuration,

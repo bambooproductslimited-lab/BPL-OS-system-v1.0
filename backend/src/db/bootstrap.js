@@ -15,6 +15,8 @@
  *
  * Env vars for the first run: ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_FIRST_NAME,
  * ADMIN_LAST_NAME. Not needed once an administrator exists.
+ * ONLY_COMPANY_CODE and ONLY_COMPANY_NAME (optional): a new database for one
+ * company only, e.g. a restaurant on its own (onlyCompany.js).
  * Run with: npm run bootstrap
  */
 var bcrypt = require('bcrypt');
@@ -23,6 +25,7 @@ var config = require('../config');
 var marketingChannels = require('../services/marketingChannels');
 var { pool, withTransaction } = require('./pool');
 var { PERMISSIONS, ROLE_DEFS, defaultSettingsRow } = require('./referenceData');
+var { ensureOnlyCompany } = require('./onlyCompany');
 
 function uuid() { return crypto.randomUUID(); }
 
@@ -294,6 +297,9 @@ async function run() {
     var roleIds = await ensurePermissionsAndRoles(client);
     await ensureSettings(client);
     await ensureLeaveTypes(client);
+    // A restaurant on its own (ONLY_COMPANY_CODE / ONLY_COMPANY_NAME, see
+    // onlyCompany.js): before the channels, so none are made for BPL.
+    await ensureOnlyCompany(client, { code: process.env.ONLY_COMPANY_CODE, name: process.env.ONLY_COMPANY_NAME, log: function (m) { console.log(m); } });
     await ensureMarketingChannels(client);
     var deptId = await ensureAdminDepartment(client);
     await ensureAdminUser(client, deptId, roleIds);

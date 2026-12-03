@@ -55,7 +55,7 @@ async function apply(ctx, p) {
 // Poki Properties' rent and utility bills (Rent & utilities).
 async function applyPoki(ctx, p) {
   poki.canManage(ctx);
-  var pokiId = await poki.pokiCompanyId();
+  var pokiId = await poki.pokiCompanyIdOrNone();
   return run(ctx, p, {
     label: 'Poki clean-up',
     scope: function (arg) { return 'i.company_id = ' + arg(pokiId); },

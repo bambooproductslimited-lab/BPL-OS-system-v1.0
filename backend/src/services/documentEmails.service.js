@@ -60,7 +60,7 @@ async function status(ctx) {
 
 // ---- who may, and about what ------------------------------------------------------
 
-async function pokiCompanyId() { return require('./poki.service').pokiCompanyId(); }
+async function pokiCompanyId() { return require('./poki.service').pokiCompanyIdOrNone(); }
 
 // A document's company decides who may email it: Poki's bills and estimates
 // need Poki access, the group's need invoicing or quotations.

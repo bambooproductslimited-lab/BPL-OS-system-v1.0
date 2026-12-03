@@ -72,7 +72,7 @@ function shapeRefund(r, pokiId) {
 async function refunds(ctx) {
   var bpl = seesBpl(ctx), pk = seesPoki(ctx);
   if (!bpl && !pk) fail('forbidden', 'Your role does not allow this action (invoice.read).');
-  var pokiId = await require('./poki.service').pokiCompanyId();
+  var pokiId = await require('./poki.service').pokiCompanyIdOrNone();
   var where = [];
   if (bpl) where.push(bplScopeClause('i'));
   if (pk && pokiId) where.push('i.company_id = $1');
@@ -84,7 +84,7 @@ async function refunds(ctx) {
 // One customer's refunds (a Poki tenant's, for their file), newest first —
 // only for whoever may see that company.
 async function refundsOfCustomer(ctx, customerId, companyId) {
-  var pokiId = await require('./poki.service').pokiCompanyId();
+  var pokiId = await require('./poki.service').pokiCompanyIdOrNone();
   var isPoki = companyId === pokiId;
   if (isPoki ? !seesPoki(ctx) : !seesBpl(ctx)) fail('forbidden', 'Your role does not allow this action (' + (isPoki ? 'poki.read' : 'invoice.read') + ').');
   var rows = (await pool.query(REFUND_SELECT + 'WHERE n.refund_amount > 0 AND n.customer_id = $1 AND ' + (isPoki ? 'i.company_id = $2' : bplScopeClause('i')) +
@@ -97,7 +97,7 @@ async function refundsOfCustomer(ctx, customerId, companyId) {
 // that company (above); only: Poki's (pokiOnly) for the Poki route.
 async function refundReceipt(ctx, id, pokiOnly) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) fail('notfound', 'Refund not found.');
-  var pokiId = await require('./poki.service').pokiCompanyId();
+  var pokiId = await require('./poki.service').pokiCompanyIdOrNone();
   var r = (await pool.query(REFUND_SELECT + 'WHERE n.id = $1', [id])).rows[0];
   if (!r || (pokiOnly && r.company_id !== pokiId)) fail('notfound', 'Refund not found.');
   var isPoki = r.company_id === pokiId;

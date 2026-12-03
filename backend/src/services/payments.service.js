@@ -81,7 +81,7 @@ async function changeDate(ctx, id, p) {
     if (!pay) fail('notfound', 'Payment not found.');
     if (!ctx.can('invoice.manage')) {
       // Poki's rent side: whoever manages Poki moves Poki's payments.
-      var pokiId = ctx.can('poki.manage') ? await require('./poki.service').pokiCompanyId() : null;
+      var pokiId = ctx.can('poki.manage') ? await require('./poki.service').pokiCompanyIdOrNone() : null;
       if (!pokiId || pay.company_id !== pokiId) fail('forbidden', 'Your role does not allow this action (invoice.manage).');
     }
     if (pay.source === 'square') fail('conflict', 'This payment came from Square, and the next Square import would put its date back. Change it in Square.');
@@ -126,7 +126,7 @@ async function reverse(ctx, id, p) {
       'JOIN invoices i ON i.id = pm.invoice_id JOIN customers c ON c.id = pm.customer_id WHERE pm.id = $1 FOR UPDATE OF pm', [id])).rows[0];
     if (!pay) fail('notfound', 'Payment not found.');
     if (!ctx.can('invoice.manage')) {
-      var pokiId = ctx.can('poki.manage') ? await require('./poki.service').pokiCompanyId() : null;
+      var pokiId = ctx.can('poki.manage') ? await require('./poki.service').pokiCompanyIdOrNone() : null;
       if (!pokiId || pay.company_id !== pokiId) fail('forbidden', 'Your role does not allow this action (invoice.manage).');
     }
     if (pay.reversed_at) fail('conflict', 'This payment has already been reversed.');
