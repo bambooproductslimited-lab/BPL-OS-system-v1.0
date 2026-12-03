@@ -8,6 +8,7 @@ import MergeEmployeesDialog from '../components/MergeEmployeesDialog';
 import SetEmployeeIdsDialog from '../components/SetEmployeeIdsDialog';
 import SetHireDatesDialog from '../components/SetHireDatesDialog';
 import StaffRecordsDialog from '../components/StaffRecordsDialog';
+import SalesShares from '../components/SalesShares';
 import StaffPageCard from '../components/StaffPageCard';
 import FaceCapture from '../components/FaceCapture';
 import Photo, { forgetBlob } from '../components/Photo';
@@ -1184,6 +1185,7 @@ export default function EmployeesPage() {
                 <p className="employees-dialog-span" style={{ fontSize: 12, color: 'var(--color-text-muted, #667085)', margin: '-8px 0 4px' }}>
                   {tr('Paid on top in each pay run, not taxed: transport only for someone in for enough days (Payroll → Pay rules); communication empty means the company\'s amount for the monthly cycle, 0 means none.')}
                 </p>
+                <SalesShares employeeId={editId} name={[form.firstName, form.lastName].filter(Boolean).join(' ')} />
               </>
             )}
             {canManagePayroll && (

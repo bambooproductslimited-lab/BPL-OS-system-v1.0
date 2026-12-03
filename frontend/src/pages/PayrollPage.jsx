@@ -158,6 +158,7 @@ function RunSheet({ run, slips }) {
     { key: 'tr', label: tr('Transport'), sum: (s) => s.transportPay },
     { key: 'comm', label: tr('Comm.'), sum: (s) => s.commPay },
     ...(any((s) => s.overtimePay > 0) ? [{ key: 'ot', label: tr('Overtime'), sum: (s) => s.overtimePay || 0 }] : []),
+    ...(any((s) => s.salesSharePay > 0) ? [{ key: 'share', label: tr('Sales share'), sum: (s) => s.salesSharePay || 0 }] : []),
     { key: 'iou', label: tr('IOU'), sum: (s) => s.advanceDeduction || 0 },
     { key: 'skill', label: tr('Skill'), sum: (s) => s.skillPay },
     { key: 'ssnit', label: 'SSNIT', sum: (s) => s.ssnitEmployee },
@@ -438,9 +439,9 @@ export default function PayrollPage() {
   }
   // As the payroll sheet lays it out, then the rest of each payslip.
   function exportRun(run) {
-    const rows = [[tr('Report group'), tr('ID'), tr('Employee'), tr('Days in'), tr('Bonus days'), tr('Days added'), tr('Late days'), tr('Public holidays'), tr('Days paid'), tr('Daily rate'), tr('Base pay'), tr('Transport allowance'), tr('Comm. allowance'), tr('Skill'), tr('Overtime'), tr('IOU'), 'SSNIT', 'PAYE', tr('PAYE paid by'), tr('Net pay'), tr('SSNIT (employer)'), tr('Salary for SSNIT'), tr('SSNIT number'), tr('TIN'), tr('Company'), tr('Department')]]
+    const rows = [[tr('Report group'), tr('ID'), tr('Employee'), tr('Days in'), tr('Bonus days'), tr('Days added'), tr('Late days'), tr('Public holidays'), tr('Days paid'), tr('Daily rate'), tr('Base pay'), tr('Transport allowance'), tr('Comm. allowance'), tr('Skill'), tr('Overtime'), tr('Sales share'), tr('IOU'), 'SSNIT', 'PAYE', tr('PAYE paid by'), tr('Net pay'), tr('SSNIT (employer)'), tr('Salary for SSNIT'), tr('SSNIT number'), tr('TIN'), tr('Company'), tr('Department')]]
       .concat(sheetRows(run).map((s) => [reportGroup(s, run.cycle), s.employeeCode, s.employeeName, s.daysWorked - (s.holidaysPaid || 0), s.bonusDays + (s.attendanceBonus || 0), s.daysAdded, s.lateDays, s.holidaysPaid || 0, s.paidDays, s.payBasis === 'salary' ? '' : s.dailyRate,
-        Math.round((s.basicPay + s.allowancePay) * 100) / 100, s.transportPay, s.commPay, s.skillPay, s.overtimePay || 0, s.advanceDeduction || 0, s.ssnitEmployee, s.payeTax, s.payeByCompany ? tr('Company') : tr('Employee'), s.netPay, s.ssnitEmployer,
+        Math.round((s.basicPay + s.allowancePay) * 100) / 100, s.transportPay, s.commPay, s.skillPay, s.overtimePay || 0, s.salesSharePay || 0, s.advanceDeduction || 0, s.ssnitEmployee, s.payeTax, s.payeByCompany ? tr('Company') : tr('Employee'), s.netPay, s.ssnitEmployer,
         s.ssnitSalary == null ? '' : s.ssnitSalary, s.ssnitNumber || '', s.tin || '', s.companyName, s.departmentName]));
     downloadCsv(run.runNo + '.csv', rowsToCsv(rows));
   }
@@ -692,7 +693,7 @@ export default function PayrollPage() {
                     <td className="is-num">{s.daysWorked}</td>
                     <td className="is-num">{money(s.basicPay)}</td>
                     <td className="is-num">{money(s.allowancePay)}</td>
-                    <td className="is-num">{money(s.grossPay)}{s.overtimePay > 0 && <span className="dk-muted tl-small prl-co"> {tr('incl. {amount} overtime', { amount: money(s.overtimePay) })}</span>}</td>
+                    <td className="is-num">{money(s.grossPay)}{s.overtimePay > 0 && <span className="dk-muted tl-small prl-co"> {tr('incl. {amount} overtime', { amount: money(s.overtimePay) })}</span>}{s.salesSharePay > 0 && <span className="dk-muted tl-small prl-co"> {tr('incl. {amount} share of sales', { amount: money(s.salesSharePay) })}</span>}</td>
                     <td className="is-num">{money(s.ssnitEmployee)}</td>
                     <td className="is-num">{money(s.payeTax)}{s.payeByCompany && <span className="dk-muted tl-small prl-co"> {tr('by the company')}</span>}</td>
                     <td className="is-num"><strong>{money(s.netPay)}</strong>{s.advanceDeduction > 0 && <span className="dk-muted tl-small prl-co"> {tr('after {amount} advance', { amount: money(s.advanceDeduction) })}</span>}</td>
@@ -799,6 +800,7 @@ export default function PayrollPage() {
                           ...(s.daysEdited ? [tr('days set by hand')] : []),
                           ...(s.unpaidDays && s.unpaidDays.length && !s.daysEdited && !s.amountsEdited ? [tr('not paid: {days}', { days: dayList(s.unpaidDays) })] : []),
                           ...(s.overtimePay > 0 ? ['⏱️ ' + tr('+ overtime {h} h {amount}', { h: s.overtimeHours, amount: money(s.overtimePay) })] : []),
+                          ...(s.salesShares || []).map((x) => tr('+ {percent}% of {name} sales {base} = {amount}', { percent: x.percent, name: x.name, base: money(x.base), amount: money(x.amount) })),
                           s.payeByCompany
                             ? tr('SSNIT {ssnit} · PAYE {paye}, paid by the company', { paye: money(s.payeTax), ssnit: money(s.ssnitEmployee) })
                             : tr('SSNIT {ssnit} · PAYE {paye}', { paye: money(s.payeTax), ssnit: money(s.ssnitEmployee) }),

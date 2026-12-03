@@ -358,7 +358,8 @@ function Leave({ leave, token, onChanged, say }) {
 function Payslip({ slip, person, onClose }) {
   const overtime = slip.overtimePay || 0;
   const extras = (slip.transportPay || 0) + (slip.commPay || 0) + (slip.skillPay || 0);
-  const basic = slip.basicPay || Math.max(0, slip.grossPay - (slip.allowancePay || 0) - overtime - extras);
+  const share = slip.salesSharePay || 0;
+  const basic = slip.basicPay || Math.max(0, slip.grossPay - (slip.allowancePay || 0) - overtime - share - extras);
   const paid = slip.paidDays != null ? slip.paidDays : slip.daysWorked;
   const earn = [
     [slip.payBasis === 'salary'
@@ -368,7 +369,9 @@ function Payslip({ slip, person, onClose }) {
     slip.transportPay ? [tr('Transport allowance'), slip.transportPay] : null,
     slip.commPay ? [tr('Communication allowance'), slip.commPay] : null,
     slip.skillPay ? [tr('Skill allowance'), slip.skillPay] : null,
-    overtime ? [tr('Overtime ({h} h)', { h: slip.overtimeHours }), overtime] : null
+    overtime ? [tr('Overtime ({h} h)', { h: slip.overtimeHours }), overtime] : null,
+    // A share of a restaurant's sales (payroll salesShares): each with its percent of what it was taken of.
+    ...(slip.salesShares || []).filter((x) => x.amount > 0).map((x) => [tr('{percent}% of {name} sales ({base})', { percent: x.percent, name: x.name, base: money(x.base) }), x.amount])
   ].filter(Boolean);
   const adjusted = slip.bonusDays || slip.daysAdded || slip.lateDays;
   const take = [

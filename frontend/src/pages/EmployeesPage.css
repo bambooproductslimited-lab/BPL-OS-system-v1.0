@@ -165,13 +165,15 @@
 .employees-dialog {
   max-width: 620px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
   max-height: 88vh;
   overflow: auto;
 }
 .employees-dialog-title { grid-column: 1 / -1; font-size: 20px; }
 .employees-dialog-span { grid-column: 1 / -1; }
+/* On a phone: one field to a row, nothing wider than the screen. */
+@media (max-width: 560px) { .employees-dialog { grid-template-columns: minmax(0, 1fr); } }
 .emp-code-field .input { max-width: 240px; font-variant-numeric: tabular-nums; }
 .emp-field-hint { display: block; margin-top: 4px; font-size: 12px; color: var(--color-text-muted); }
 

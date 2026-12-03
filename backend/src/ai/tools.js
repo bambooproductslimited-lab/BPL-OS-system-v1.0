@@ -841,6 +841,107 @@ TOOLS.push({
   }
 });
 
+// A share of a restaurant's sales as pay (salesShares.service.js): the
+// restaurants' menus to pick from, and giving someone a share.
+var salesShares = require('../services/salesShares.service');
+async function resolveRestaurant(ctx, name) {
+  var list = (await salesShares.restaurants(ctx, null)).restaurants;
+  var key = String(name || '').trim().toLowerCase();
+  var exact = list.filter(function (r) { return r.name.toLowerCase() === key; });
+  if (exact.length === 1) return exact[0];
+  var m = matches(name);
+  var hits = list.filter(function (r) { return m(r.name); });
+  if (!hits.length) fail('invalid', 'No restaurant with a till menu matches "' + name + '". Restaurants: ' + list.map(function (r) { return r.name; }).join(', ') + '.');
+  if (hits.length > 1) fail('invalid', '"' + name + '" matches ' + hits.map(function (r) { return r.name; }).join(', ') + '. Say which one.');
+  return hits[0];
+}
+
+TOOLS.push({
+  name: 'get_restaurant_menu_sales',
+  kind: 'read',
+  perm: 'payroll.manage',
+  description: 'For paying someone a share of a restaurant\'s sales: without a restaurant, the restaurants with a till menu; with one, its menu categories (how many dishes, some of their names) and what each sold for on some days (dish prices after discounts; default the last monthly pay period). Use it to find which categories are, say, the Japanese food before set_sales_share. Nothing changes.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      restaurant: { type: 'string', description: 'The restaurant (company) name, e.g. "Bamboo Garden". Leave out to list them.' },
+      from: { type: 'string', description: 'First day, YYYY-MM-DD.' },
+      to: { type: 'string', description: 'Last day, YYYY-MM-DD.' }
+    },
+    additionalProperties: false
+  },
+  run: async function (ctx, input) {
+    if (!input.restaurant) return { restaurants: (await salesShares.restaurants(ctx, null)).restaurants.map(function (r) { return { name: r.name, dishes: r.dishes }; }) };
+    var co = await resolveRestaurant(ctx, input.restaurant);
+    var per = (await salesShares.periods(pool)).last;
+    var from = input.from ? V.date(input.from, 'From') : per.from, to = input.to ? V.date(input.to, 'To') : per.to;
+    var menu = (await salesShares.restaurants(ctx, co.id)).menu;
+    var sold = await salesShares.salesByCategory(co.id, from, to);
+    return {
+      restaurant: co.name, from: from, to: to,
+      categories: menu.categories.map(function (c) {
+        var x = sold[c.name.toLowerCase()] || { sales: 0, sold: 0 };
+        return { category: c.name, dishes: c.dishes, onTheMenuNow: c.active, someDishes: menu.dishes.filter(function (d) { return d.category === c.name; }).slice(0, 8).map(function (d) { return d.name; }), sales: x.sales, portionsSold: x.sold };
+      })
+    };
+  }
+});
+
+TOOLS.push({
+  name: 'set_sales_share',
+  kind: 'action',
+  perm: 'payroll.manage',
+  description: 'Pay someone a share of a restaurant\'s sales on every payslip, e.g. 10% of the Japanese food sold: the menu categories (and/or single dishes) it is of, and the percent. Each pay run pays it for its own dates: the dishes\' prices after discounts, less refunds (no service charge, taxes or tips); taxed like pay, no SSNIT. If they already have a share at that restaurant, it is changed instead of adding another. Shows what it would have come to before anything changes.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      employee: { type: 'string', description: 'Their name or employee ID.' },
+      restaurant: { type: 'string', description: 'The restaurant (company) name.' },
+      percent: { type: 'number', description: 'e.g. 10 for 10%.' },
+      categories: { type: 'array', items: { type: 'string' }, description: 'Menu category names exactly as get_restaurant_menu_sales gives them.' },
+      dishes: { type: 'array', items: { type: 'string' }, description: 'Single dish names, if not whole categories.' },
+      name: { type: 'string', description: 'What it is called on the payslip, e.g. "Japanese food".' },
+      counted_from: { type: 'string', description: 'Count sales from this day (YYYY-MM-DD), if not from each run\'s first day.' }
+    },
+    required: ['employee', 'restaurant', 'percent'],
+    additionalProperties: false
+  },
+  prepare: async function (ctx, input) {
+    var e = await resolveEmployee(ctx, input.employee);
+    var co = await resolveRestaurant(ctx, input.restaurant);
+    var menu = (await salesShares.restaurants(ctx, co.id)).menu;
+    var cats = [], ids = [], problems = [];
+    (input.categories || []).forEach(function (c) {
+      var hit = menu.categories.find(function (x) { return x.name.toLowerCase() === String(c).trim().toLowerCase(); });
+      if (hit) cats.push(hit.name); else problems.push('no category "' + c + '" on ' + co.name + '\'s menu');
+    });
+    (input.dishes || []).forEach(function (n) {
+      var hit = menu.dishes.filter(function (x) { return x.name.toLowerCase() === String(n).trim().toLowerCase(); });
+      if (hit.length === 1) ids.push(hit[0].id); else problems.push(hit.length ? '"' + n + '" is ' + hit.length + ' dishes' : 'no dish "' + n + '" on ' + co.name + '\'s menu');
+    });
+    if (problems.length) fail('invalid', 'Nothing was changed: ' + problems.join('; ') + '. Categories: ' + menu.categories.map(function (c) { return c.name; }).join(', ') + '.');
+    var body = { companyId: co.id, percent: input.percent, categories: cats, menuItemIds: ids, label: input.name || '', startsOn: input.counted_from || null, active: true };
+    var s = await salesShares.checked(body);
+    var mine = (await salesShares.ofEmployee(ctx, e.id)).shares.filter(function (x) { return x.companyId === co.id; });
+    if (mine.length > 1) fail('invalid', e.firstName + ' ' + e.lastName + ' has ' + mine.length + ' shares at ' + co.name + ' already: change them on their employee record.');
+    if (mine.length) body.id = mine[0].id;
+    var pv = await salesShares.preview(ctx, body);
+    var what = cats.concat(ids.length ? [ids.length + (ids.length === 1 ? ' dish' : ' dishes')] : []).join(', ');
+    var fig = function (p, f) { return p + ' (' + f.from + ' to ' + f.to + '): sales ' + f.base.toFixed(2) + ' → ' + f.amount.toFixed(2); };
+    return {
+      summary: (mine.length ? 'Change ' + e.firstName + ' ' + e.lastName + '\'s share of ' + co.name + '\'s sales (now ' + mine[0].percent + '% of ' + mine[0].name + ') to ' : 'Pay ' + e.firstName + ' ' + e.lastName + ' (' + e.code + ') ') +
+        s.percent + '% of ' + co.name + '\'s sales of ' + what + (s.label ? ' ("' + s.label + '" on the payslip)' : '') + (s.starts_on ? ', counted from ' + s.starts_on : '') +
+        ', on every payslip from the next pay run. ' + fig('Last pay period', pv.lastPeriod) + '; ' + fig('this one so far', pv.thisPeriod) + '.',
+      payload: { employeeId: e.id, body: body }
+    };
+  },
+  execute: async function (ctx, payload) {
+    var r = await salesShares.save(ctx, payload.employeeId, payload.body);
+    var s = r.shares.find(function (x) { return x.companyId === payload.body.companyId; });
+    return { message: 'Done: ' + s.percent + '% of ' + s.companyName + '\'s sales of ' + s.name + ' is on their pay from the next pay run.' };
+  }
+});
+
 var BY_NAME = {};
 TOOLS.forEach(function (t) { BY_NAME[t.name] = t; });
 

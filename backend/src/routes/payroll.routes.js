@@ -33,6 +33,26 @@ router.get('/payslips', async function (req, res, next) {
   try { res.json(await payrollService.payslipHistory(req.ctx, req.query.employeeId, req.query.from, req.query.to)); } catch (e) { next(e); }
 });
 
+// A share of a restaurant's sales as pay (salesShares.service.js): a
+// person's shares, the restaurants and their menus to pick from, what a
+// share would come to, and adding, changing or taking one away.
+var salesShares = require('../services/salesShares.service');
+router.get('/sales-shares/restaurants', async function (req, res, next) {
+  try { res.json(await salesShares.restaurants(req.ctx, req.query.companyId || null)); } catch (e) { next(e); }
+});
+router.post('/sales-shares/preview', async function (req, res, next) {
+  try { res.json(await salesShares.preview(req.ctx, req.body)); } catch (e) { next(e); }
+});
+router.get('/employees/:id/sales-shares', async function (req, res, next) {
+  try { res.json(await salesShares.ofEmployee(req.ctx, req.params.id)); } catch (e) { next(e); }
+});
+router.post('/employees/:id/sales-shares', async function (req, res, next) {
+  try { res.json(await salesShares.save(req.ctx, req.params.id, req.body)); } catch (e) { next(e); }
+});
+router.delete('/employees/:id/sales-shares/:shareId', async function (req, res, next) {
+  try { res.json(await salesShares.remove(req.ctx, req.params.id, req.params.shareId)); } catch (e) { next(e); }
+});
+
 router.get('/runs/:id', async function (req, res, next) {
   try { res.json(await payrollService.get(req.ctx, req.params.id)); } catch (e) { next(e); }
 });
