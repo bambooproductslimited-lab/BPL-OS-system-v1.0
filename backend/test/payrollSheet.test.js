@@ -3,7 +3,7 @@
 // transport for 10 days in or more, communication (the company's amount for
 // the monthly cycle) and skill on top; SSNIT a fixed amount; the month from
 // the 27th to the 26th is a month's pay. And the staff file's columns read
-// by the staff-records import. Own company (ZQS), 27 Oct - 26 Nov 2033;
+// by the staff-records import. Own company (ZQSH), 27 Oct - 26 Nov 2033;
 // staff active only while the run is made.
 var test = require('node:test');
 var assert = require('node:assert/strict');
@@ -15,12 +15,12 @@ var { buildContext } = require('../src/services/context.service');
 
 var boss, co, kofi, ama, esi, run, before;
 async function cleanup() {
-  await pool.query("DELETE FROM payslips WHERE pay_run_id IN (SELECT id FROM pay_runs WHERE company_id IN (SELECT id FROM companies WHERE code = 'ZQS'))");
-  await pool.query("DELETE FROM pay_runs WHERE company_id IN (SELECT id FROM companies WHERE code = 'ZQS')");
-  await pool.query("DELETE FROM attendance WHERE employee_id IN (SELECT id FROM employees WHERE code LIKE 'ZQS-%')");
-  await pool.query("DELETE FROM employees WHERE code LIKE 'ZQS-%'");
-  await pool.query("DELETE FROM departments WHERE code = 'ZQSF'");
-  await pool.query("DELETE FROM companies WHERE code = 'ZQS'");
+  await pool.query("DELETE FROM payslips WHERE pay_run_id IN (SELECT id FROM pay_runs WHERE company_id IN (SELECT id FROM companies WHERE code = 'ZQSH'))");
+  await pool.query("DELETE FROM pay_runs WHERE company_id IN (SELECT id FROM companies WHERE code = 'ZQSH')");
+  await pool.query("DELETE FROM attendance WHERE employee_id IN (SELECT id FROM employees WHERE code LIKE 'ZQSH-%')");
+  await pool.query("DELETE FROM employees WHERE code LIKE 'ZQSH-%'");
+  await pool.query("DELETE FROM departments WHERE code = 'ZQSHF'");
+  await pool.query("DELETE FROM companies WHERE code = 'ZQSH'");
 }
 async function emp(code, dept, x) {
   return (await pool.query(
@@ -43,19 +43,22 @@ test.before(async function () {
   boss = await buildContext((await pool.query("SELECT id FROM users WHERE email = 'kelvin.duho@bplghana.com'")).rows[0].id);
   await cleanup();
   before = (await pool.query('SELECT payroll FROM settings WHERE id = 1')).rows[0].payroll;
-  co = (await pool.query("INSERT INTO companies (code, name, pays_staff_paye) VALUES ('ZQS', 'Zqs Works', true) RETURNING id")).rows[0].id;
-  var dept = (await pool.query("INSERT INTO departments (code, name, company_id) VALUES ('ZQSF', 'Zqs Floor', $1) RETURNING id", [co])).rows[0].id;
+  co = (await pool.query("INSERT INTO companies (code, name, pays_staff_paye) VALUES ('ZQSH', 'Zqs Works', true) RETURNING id")).rows[0].id;
+  var dept = (await pool.query("INSERT INTO departments (code, name, company_id) VALUES ('ZQSHF', 'Zqs Floor', $1) RETURNING id", [co])).rows[0].id;
   // Like the sheet's rows: a monthly rate of 2,200 over 30 days, SSNIT on 600.
-  kofi = await emp('ZQS-1', dept, { rate: 73.3333, ssnit: 600, transport: 100, skill: 40 });
-  ama = await emp('ZQS-2', dept, { rate: 44, ssnit: 550, transport: 100 });
-  esi = await emp('ZQS-3', dept, { basic: 2000, allowance: 800, ssnit: 2000 });
+  kofi = await emp('ZQSH-1', dept, { rate: 73.3333, ssnit: 600, transport: 100, skill: 40 });
+  ama = await emp('ZQSH-2', dept, { rate: 44, ssnit: 550, transport: 100 });
+  esi = await emp('ZQSH-3', dept, { basic: 2000, allowance: 800, ssnit: 2000 });
   await mark(kofi, period(24));
   await mark(ama, period(9));
   // Every working day of the 31 (Sundays off).
   await mark(esi, period(31).filter(function (d) { return new Date(d + 'T00:00:00Z').getUTCDay() !== 0; }));
 });
 test.after(async function () {
-  await pool.query('UPDATE settings SET payroll = $1 WHERE id = 1', [JSON.stringify(before)]);
+  // Only the settings this file changed go back (other files run at the same time).
+  var mine = ['periodStartDay', 'transportMinDays', 'commAllowance'], back = {};
+  mine.forEach(function (k) { if (before && before[k] !== undefined) back[k] = before[k]; });
+  await pool.query("UPDATE settings SET payroll = (coalesce(payroll, '{}'::jsonb) - $1::text[]) || $2::jsonb WHERE id = 1", [mine, JSON.stringify(back)]);
   await cleanup(); await pool.end();
 });
 
@@ -111,7 +114,7 @@ test('the staff file\'s columns: daily rate, contribution, transport, comm., ski
   var wb = new ExcelJS.Workbook();
   var ws = wb.addWorksheet('Data');
   ws.addRow(['Staf ID', 'Name (ID)', 'Monthly Rate', 'Daily Rate', 'Contribution', 'Transport Allowance', 'Comm. Allowance', 'Skills GrandFather']);
-  ws.addRow(['ZQS-3', 'Zq ZQS-3', 2400, { formula: 'C2/30', result: 80 }, 49.5, 100, 10, 70]);
+  ws.addRow(['ZQSH-3', 'Zq ZQSH-3', 2400, { formula: 'C2/30', result: 80 }, 49.5, 100, 10, 70]);
   var buffer = await wb.xlsx.writeBuffer();
   var p = await records.preview(boss, { buffer: Buffer.from(buffer) });
   var row = p.rows[0];

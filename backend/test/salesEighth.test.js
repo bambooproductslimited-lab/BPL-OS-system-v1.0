@@ -621,7 +621,8 @@ test('shop delivery by area and the order\'s own page: being made, ready, on its
   assert.ok(sent.some(function (m) { return /being made/.test(m.subject); }), 'the customer told it is being made');
   await shop.setStatus(boss, mine.id, { status: 'ready' });
   u = await shop.setStatus(boss, mine.id, { status: 'out' });
-  assert.match(sent[sent.length - 1].text, /on its way to you/);
+  // (Not just the last email: the payment's receipt can still land after it.)
+  assert.ok(sent.some(function (m) { return /on its way to you/.test(m.text); }), 'the customer told it is on its way');
   await shop.setStatus(boss, mine.id, { status: 'done' });
   t = await http('GET', '/api/shop/orders/' + r.body.orderToken);
   assert.equal(t.body.status, 'done');
