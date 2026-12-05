@@ -19068,7 +19068,6 @@ export default {
   "{year}: {amount} take-home on {n} payslips": "{year} 年：{n} 张工资单实发 {amount}",
   "Every employee sees their own attendance, leave, work orders and payslips on their phone, and can ask for leave. They sign in with the phone number on their record and a code sent by text message: no account or password. Payslips show once payroll approves a run, and not on a number two people share.": "每位员工都能在手机上查看自己的考勤、休假、工单和工资单，并可申请休假。他们用档案上的电话号码和短信验证码登录：无需账户或密码。工资单在发薪批次批准后显示，两人共用的号码上不显示。",
   "1 item chosen": "已选 1 件物品",
-  "A work order is marked completed only with a photo of the finished work.": "工单需附上完工照片才能标记为完成。",
   "Already on the stock sheet of {date}. Reopen the work order to change them.": "已计入 {date} 的库存表。如需修改，请先重新打开工单。",
   "Came into stock: from production or a completed work order (filled in for you), a supplier or a return.": "入库：来自生产或已完成的工单（自动填写）、供应商或退货。",
   "Change the items": "更改物品",

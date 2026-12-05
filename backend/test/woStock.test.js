@@ -1,6 +1,6 @@
 // Work orders that make daily stock sheet items (woStock.service.js): picked
-// on the WO, put on the day's stock sheet when it is completed — with a
-// photo, which completing always needs — and the chosen people texted;
+// on the WO, put on the day's stock sheet when it is completed — with or
+// without a photo of the finished work — and the chosen people texted;
 // taken back off when it is reopened. No real text is sent: sms.send is a
 // fake here.
 var test = require('node:test');
@@ -65,9 +65,9 @@ test('a work order for stock sheet items: picked on the form, checked', async fu
   await tasks.update(boss, wo.id, { stockItems: [{ productId: bench, qty: 3 }, { productId: table, qty: 2 }] });
 });
 
-test('completed only with a photo; then onto today\'s stock sheet, and the stores keeper texted', async function () {
+test('completed with a photo; then onto today\'s stock sheet, and the stores keeper texted', async function () {
   var wo = (await tasks.list(boss, { scope: 'all', q: 'Zqw benches' }))[0];
-  await assert.rejects(tasks.setStatus(boss, wo.id, 'completed'), /photo of the finished work/);
+  // A photo is optional, but one sent must be a real photo.
   await assert.rejects(tasks.setStatus(boss, wo.id, 'completed', { photos: ['data:image/png;base64,AAAA'] }), /photo/);
   var before = await lineOf(bench);
   sent.length = 0;
@@ -112,9 +112,10 @@ test('reopened: taken back off the day it went on, and the keeper told; complete
 
   // A count already made today: the count takes the new tables too.
   await stockSheet.saveLine(boss, today(), table, { opening: 4, received: 0, transferred: 0, breakage: 0, sold: 0, physical: 4 });
-  await assert.rejects(tasks.setStatus(boss, wo.id, 'completed'), /photo/);
-  var again = await tasks.setStatus(boss, wo.id, 'completed', { photos: [PHOTO, PHOTO] });
-  assert.equal(again.donePhotos.length, 3, 'the photos of each time are kept');
+  // Completed again with no photo: no photo is needed, and the first one is kept.
+  var again = await tasks.setStatus(boss, wo.id, 'completed');
+  assert.equal(again.status, 'completed');
+  assert.equal(again.donePhotos.length, 1, 'the earlier photo is kept');
   var t = await lineOf(table);
   assert.deepEqual([t.received, t.physical, t.closing], [2, 6, 6]);
   assert.equal(await stockOf(table), 6);

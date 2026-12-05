@@ -122,8 +122,8 @@ function StockPicker({ products, value, onClose, onDone }) {
   );
 }
 
-// Completing a WO: a photo of the finished work first (1 to 3), and what
-// goes onto the stock sheet with it.
+// Completing a WO: photos of the finished work if there are any (up to 3,
+// optional), and what goes onto the stock sheet with it.
 function FinishDialog({ task, textNames, onClose, onDone }) {
   const [photos, setPhotos] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -139,8 +139,7 @@ function FinishDialog({ task, textNames, onClose, onDone }) {
         <span className="wo-no">{task.number}</span>
         <h2 id="wo-finish-h">{tr('Mark it completed')}</h2>
         <p className="wo-finish-title">{task.title}</p>
-        <p className="dk-muted wo-small">{tr('A work order is marked completed only with a photo of the finished work.')}</p>
-        <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} />
+        <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} takeLabel={tr('Take a photo of the finished work (optional)')} />
         {items.length > 0 && (
           <div className="wo-stock-box">
             <h4>📦 {tr('Onto today’s stock sheet')}</h4>
@@ -151,7 +150,7 @@ function FinishDialog({ task, textNames, onClose, onDone }) {
         {err && <div className="error-banner" role="alert">{err}</div>}
         <div className="dialog-actions">
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>{tr('Cancel')}</button>
-          <button type="button" className="btn btn-primary" disabled={busy || !photos.length} onClick={go}>{busy ? tr('Saving…') : tr('Mark completed')}</button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={go}>{busy ? tr('Saving…') : tr('Mark completed')}</button>
         </div>
       </div>
     </div>,
@@ -470,7 +469,7 @@ function WorkshopOrders() {
   const [dropCol, setDropCol] = useState(null);
   // The last WO completed here, for a burst of confetti over its column.
   const [cheer, setCheer] = useState(null);
-  const [finishing, setFinishing] = useState(null); // a WO being completed: its photo first
+  const [finishing, setFinishing] = useState(null); // a WO being completed: a photo if there is one, and its stock
   useEffect(() => {
     if (!cheer) return undefined;
     const t = setTimeout(() => setCheer(null), 2200);
@@ -533,7 +532,7 @@ function WorkshopOrders() {
   // ── actions ──────────────────────────────────────────────────────────
   async function setStatus(task, status) {
     if (task.status === status) return;
-    // Completed only with a photo of the finished work: asked for first.
+    // Completed: the window for a photo of the finished work (optional) and what goes onto the stock sheet.
     if (status === 'completed') { setFinishing(task); return; }
     setError(null);
     // Move it at once; the reload below confirms it.
@@ -553,10 +552,10 @@ function WorkshopOrders() {
     }
   }
 
-  // The photo given: completed, and onto the stock sheet if it makes its items.
+  // Completed, with any photos taken, and onto the stock sheet if it makes its items.
   async function finish(photos) {
     const task = finishing;
-    const updated = await api.post('/tasks/' + task.id + '/status', { status: 'completed', photos });
+    const updated = await api.post('/tasks/' + task.id + '/status', photos.length ? { status: 'completed', photos } : { status: 'completed' });
     setFinishing(null);
     setCheer({ id: task.id, at: Date.now() });
     if (detail && detail.id === task.id) setDetail(updated);

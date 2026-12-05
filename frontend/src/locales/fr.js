@@ -19068,7 +19068,6 @@ export default {
   "{year}: {amount} take-home on {n} payslips": "{year} : {amount} net sur {n} bulletins",
   "Every employee sees their own attendance, leave, work orders and payslips on their phone, and can ask for leave. They sign in with the phone number on their record and a code sent by text message: no account or password. Payslips show once payroll approves a run, and not on a number two people share.": "Chaque employé voit ses propres présences, congés, ordres de travail et bulletins de paie sur son téléphone, et peut demander un congé. Il se connecte avec le numéro de son dossier et un code envoyé par SMS : ni compte ni mot de passe. Les bulletins s’affichent une fois le cycle de paie approuvé, et pas sur un numéro partagé par deux personnes.",
   "1 item chosen": "1 article choisi",
-  "A work order is marked completed only with a photo of the finished work.": "Un ordre de travail n’est marqué terminé qu’avec une photo du travail fini.",
   "Already on the stock sheet of {date}. Reopen the work order to change them.": "Déjà sur la fiche de stock du {date}. Rouvrez l’ordre de travail pour les modifier.",
   "Came into stock: from production or a completed work order (filled in for you), a supplier or a return.": "Entré en stock : de la production ou d’un ordre de travail terminé (rempli pour vous), d’un fournisseur ou d’un retour.",
   "Change the items": "Changer les articles",

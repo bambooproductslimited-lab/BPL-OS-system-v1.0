@@ -7,7 +7,6 @@ var { visibleEmployee, fetchEmployeeById } = require('../middleware/rbac');
 var woStock = require('./woStock.service');
 
 var MAX_DONE_PHOTOS = 3;
-var PHOTO_NEEDED = 'Add a photo of the finished work first: a work order is marked completed only with a photo of it.';
 
 // Work orders (WOs) — the tasks table, recorded the way the workshop has
 // kept them in its Google Form and sheet (migration 0136): a number
@@ -18,8 +17,8 @@ var PHOTO_NEEDED = 'Add a photo of the finished work first: a work order is mark
 //
 // A WO may make items kept on the daily stock sheet (woStock.service.js,
 // migration 0226): picked on the form, they go onto that day's stock sheet
-// when it is completed, and the stores team is texted. A WO is marked
-// completed only with a photo of the finished work (done_photos).
+// when it is completed, and the stores team is texted. Photos of the
+// finished work (done_photos) may go with "completed"; none are needed.
 
 var STATUSES = ['discussing', 'not_started', 'in_progress', 'awaiting_material', 'waiting', 'under_review', 'completed', 'cancelled'];
 var CLOSED = ['completed', 'cancelled'];
@@ -329,8 +328,8 @@ async function create(ctx, p) {
 }
 
 // kernel.js: handlers['tasks.setStatus']. body: { photos } — completing
-// takes 1 to 3 photos of the finished work (JPEG data URLs, made small on
-// the phone); without one it is refused. A WO that makes stock sheet items
+// may take up to 3 photos of the finished work (JPEG data URLs, made small
+// on the phone); they are optional. A WO that makes stock sheet items
 // puts them on the day's sheet when completed, and takes them back off when
 // reopened; the people chosen on the stock sheet page are told.
 async function setStatus(ctx, id, status, body) {
@@ -344,8 +343,8 @@ async function setStatus(ctx, id, status, body) {
   var label = woNumber(task.woNo) + ' "' + task.title + '"';
   var me = { id: id, number: woNumber(task.woNo), title: task.title };
   var shots = [];
-  if (status === 'completed') {
-    if (!Array.isArray(body.photos) || !body.photos.filter(Boolean).length) fail('invalid', PHOTO_NEEDED);
+  // Photos of the finished work: optional (any sent must be real photos).
+  if (status === 'completed' && Array.isArray(body.photos) && body.photos.filter(Boolean).length) {
     shots = await photosFrom(ctx, body.photos, woNumber(task.woNo).toLowerCase() + '-done');
   }
   var changes = [], added = [], removed = [];
