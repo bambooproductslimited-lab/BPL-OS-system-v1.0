@@ -19142,7 +19142,6 @@ export default {
   "Anything more about when? (optional)": "关于时间还有补充吗？（可选）",
   "Mark it done and its next day moves on. A photo of the finished work is welcome, but not needed.": "标记为完成后，下次日期会自动顺延。欢迎附上完工照片，但不是必须的。",
   "No day set yet": "尚未定日期",
-  "Take a photo of the finished work (optional)": "拍一张完工照片（可选）",
   "Time of day": "一天中的时段",
   "e.g. BPL, the canteen": "例如：BPL、食堂",
   "e.g. Saturday, before work starts": "例如：周六，开工前",
@@ -19500,4 +19499,9 @@ export default {
   "Pay runs count only the days in between.": "发薪只计算这两个日期之间的天数。",
   "Since it started": "开始以来",
   "The last day counted is before the first.": "截止日期早于起算日期。",
+  "Add more photos": "添加更多照片",
+  "Choose from library": "从相册选择",
+  "Choose photos": "选择照片",
+  "Photos of the finished work (optional)": "完工照片（可选）",
+  "Take another": "再拍一张",
 };

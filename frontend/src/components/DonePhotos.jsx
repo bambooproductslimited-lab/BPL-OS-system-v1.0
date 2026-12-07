@@ -5,22 +5,31 @@ import { tr } from '../lib/i18n.jsx';
 import './DonePhotos.css';
 
 // Photos of the finished work, for a maintenance & IT job or routine
-// (backend maintenanceWorkOrders.service.js): a job is marked done only
-// with one. Used by My Jobs (pages/MyJobsPage.jsx) and the work order
-// tracker (pages/MaintenanceOrders.jsx). The same field and strip take and
-// show the photos added with a new job (the problem) or routine (what it
-// looks after): optional there, from the camera or the phone's photos.
+// (backend maintenanceWorkOrders.service.js) and a work order
+// (tasks.service.js): optional. Used by My Jobs (pages/MyJobsPage.jsx),
+// the work order tracker (pages/MaintenanceOrders.jsx) and Work orders
+// (pages/WorkOrdersPage.jsx). The same field and strip take and show the
+// photos added with a new job (the problem) or routine (what it looks
+// after): from the camera or the phone's photos.
 
 export const MAX_DONE_PHOTOS = 3;
 
-// Taking them: the camera opens (or the gallery, where the phone offers
-// it); each is made small on the phone before it is sent. value is the
-// list of JPEG data URLs taken so far.
-// For a new job or routine: max, the most there may be; camera false lets
-// the phone offer its photos too (several at once); required false drops
-// the "required" line; takeLabel and altFor, the words.
+// Taking them: on a phone or tablet, "Take a photo" opens the camera and
+// "Choose from library" the photos already on it (several at once); on a
+// computer, "Choose photos" opens its files (a computer's browser has no
+// camera button). Each is made small before it is sent. value is the list
+// of JPEG data URLs taken so far.
+// For a new job or routine: max, the most there may be; camera false: one
+// button, the phone's own choice (its photos, or the camera); required
+// false drops the "required" line; takeLabel and altFor, the words.
+// A phone or tablet: a finger rather than a mouse.
+function onPhone() {
+  try { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch { return false; }
+}
 export function DonePhotoField({ value, onChange, disabled, max = MAX_DONE_PHOTOS, camera = true, required = true, takeLabel, altFor }) {
   const input = useRef(null);
+  const library = useRef(null);
+  const [phone] = useState(onPhone);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   async function take(e) {
@@ -39,9 +48,12 @@ export function DonePhotoField({ value, onChange, disabled, max = MAX_DONE_PHOTO
   }
   const full = value.length >= max;
   const alt = (i) => (altFor ? altFor(i + 1) : tr('Photo {n} of the finished work', { n: i + 1 }));
+  // The camera's own button only on a phone; the library everywhere.
+  const both = camera && phone;
   return (
     <div className="dp-field">
-      <input ref={input} type="file" accept="image/*" capture={camera ? 'environment' : undefined} multiple={!camera} hidden onChange={take} />
+      <input ref={input} type="file" accept="image/*" capture={both ? 'environment' : undefined} multiple={!both} hidden onChange={take} />
+      {both && <input ref={library} type="file" accept="image/*" multiple hidden onChange={take} />}
       {value.length > 0 && (
         <ul className="dp-thumbs">
           {value.map((src, i) => (
@@ -52,7 +64,22 @@ export function DonePhotoField({ value, onChange, disabled, max = MAX_DONE_PHOTO
           ))}
         </ul>
       )}
-      {!full && (
+      {!full && camera && (
+        <>
+          {!value.length && <span className="dp-label">{required ? tr('Photo of the finished work') : tr('Photos of the finished work (optional)')}</span>}
+          <div className={'dp-ways' + (both ? ' is-two' : '')}>
+            {both && (
+              <button type="button" className={'dp-take' + (value.length ? ' is-more' : '')} disabled={disabled || busy} onClick={() => input.current && input.current.click()}>
+                <span aria-hidden="true">📷</span>{busy ? tr('Getting the photo ready…') : value.length ? tr('Take another') : tr('Take a photo')}
+              </button>
+            )}
+            <button type="button" className={'dp-take is-library' + (value.length ? ' is-more' : '')} disabled={disabled || busy} onClick={() => { const el = (both ? library : input).current; if (el) el.click(); }}>
+              <span aria-hidden="true">🖼️</span>{busy && !both ? tr('Getting the photo ready…') : both ? tr('Choose from library') : value.length ? tr('Add more photos') : tr('Choose photos')}
+            </button>
+          </div>
+        </>
+      )}
+      {!full && !camera && (
         <button type="button" className={'dp-take' + (value.length ? ' is-more' : '')} disabled={disabled || busy} onClick={() => input.current && input.current.click()}>
           <span aria-hidden="true">📷</span>
           {busy ? tr('Getting the photo ready…') : value.length ? tr('Add another photo') : takeLabel || tr('Take a photo of the finished work')}

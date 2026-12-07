@@ -139,7 +139,7 @@ function FinishDialog({ task, textNames, onClose, onDone }) {
         <span className="wo-no">{task.number}</span>
         <h2 id="wo-finish-h">{tr('Mark it completed')}</h2>
         <p className="wo-finish-title">{task.title}</p>
-        <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} takeLabel={tr('Take a photo of the finished work (optional)')} />
+        <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} />
         {items.length > 0 && (
           <div className="wo-stock-box">
             <h4>📦 {tr('Onto today’s stock sheet')}</h4>

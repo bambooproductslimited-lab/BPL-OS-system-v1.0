@@ -264,7 +264,7 @@ function JobPanel({ job, can, myId, busy, onAct, onEdit, onDelete, onClose, star
             <label><span>{tr('Done on')}</span><input type="date" className="input" value={day} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDay(e.target.value)} /></label>
             <label><span>{tr('Actual cost')} ({job.currency})</span><input className="input" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0.00" /></label>
             <label className="is-wide"><span>{tr('Note (optional)')}</span><input className="input" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
-            <div className="is-wide"><DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} takeLabel={tr('Take a photo of the finished work (optional)')} /></div>
+            <div className="is-wide"><DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} /></div>
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('completed', { completedOn: day, actualCost: cost, note, photos })}>✓ {tr('Mark done')}</button>
           </div>
         )}
@@ -316,7 +316,7 @@ function RoutineDoneDialog({ routine, busy, onDone, onClose }) {
         <div className="mw-inline">
           <label><span>{tr('Done on')}</span><input type="date" className="input" value={day} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDay(e.target.value)} /></label>
           <label className="is-wide"><span>{tr('Note (optional)')}</span><input className="input" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
-          <div className="is-wide"><DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} takeLabel={tr('Take a photo of the finished work (optional)')} /></div>
+          <div className="is-wide"><DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} /></div>
         </div>
         <div className="dialog-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{tr('Cancel')}</button>

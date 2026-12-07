@@ -218,7 +218,7 @@ function JobSheet({ job, today, busy, client, meId, crew, onMove, onGive, onClos
         {step === 'done' && (
           <section className="mj-done">
             <h3>✓ {tr('Finish the job')}</h3>
-            <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} takeLabel={tr('Take a photo of the finished work (optional)')} />
+            <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} />
             <label className="mj-field"><span>{tr('Note (optional)')}</span>
               <textarea className="input" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder={tr('What was done, parts used…')} />
             </label>
@@ -305,7 +305,7 @@ function RoutineDone({ routine, client, busy, onDone, onClose }) {
         )}
         <section className="mj-done">
           <h3>✓ {tr('Done today')}</h3>
-          <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} takeLabel={tr('Take a photo of the finished work (optional)')} />
+          <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} />
           <label className="mj-field"><span>{tr('Note (optional)')}</span>
             <textarea className="input" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>

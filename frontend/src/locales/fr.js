@@ -19142,7 +19142,6 @@ export default {
   "Anything more about when? (optional)": "Autre chose sur le moment ? (facultatif)",
   "Mark it done and its next day moves on. A photo of the finished work is welcome, but not needed.": "Marquez-la comme faite et sa prochaine date avance. Une photo du travail fini est bienvenue, mais pas obligatoire.",
   "No day set yet": "Pas encore de jour fixé",
-  "Take a photo of the finished work (optional)": "Prendre une photo du travail fini (facultatif)",
   "Time of day": "Moment de la journée",
   "e.g. BPL, the canteen": "ex. BPL, la cantine",
   "e.g. Saturday, before work starts": "ex. samedi, avant le début du travail",
@@ -19500,4 +19499,9 @@ export default {
   "Pay runs count only the days in between.": "Les paies ne comptent que les jours entre les deux.",
   "Since it started": "Depuis le début",
   "The last day counted is before the first.": "Le dernier jour compté est avant le premier.",
+  "Add more photos": "Ajouter d'autres photos",
+  "Choose from library": "Choisir dans la photothèque",
+  "Choose photos": "Choisir des photos",
+  "Photos of the finished work (optional)": "Photos du travail terminé (facultatif)",
+  "Take another": "En prendre une autre",
 };

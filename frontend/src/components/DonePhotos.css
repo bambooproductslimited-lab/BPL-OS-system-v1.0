@@ -30,3 +30,10 @@
 .dp-big-x { border: 0; border-radius: 999px; padding: 10px 22px; font: inherit; font-weight: 600; background: #fff; color: #111; cursor: pointer; }
 .dp-shot-wrap { position: relative; display: inline-block; }
 .dp-shot-wrap .dp-x { top: 2px; right: 2px; width: 24px; height: 24px; font-size: 16px; }
+/* Two ways in, on a phone: the camera, or the photos already on it; a computer: its files. */
+.dp-label { font-size: 13px; font-weight: 600; color: var(--color-text-muted); }
+.dp-ways { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.dp-ways.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dp-take.is-library { border-style: solid; border-width: 1px; background: var(--color-bg-subtle); color: var(--color-text); }
+.dp-ways .dp-take { min-width: 0; }
+@media (max-width: 340px) { .dp-ways.is-two { grid-template-columns: minmax(0, 1fr); } }
