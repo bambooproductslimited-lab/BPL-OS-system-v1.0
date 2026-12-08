@@ -2592,7 +2592,7 @@ export default {
   "A code is emailed to {email} each time you sign in. Free; only as safe as that mailbox, so keep its password to yourself.": "每次登录时都会把验证码发送到 {email}。免费；安全性取决于该邮箱，所以请勿泄露邮箱密码。",
   "A code is on its way to {to}. It works for {n} minutes.": "验证码已发送至 {to}，{n} 分钟内有效。",
   "A code is texted to your phone each time you sign in. Needs signal; uses the company's SMS credit.": "每次登录时都会把验证码以短信发送到您的手机。需要信号；使用公司的短信余额。",
-  "A column per status, in the order a WO moves. Drag a card to move it, or use its ⋮ menu.": "每个状态一列，按工单推进的顺序排列。拖动卡片即可移动，或使用其 ⋮ 菜单。",
+  "A column per status, in the order a WO moves; in each, the cards in date order (the week on each card). Drag a card to move it, or use its ⋮ menu.": "每个状态一列，按工单流转顺序排列；每列中的卡片按日期排序（以卡片上的周为准）。拖动卡片即可移动，或使用其 ⋮ 菜单。",
   "A complaint": "顾客投诉",
   "A complaint or a wrong charge": "投诉或收错款",
   "A copy (PDF or photo)": "副本（PDF 或照片）",
@@ -19504,4 +19504,6 @@ export default {
   "Choose photos": "选择照片",
   "Photos of the finished work (optional)": "完工照片（可选）",
   "Take another": "再拍一张",
+  "Oldest first": "最早的在前",
+  "Order of the cards": "卡片顺序",
 };

@@ -423,6 +423,8 @@ function WorkshopOrders() {
   const projectFromUrl = new URLSearchParams(window.location.search).get('project') || '';
   const [scope, setScope] = useState(() => (projectFromUrl ? 'all' : readPref('bos.tasksScope', 'mine')));
   const [view, setView] = useState(() => readPref('bos.tasksView', 'board'));
+  // The board's cards in date order: oldest first (or newest first), remembered.
+  const [order, setOrder] = useState(() => (readPref('bos.tasksOrder', 'oldest') === 'newest' ? 'newest' : 'oldest'));
   const [companyCode, setCompanyCode] = useState(() => readPref('bos.tasksCompany', 'ALL'));
   const [chip, setChip] = useState('active');
   const [search, setSearch] = useState('');
@@ -527,6 +529,7 @@ function WorkshopOrders() {
 
   function pickScope(s) { setScope(s); writePref('bos.tasksScope', s); setLoading(true); }
   function pickView(v) { setView(v); writePref('bos.tasksView', v); }
+  function pickOrder(v) { setOrder(v); writePref('bos.tasksOrder', v); }
   function pickCompany(code) { setCompanyCode(code); writePref('bos.tasksCompany', code); }
 
   // ── actions ──────────────────────────────────────────────────────────
@@ -774,6 +777,17 @@ function WorkshopOrders() {
     || ({ high: 0, medium: 1, low: 2 }[a.priority] - { high: 0, medium: 1, low: 2 }[b.priority])
     || String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999'));
   const byDone = (a, b) => String(b.completedAt || b.cancelledAt || '').localeCompare(String(a.completedAt || a.cancelledAt || ''));
+  // The board, in date order: by the day each card shows (the day it was
+  // issued; a finished one, the day it was finished), then the order the
+  // WOs were made. Oldest first, unless "Newest first" is picked.
+  const whenOf = (t) => {
+    const shut = !WO_OPEN(t) && (t.completedAt || t.cancelledAt);
+    return shut ? String(shut) : String(t.issuedOn || String(t.createdAt || '').slice(0, 10)) + '|' + String(t.createdAt || '');
+  };
+  const chrono = (a, b) => {
+    const x = whenOf(a), y = whenOf(b);
+    return (x < y ? -1 : x > y ? 1 : a.woNo - b.woNo) * (order === 'newest' ? -1 : 1);
+  };
   const rows = visible.slice().sort((a, b) => {
     const ra = WO_OPEN(a) ? 0 : 1, rb = WO_OPEN(b) ? 0 : 1;
     if (ra !== rb) return ra - rb;
@@ -846,8 +860,11 @@ function WorkshopOrders() {
   const filtered = forFilter || pmFilter || projectFilter || weekFilter;
   const weekPicked = weekFilter ? weekOptions.find((o) => o.key === weekFilter) : null;
   const boardCols = columns.map((s) => {
-    const inCol = visible.filter((t) => t.status === s).sort(s === 'completed' || s === 'cancelled' ? byDone : sortOpen);
-    return { s, inCol, shown: (s === 'completed' || s === 'cancelled') && chip !== s ? inCol.slice(0, DONE_SHOWN) : inCol };
+    const shut = s === 'completed' || s === 'cancelled';
+    const inCol = visible.filter((t) => t.status === s).sort(chrono);
+    // Finished ones: the latest few unless that column is picked, in the same date order.
+    const shown = shut && chip !== s ? inCol.slice().sort(byDone).slice(0, DONE_SHOWN).sort(chrono) : inCol;
+    return { s, inCol, shown };
   });
 
   return (
@@ -926,7 +943,7 @@ function WorkshopOrders() {
       )}
 
       <Section id="wo-list" title={view === 'board' ? tr('Board') : tr('Register')}
-        sub={view === 'board' ? tr('A column per status, in the order a WO moves. Drag a card to move it, or use its ⋮ menu.') : tr('Every WO as a row, like the sheet: late ones first, then by priority and date due; finished ones after, newest first.')}
+        sub={view === 'board' ? tr('A column per status, in the order a WO moves; in each, the cards in date order (the week on each card). Drag a card to move it, or use its ⋮ menu.') : tr('Every WO as a row, like the sheet: late ones first, then by priority and date due; finished ones after, newest first.')}
         action={
           <div className="ppl-view" role="radiogroup" aria-label={tr('Show as')}>
             <button type="button" role="radio" aria-checked={view === 'board'} className={view === 'board' ? 'is-on' : ''} onClick={() => pickView('board')} title={tr('Board')} aria-label={tr('Board')}>
@@ -966,6 +983,12 @@ function WorkshopOrders() {
               <option value="">{tr('All projects')}</option>
               <option value={NO_PROJECT}>{tr('No project')}</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
+          {view === 'board' && (
+            <select className="input wo-select" value={order} onChange={(e) => pickOrder(e.target.value)} aria-label={tr('Order of the cards')}>
+              <option value="oldest">{tr('Oldest first')}</option>
+              <option value="newest">{tr('Newest first')}</option>
             </select>
           )}
         </div>

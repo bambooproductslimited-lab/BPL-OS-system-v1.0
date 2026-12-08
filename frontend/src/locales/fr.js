@@ -2592,7 +2592,7 @@ export default {
   "A code is emailed to {email} each time you sign in. Free; only as safe as that mailbox, so keep its password to yourself.": "Un code est envoyé par e-mail à {email} à chaque connexion. Gratuit ; aussi sûr que cette boîte mail seulement, alors gardez son mot de passe pour vous.",
   "A code is on its way to {to}. It works for {n} minutes.": "Un code est en route vers {to}. Il est valable {n} minutes.",
   "A code is texted to your phone each time you sign in. Needs signal; uses the company's SMS credit.": "Un code vous est envoyé par SMS à chaque connexion. Nécessite du réseau ; utilise le crédit SMS de l'entreprise.",
-  "A column per status, in the order a WO moves. Drag a card to move it, or use its ⋮ menu.": "Une colonne par statut, dans l’ordre où avance un OT. Faites glisser une carte pour la déplacer, ou utilisez son menu ⋮.",
+  "A column per status, in the order a WO moves; in each, the cards in date order (the week on each card). Drag a card to move it, or use its ⋮ menu.": "Une colonne par statut, dans l'ordre où avance un OT ; dans chacune, les cartes par date (la semaine sur chaque carte). Glissez une carte pour la déplacer, ou utilisez son menu ⋮.",
   "A complaint": "Une réclamation",
   "A complaint or a wrong charge": "Une réclamation ou une erreur d'encaissement",
   "A copy (PDF or photo)": "Une copie (PDF ou photo)",
@@ -19504,4 +19504,6 @@ export default {
   "Choose photos": "Choisir des photos",
   "Photos of the finished work (optional)": "Photos du travail terminé (facultatif)",
   "Take another": "En prendre une autre",
+  "Oldest first": "Les plus anciens d'abord",
+  "Order of the cards": "Ordre des cartes",
 };
