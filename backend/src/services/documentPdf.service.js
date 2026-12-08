@@ -71,12 +71,17 @@ function displayItems(items, currency) {
       return;
     }
     var g = packages[label];
-    if (!g) { g = packages[label] = { description: label, names: [], total: 0, discount: 0, pkg: true }; order.push(g); }
-    g.total += lineGross(it); g.discount += lineDiscount(it); g.names.push(it.description);
+    if (!g) { g = packages[label] = { description: label, names: [], lines: [], total: 0, discount: 0, pkg: true }; order.push(g); }
+    g.total += lineGross(it); g.discount += lineDiscount(it); g.names.push(it.description); g.lines.push(it);
   });
+  // A package of one line shows that line's quantity and price; of several,
+  // how many of each in its "Includes:" note (as lib/packages.js on the web).
   return order.map(function (g) {
+    var one = g.pkg && g.lines.length === 1 ? g.lines[0] : null;
     return g.pkg ? {
-      description: g.description, notes: 'Includes: ' + g.names.join(', '), qty: '', unitPrice: '', lineTotal: money(g.total, currency),
+      description: g.description,
+      notes: 'Includes: ' + (one ? g.names[0] : g.lines.map(function (it) { return String(Number(it.qty) || 0) + ' × ' + it.description; }).join(', ')),
+      qty: one ? String(Number(one.qty) || 0) : '', unitPrice: one ? money(one.unitPrice, currency) : '', lineTotal: money(g.total, currency),
       discountNote: g.discount ? 'Less discount: ' + money(g.discount, currency) : '', taxNote: ''
     } : g;
   });
@@ -450,4 +455,4 @@ async function receiptPdf(receiptId) {
   };
 }
 
-module.exports = { documentPdf: documentPdf, receiptPdf: receiptPdf, letterheadFor: letterheadFor, money: money, docDate: docDate, clean: clean, adjustmentRows: adjustmentRows, bankBox: bankBox };
+module.exports = { documentPdf: documentPdf, receiptPdf: receiptPdf, letterheadFor: letterheadFor, money: money, docDate: docDate, clean: clean, adjustmentRows: adjustmentRows, bankBox: bankBox, displayItems: displayItems };

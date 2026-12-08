@@ -17,6 +17,7 @@ import {
   Confetti, DaysChip, ForBadge, ForWhom, Linked, Managers, MiniTimeline, NEXT, PanelHead, Pipeline, ProcessSteps, Speed, StatusGlyph, StatusPill, StatusSelect, WeekTag, Weekly, WoBanner, WoCard, WoImport, WoManagerDialog, colHint, downloadCsv,
   addDays, dueInfo, forName, isoDay, pmOf
 } from './WorkOrdersFun.jsx';
+import WorkOrdersDays from './WorkOrdersDays';
 import WorkOrdersPresent from './WorkOrdersPresent';
 import MaintenanceOrders from './MaintenanceOrders';
 import './EmployeesPage.css';
@@ -29,8 +30,9 @@ import './WorkOrdersPage.css';
 // due. The page explains itself: a banner with the key numbers (press one
 // to show only those WOs), the flow of statuses with how many sit in each,
 // what stands out, who the work is for, the project managers' load, the
-// WOs finished each week and how long they take; then the WOs as a board
-// (drag a card to move it) or as a register like the sheet. A WO opens as
+// WOs finished each week and how long they take; then the WOs as cards by
+// day, laid out as Maintenance's Jobs to do (WorkOrdersDays.jsx), as a
+// board (drag a card to move it) or as a register like the sheet. A WO opens as
 // its sheet, with its status steps, everything on the form, the timing and
 // comments, and prints for the workshop floor. Anyone who can see a WO can
 // move it and comment; issuing, editing, deleting and importing the sheet
@@ -422,8 +424,11 @@ function WorkshopOrders() {
   // everything I can see, narrowed to that project.
   const projectFromUrl = new URLSearchParams(window.location.search).get('project') || '';
   const [scope, setScope] = useState(() => (projectFromUrl ? 'all' : readPref('bos.tasksScope', 'mine')));
-  const [view, setView] = useState(() => readPref('bos.tasksView', 'board'));
-  // The board's cards in date order: oldest first (or newest first), remembered.
+  // Cards by day (as Jobs to do), the board or the register; the cards are new, so asked under a new name.
+  const [view, setView] = useState(() => { const v = readPref('bos.tasksView2', 'days'); return v === 'board' || v === 'list' ? v : 'days'; });
+  // The cards by day, by who the work is for, or by project manager.
+  const [dayGroup, setDayGroup] = useState(() => { const g = readPref('bos.tasksGroup', 'day'); return g === 'for' || g === 'pm' ? g : 'day'; });
+  // The cards and the board in date order: oldest first (or newest first), remembered.
   const [order, setOrder] = useState(() => (readPref('bos.tasksOrder', 'oldest') === 'newest' ? 'newest' : 'oldest'));
   const [companyCode, setCompanyCode] = useState(() => readPref('bos.tasksCompany', 'ALL'));
   const [chip, setChip] = useState('active');
@@ -518,7 +523,7 @@ function WorkshopOrders() {
     const t = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(t);
   }, [toast]);
-  useEffect(() => { setShownRows(PAGE); setPicked(new Set()); }, [chip, search, forFilter, pmFilter, weekFilter, projectFilter, companyCode, scope, view]);
+  useEffect(() => { setShownRows(PAGE); setPicked(new Set()); }, [chip, search, forFilter, pmFilter, weekFilter, projectFilter, companyCode, scope, view, dayGroup]);
 
   const companies = useMemo(() => {
     const seen = new Map();
@@ -528,7 +533,8 @@ function WorkshopOrders() {
   const currentCompany = scope === 'all' ? companies.find((c) => c.code === companyCode) || null : null;
 
   function pickScope(s) { setScope(s); writePref('bos.tasksScope', s); setLoading(true); }
-  function pickView(v) { setView(v); writePref('bos.tasksView', v); }
+  function pickView(v) { setView(v); writePref('bos.tasksView2', v); }
+  function pickGroup(g) { setDayGroup(g); writePref('bos.tasksGroup', g); }
   function pickOrder(v) { setOrder(v); writePref('bos.tasksOrder', v); }
   function pickCompany(code) { setCompanyCode(code); writePref('bos.tasksCompany', code); }
 
@@ -607,7 +613,8 @@ function WorkshopOrders() {
     openNew(projects.find((p) => p.id === pid) || null);
     setParams(pid ? { project: pid } : {}, { replace: true });
   }, [loading, employees, projects, canManage]); // eslint-disable-line react-hooks/exhaustive-deps
-  async function openDetail(t) {
+  // edit: straight into its form (the Edit on a card).
+  async function openDetail(t, edit) {
     setDetailError(null);
     setEditing(null);
     setCommentDraft('');
@@ -618,6 +625,7 @@ function WorkshopOrders() {
       const d = await api.get('/tasks/' + t.id);
       if (openingId.current !== t.id) return;
       setDetail(d); setOpening(null);
+      if (edit === true) setEditing(formFrom(d));
     } catch (err) {
       if (openingId.current === t.id) setOpening({ t, error: err.message || tr('Could not open this work order.') });
     }
@@ -628,9 +636,10 @@ function WorkshopOrders() {
     if (e.target.closest('button, a, input, select, label, textarea')) return;
     openDetail(t);
   }
-  function startEdit() {
-    const d = detail;
-    setEditing({
+  function startEdit() { setEditing(formFrom(detail)); }
+  // The edit form, filled from a WO as it is now.
+  function formFrom(d) {
+    return {
       ...EMPTY_FORM, title: d.title, description: d.description || '', projectId: d.projectId || '', assigneeIds: d.assigneeIds.slice(), priority: d.priority,
       issuedOn: d.issuedOn || '', dueDate: d.dueDate || '', forKind: d.forCompanyId || (!d.customerId && !d.customerName) ? 'company' : 'customer',
       forCompanyId: d.forCompanyId || '', customerText: d.customerId || d.customerName ? d.customerName : '', contact: d.contact || '', soRef: d.soRef || '',
@@ -639,7 +648,7 @@ function WorkshopOrders() {
       projectManagerId: d.projectManagerId || '', pmName: d.projectManagerId ? '' : d.pmName, teamNames: d.teamNames || '',
       workers: d.workers === null || d.workers === undefined ? '' : String(d.workers), workDays: d.workDays === null || d.workDays === undefined ? '' : String(d.workDays),
       forStock: (d.stockItems || []).length > 0, stockItems: (d.stockItems || []).map((x) => ({ ...x }))
-    });
+    };
   }
   async function saveEdit(e) {
     e.preventDefault();
@@ -942,10 +951,14 @@ function WorkshopOrders() {
         </div>
       )}
 
-      <Section id="wo-list" title={view === 'board' ? tr('Board') : tr('Register')}
-        sub={view === 'board' ? tr('A column per status, in the order a WO moves; in each, the cards in date order (the week on each card). Drag a card to move it, or use its ⋮ menu.') : tr('Every WO as a row, like the sheet: late ones first, then by priority and date due; finished ones after, newest first.')}
+      <Section id="wo-list" title={view === 'days' ? tr('Work orders by day') : view === 'board' ? tr('Board') : tr('Register')}
+        sub={view === 'days' ? tr('A card for each work order, as in Maintenance & IT’s Jobs to do: by the day it is due, finished ones on the day they were finished — or by who it is for, or by project manager. Move it on or mark it done from its card.')
+          : view === 'board' ? tr('A column per status, in the order a WO moves; in each, the cards in date order (the week on each card). Drag a card to move it, or use its ⋮ menu.') : tr('Every WO as a row, like the sheet: late ones first, then by priority and date due; finished ones after, newest first.')}
         action={
           <div className="ppl-view" role="radiogroup" aria-label={tr('Show as')}>
+            <button type="button" role="radio" aria-checked={view === 'days'} className={view === 'days' ? 'is-on' : ''} onClick={() => pickView('days')} title={tr('Cards by day')} aria-label={tr('Cards by day')}>
+              <svg className="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 9.5h17M8 3v4M16 3v4M7.5 13.5h9M7.5 17h5" /></svg>
+            </button>
             <button type="button" role="radio" aria-checked={view === 'board'} className={view === 'board' ? 'is-on' : ''} onClick={() => pickView('board')} title={tr('Board')} aria-label={tr('Board')}>
               <svg className="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="3.5" y="4" width="5" height="16" rx="1.2" /><rect x="10" y="4" width="5" height="11" rx="1.2" /><rect x="16.5" y="4" width="4" height="7" rx="1.2" /></svg>
             </button>
@@ -985,7 +998,7 @@ function WorkshopOrders() {
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           )}
-          {view === 'board' && (
+          {view !== 'list' && (
             <select className="input wo-select" value={order} onChange={(e) => pickOrder(e.target.value)} aria-label={tr('Order of the cards')}>
               <option value="oldest">{tr('Oldest first')}</option>
               <option value="newest">{tr('Newest first')}</option>
@@ -1006,6 +1019,9 @@ function WorkshopOrders() {
             {(search || chip !== 'active' || filtered) && scoped.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => { setSearch(''); setChip('active'); setForFilter(''); setPmFilter(''); setWeekFilter(''); setProjectFilter(''); }}>{tr('Clear filters')}</button>}
             {canManage && !tasks.length && <div className="wo-empty-actions"><button type="button" className="btn btn-primary" onClick={() => openNew()}>{tr('+ New work order')}</button><button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button></div>}
           </div>
+        ) : view === 'days' ? (
+          <WorkOrdersDays rows={visible} today={today} order={order} group={dayGroup} onGroup={pickGroup} limit={shownRows} step={PAGE * 2} onMore={() => setShownRows(shownRows + PAGE * 2)}
+            canManage={canManage} menu={moveMenu} onOpen={(t) => openDetail(t)} onEdit={(t) => openDetail(t, true)} onStatus={setStatus} onSay={setToast} />
         ) : view === 'board' ? (
           <>
           {boardWide && <p className="wo-wide-hint">{tr('Scroll sideways to see every column')} →</p>}

@@ -1,0 +1,99 @@
+/* Work orders as cards by day (WorkOrdersDays.jsx), laid out as
+   Maintenance's Jobs to do (MaintenanceOrders.css .mw-todo, .mw-plan), in
+   the work orders' own status colours (--st, WorkOrdersPage.css). */
+.wd { display: grid; gap: 16px; }
+.wd-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.wd-group { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--wo-soft); border: 1px solid var(--wo-line); }
+.wd-group button { padding: 7px 12px; border: 0; border-radius: 9px; background: none; color: var(--color-text-muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.wd-group button.is-on { background: var(--color-bg); color: var(--color-text); box-shadow: 0 1px 3px rgba(15, 23, 42, .14); }
+
+/* Each day (or who it is for, or project manager): its title with the count and the statuses as dots. */
+.wd-plan { display: grid; gap: 22px; }
+.wd-day { display: grid; gap: 12px; padding-top: 4px; }
+.wd-day + .wd-day { border-top: 1px solid var(--wo-line); padding-top: 18px; }
+.wd-day-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin: 0; font-size: 17px; font-weight: 800; }
+.wd-day-title small { padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, var(--wo-not_started) 14%, transparent); color: var(--wo-not_started); font-size: 12px; }
+.wd-day.is-late .wd-day-title { color: var(--wo-late); }
+.wd-day.is-today .wd-day-title small { background: var(--wo-not_started); color: #fff; }
+.wd-late-tag { padding: 2px 9px; border-radius: 999px; background: var(--wo-late); color: #fff; font-size: 12px; font-weight: 800; }
+.wd-mix { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; margin-left: auto; color: var(--color-text-muted); font-size: 12.5px; font-weight: 600; }
+.wd-mix span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.wd-mix i { width: 8px; height: 8px; border-radius: 50%; background: var(--st); }
+.wd-part { display: grid; gap: 8px; }
+.wd-part-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); }
+.wd-part-title::after { content: ''; flex: 1; height: 1px; background: var(--wo-line); }
+.wd-part-title small { padding: 0 7px; border-radius: 999px; background: var(--wo-soft); font-size: 11.5px; letter-spacing: 0; }
+.wd-part.is-done .wd-part-title { color: var(--wo-completed); }
+
+/* A card: when | what, how far along, who | the buttons. */
+.wd-list { display: grid; gap: 10px; }
+.wd-card { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; border-radius: var(--wo-r); border: 1px solid var(--wo-line);
+  background: var(--wo-card); box-shadow: var(--wo-shadow); border-left: 5px solid var(--st, var(--wo-not_started)); }
+.wd-card.is-overdue { border-left-color: var(--wo-late); background: color-mix(in srgb, var(--wo-late) 5%, var(--wo-card)); }
+.wd-card.is-completed, .wd-card.is-cancelled { background: color-mix(in srgb, var(--st) 4%, var(--wo-card)); }
+.wd-when { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.wd-when strong { font-size: 15px; }
+.wd-when small { font-size: 12.5px; font-weight: 700; color: var(--wo-not_started); }
+.wd-when.is-today small { color: var(--wo-in_progress); }
+.wd-when.is-late small { color: var(--wo-late); }
+.wd-when.is-warn small { color: var(--wo-awaiting_material); }
+.wd-when.is-done small { color: var(--wo-completed); }
+.wd-when.is-none small { color: var(--color-text-muted); }
+.wd-main { display: flex; gap: 14px; align-items: flex-start; min-width: 0; }
+.wd-text { flex: 1; min-width: 0; display: grid; gap: 7px; }
+.wd-text h4 { margin: 0; }
+.wd-title { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; font-weight: 700; line-height: 1.35; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.wd-title:hover { color: var(--wo-not_started); text-decoration: underline; text-underline-offset: 3px; }
+.wd-no { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--color-text-muted); font-size: 12.5px; white-space: nowrap; }
+.wd-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.wd-prio { display: inline-block; padding: 1px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; white-space: nowrap; border: 1px solid currentColor; }
+.wd-prio.is-low { color: var(--color-text-muted); }
+.wd-cancelled { padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--wo-cancelled) 16%, transparent); color: var(--wo-cancelled); font-size: 12px; font-weight: 800; }
+.wd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; color: var(--color-text-muted); font-size: 12.5px; }
+.wd-meta b { color: var(--color-text); }
+.wd-for { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text); font-weight: 700; }
+.wd-for .wo-for-badge { width: 20px; height: 20px; font-size: 9px; }
+.wd-person { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text); font-weight: 600; white-space: nowrap; }
+.wd-person small { padding: 0 5px; border-radius: 5px; background: var(--wo-soft); color: var(--color-text-muted); font-size: 10.5px; font-weight: 800; }
+.wd-nobody { color: var(--wo-awaiting_material); font-weight: 700; }
+.wd-note { margin: 0; padding: 6px 10px; border-left: 3px solid var(--wo-awaiting_material); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--wo-awaiting_material) 7%, transparent); font-size: 12.5px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.wd-thumb { position: relative; flex: none; width: 64px; height: 64px; padding: 0; border-radius: 12px; border: 1px solid var(--wo-line); background: var(--wo-soft); overflow: hidden; display: grid; place-items: center; cursor: pointer; font-size: 22px; }
+.wd-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wd-thumb b { position: absolute; right: 4px; bottom: 4px; padding: 0 6px; border-radius: 999px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 11px; }
+.wd-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; max-width: 320px; }
+.wd-link { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--wo-in_progress); cursor: pointer; }
+.wd-link:hover { text-decoration: underline; }
+.wd-more { justify-self: center; }
+
+/* How far along, in the WO's colour. */
+/* Each step as wide as its name, with a line to the next; short of room,
+   the names the WO is not at are cut (…) and the one it is at stays whole. */
+.wd-steps { display: flex; align-items: center; flex: 0 1 600px; min-width: 0; list-style: none; margin: 0; padding: 0; }
+.wd-steps li { flex: 1 1 auto; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11.5px; font-weight: 700; color: var(--color-text-muted); }
+.wd-steps li::after { content: ''; flex: 1 0 14px; min-width: 14px; height: 2px; margin-right: 5px; border-radius: 2px; background: var(--wo-line); }
+.wd-steps li:last-child { flex: 0 1 auto; }
+.wd-steps li:last-child::after { display: none; }
+.wd-steps li.is-now { flex-shrink: 0; }
+.wd-steps li span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-steps i { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--wo-line); background: var(--wo-card); }
+.wd-steps li.is-past i { background: var(--st); border-color: var(--st); }
+.wd-steps li.is-past::after { background: var(--st); }
+.wd-steps li.is-now { color: var(--st); }
+.wd-steps li.is-now i { background: var(--st); border-color: var(--st); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st) 22%, transparent); }
+.wd-steps li:not(.is-now) span { font-weight: 600; opacity: .8; }
+
+@media (max-width: 900px) {
+  .wd-card { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .wd-when { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+  .wd-acts { justify-content: flex-start; max-width: none; }
+  .wd-mix { margin-left: 0; flex-basis: 100%; }
+}
+@media (max-width: 560px) {
+  .wd-card { padding: 12px 12px 12px 13px; }
+  .wd-thumb { width: 52px; height: 52px; }
+  .wd-steps { flex-basis: 100%; }
+  .wd-steps li:not(.is-now) span { display: none; }
+  .wd-group { width: 100%; }
+  .wd-group button { flex: 1; padding: 7px 6px; white-space: normal; }
+}

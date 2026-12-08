@@ -19,6 +19,9 @@ function lineGross(it) {
   return (Number(it.qty) || 0) * (Number(it.unitPrice) || 0);
 }
 
+// A quantity as typed: 5000, 2.5 (not 5000.00).
+function qtyText(q) { return String(Number(q) || 0); }
+
 function lineDiscountAmount(it) {
   const gross = lineGross(it);
   return it.discountType === 'percent'
@@ -42,7 +45,10 @@ function taxNote(it, currency) {
 }
 
 // Groups line items that share a non-empty packageLabel into one display
-// row with a single combined price (Square's "package" bundling) — items
+// row with a single combined price (Square's "package" bundling). Its
+// quantities still show: a package of one line takes that line's quantity
+// and price in its columns; a package of several says how many of each in
+// its "Includes:" note ("5000 × Bamboo poles, 200 × Rafters"). Items
 // stay individually priced/tracked in the stored data; this only changes
 // what a customer-facing preview (DocPreview/SharePage) renders. Returns
 // display rows already formatted with `money()`, matching what those
@@ -62,18 +68,20 @@ export function groupPackageItems(items, currency) {
     }
     let group = packageIndex.get(label);
     if (!group) {
-      group = { description: label, names: [], total: 0, discountAmount: 0, isPackage: true };
+      group = { description: label, names: [], lines: [], total: 0, discountAmount: 0, isPackage: true };
       packageIndex.set(label, group);
       order.push(group);
     }
     group.total += total;
     group.discountAmount += lineDiscountAmount(it);
     group.names.push(it.description);
+    group.lines.push(it);
   });
   return order.map((g) => (g.isPackage
     ? {
-        description: g.description, notes: docTr('Includes: {items}', { items: g.names.join(', ') }),
-        qty: '', unitPrice: '', lineTotal: money(g.total, currency),
+        description: g.description,
+        notes: docTr('Includes: {items}', { items: g.lines.length === 1 ? g.names[0] : g.lines.map((it) => qtyText(it.qty) + ' × ' + it.description).join(', ') }),
+        qty: g.lines.length === 1 ? g.lines[0].qty : '', unitPrice: g.lines.length === 1 ? money(g.lines[0].unitPrice, currency) : '', lineTotal: money(g.total, currency),
         discountNote: g.discountAmount ? docTr('Less discount: {amount}', { amount: money(g.discountAmount, currency) }) : '',
         taxNote: '',
       }
