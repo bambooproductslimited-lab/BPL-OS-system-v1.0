@@ -19524,4 +19524,6 @@ export default {
   "Work orders by day": "按天查看工单",
   "A card for each work order, as in Maintenance & IT’s Jobs to do: by the day it is due, finished ones on the day they were finished — or by who it is for, or by project manager. Move it on or mark it done from its card.": "每个工单一张卡片，与“维修与 IT”的“待办工作”相同：按截止日期排列，已完成的按完成日期排列——也可按委托方或项目经理分组。在卡片上推进工单或标记完成。",
   "Cards by day": "按天显示卡片",
+  "Attention: {name}": "收件人：{name}",
+  "TIN: {tin}": "税号：{tin}",
 };

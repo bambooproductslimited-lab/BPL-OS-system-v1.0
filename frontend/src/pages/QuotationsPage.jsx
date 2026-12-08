@@ -16,6 +16,7 @@ import { Glossary, Hero, Insights, Section, Status, avatarColor, fmtDate, initia
 import { adjustmentRows, lineAmount, totalsForDialog } from '../lib/docItems';
 import { money, moneyBreakdown } from '../lib/currency';
 import { groupPackageItems } from '../lib/packages';
+import { customerLines } from '../lib/customerLines';
 import { formatPaymentSchedule } from '../lib/paymentSchedule';
 import { tr, msg, docTr } from '../lib/i18n.jsx';
 import ClientAnswers, { AnswerTag } from '../components/ClientAnswers';
@@ -232,7 +233,7 @@ export default function QuotationsPage() {
       const o = it.optionKey && q.options.find((x) => x.key === it.optionKey);
       return o ? { ...it, description: '[' + o.name + '] ' + it.description } : it;
     }) : q.items;
-    setPreviewQ({ ...q, items: named, customerName: cust.name || q.customerName, customerEmail: cust.email || q.customerEmail || '' });
+    setPreviewQ({ ...q, customer: cust, items: named, customerName: cust.name || q.customerName, customerEmail: cust.email || q.customerEmail || '' });
   }
 
   if (loading) return <div className="eyebrow">{tr('Loading…')}</div>;
@@ -563,7 +564,7 @@ export default function QuotationsPage() {
           heading={previewQ.title || (docTr('Quotation for {customerName}', { customerName: previewQ.customerName }))}
           subHeading={docTr('Valid until {date}', { date: formatDocDate(previewQ.validUntil) })}
           blocks={[
-            { title: docTr('Customer'), lines: [previewQ.customerName, previewQ.customerEmail] },
+            { title: docTr('Customer'), lines: customerLines(previewQ.customer, previewQ.customerName, previewQ.customerEmail) },
             { title: docTr('Quotation Details'), lines: [docTr('Created {date}', { date: formatDocDate(previewQ.createdAt) }), money(previewQ.grandTotal, previewQ.currency)] },
             { title: docTr('Validity'), lines: [docTr('Valid until {date}', { date: formatDocDate(previewQ.validUntil) }), money(previewQ.grandTotal, previewQ.currency)] }
           ]}

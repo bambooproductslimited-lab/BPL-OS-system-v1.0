@@ -19524,4 +19524,6 @@ export default {
   "Work orders by day": "Ordres de travail par jour",
   "A card for each work order, as in Maintenance & IT’s Jobs to do: by the day it is due, finished ones on the day they were finished — or by who it is for, or by project manager. Move it on or mark it done from its card.": "Une carte par ordre de travail, comme dans les Travaux à faire de Maintenance et IT : par jour prévu, les terminés au jour où ils l’ont été — ou par destinataire, ou par chef de projet. Faites-le avancer ou marquez-le terminé depuis sa carte.",
   "Cards by day": "Cartes par jour",
+  "Attention: {name}": "À l’attention de : {name}",
+  "TIN: {tin}": "NIF : {tin}",
 };

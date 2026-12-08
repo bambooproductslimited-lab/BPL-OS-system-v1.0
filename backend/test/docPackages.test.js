@@ -29,3 +29,10 @@ test('a package of several lines says how many of each', function () {
   assert.equal(rows[0].notes, 'Includes: 3000 × Zq poles 1m, 1500 × Zq poles 2m');
   assert.equal(rows[1].qty, '2');
 });
+
+test('the Customer box has the customer’s full details', function () {
+  var { customerLines } = require('../src/services/documentPdf.service');
+  assert.deepEqual(customerLines({ name: 'Zq Machine', contactPerson: 'Zq Kofi', address: 'Zq Street 1', billingAddress: '', phone: '0240000999', email: 'zq@example.com', taxId: 'C000Z' }),
+    ['Zq Machine', 'Attention: Zq Kofi', 'Zq Street 1', '0240000999', 'zq@example.com', 'TIN: C000Z']);
+  assert.deepEqual(customerLines({ name: 'Zq Only' }), ['Zq Only']);
+});

@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { money } from '../lib/currency';
 import { groupPackageItems } from '../lib/packages';
+import { customerLines } from '../lib/customerLines';
 import { adjustmentRows, creditRows, paymentsForDocument } from '../lib/docItems';
 import { formatPaymentSchedule } from '../lib/paymentSchedule';
 import { optionLetter, optionSections, optionsOpen } from '../lib/docOptions';
@@ -145,8 +146,7 @@ export default function SharePage() {
         <div className="doc-preview-blocks">
           <div>
             <div className="doc-preview-block-title">{docTr('Customer')}</div>
-            <div className="doc-preview-block-line">{doc.customer.name}</div>
-            <div className="doc-preview-block-line">{doc.customer.email}</div>
+            {customerLines(doc.customer).map((line, i) => <div key={i} className="doc-preview-block-line">{line}</div>)}
           </div>
           <div>
             <div className="doc-preview-block-title">{DOC_LABEL[doc.documentType]} {docTr('Details')}</div>

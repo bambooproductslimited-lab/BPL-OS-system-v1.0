@@ -109,8 +109,11 @@ async function documentView(documentType, documentId) {
   // A quotation's options for the customer to choose from (migration 0193).
   var options = share.document_type === 'quotation' && (d.options || []).length ? require('./quotations.service').optionsOut(d, items) : [];
 
-  var custRes = await pool.query('SELECT name, email, phone, address FROM customers WHERE id = $1', [d.customer_id]);
-  var cust = custRes.rows[0] || { name: '', email: '', phone: '', address: '' };
+  // The customer's full details for the Customer box (lib/customerLines.js on the page, customerLines in the PDF).
+  var custRes = await pool.query('SELECT name, contact_person, email, phone, address, billing_address, location, tax_id FROM customers WHERE id = $1', [d.customer_id]);
+  var c0 = custRes.rows[0] || {};
+  var cust = { name: c0.name || '', contactPerson: c0.contact_person || '', email: c0.email || '', phone: c0.phone || '', address: c0.address || '',
+    billingAddress: c0.billing_address || '', location: c0.location || '', taxId: c0.tax_id || '' };
 
   var docNo = share.document_type === 'quotation' ? d.quote_no : share.document_type === 'estimate' ? d.estimate_no : d.invoice_no;
   var dateValue = share.document_type === 'invoice' ? d.issued_at : d.created_at;

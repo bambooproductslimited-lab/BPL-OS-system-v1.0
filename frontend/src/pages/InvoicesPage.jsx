@@ -20,6 +20,7 @@ import { RepeatDialog, SeriesDialog } from '../components/RepeatInvoice';
 import InvoiceCleanupDialog from '../components/InvoiceCleanupDialog';
 import { money, moneyBreakdown } from '../lib/currency';
 import { groupPackageItems } from '../lib/packages';
+import { customerLines } from '../lib/customerLines';
 import { formatPaymentSchedule } from '../lib/paymentSchedule';
 import { activeIntlLocale, tr, msg, docTr } from '../lib/i18n.jsx';
 import { formatDocDate } from '../lib/dates';
@@ -336,7 +337,7 @@ export default function InvoicesPage() {
 
   function openPreview(inv) {
     const cust = customers.find((c) => c.id === inv.customerId) || {};
-    setPreviewInv({ ...inv, customerName: cust.name || inv.customerName, customerEmail: cust.email || inv.customerEmail || '' });
+    setPreviewInv({ ...inv, customer: cust, customerName: cust.name || inv.customerName, customerEmail: cust.email || inv.customerEmail || '' });
   }
 
   if (loading) return <div className="eyebrow">{tr('Loading…')}</div>;
@@ -767,7 +768,7 @@ export default function InvoicesPage() {
           heading={docTr('Invoice for {customerName}', { customerName: previewInv.customerName })}
           subHeading={docTr('Due {date}', { date: formatDocDate(previewInv.dueDate) })}
           blocks={[
-            { title: docTr('Customer'), lines: [previewInv.customerName, previewInv.customerEmail] },
+            { title: docTr('Customer'), lines: customerLines(previewInv.customer, previewInv.customerName, previewInv.customerEmail) },
             { title: docTr('Invoice Details'), lines: [docTr('Issued {date}', { date: formatDocDate(previewInv.issuedAt) }), money(previewInv.grandTotal, previewInv.currency)] },
             { title: docTr('Payment'), lines: [docTr('Due {date}', { date: formatDocDate(previewInv.dueDate) }), money(previewInv.balanceDue, previewInv.currency)] }
           ]}

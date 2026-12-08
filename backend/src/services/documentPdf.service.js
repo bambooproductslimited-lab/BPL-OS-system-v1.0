@@ -52,6 +52,20 @@ function docDate(value) {
 // ---- the arithmetic the printed document shows (lib/docItems.js) ---------
 
 function lineGross(it) { return (Number(it.qty) || 0) * (Number(it.unitPrice) || 0); }
+// The customer's full details for the Customer box: name, who to address
+// it to, the (billing) address, phone, email and tax number, whichever are
+// on file (as lib/customerLines.js on the web).
+function customerLines(c) {
+  c = c || {};
+  var lines = [c.name || '—'];
+  if (c.contactPerson && c.contactPerson !== c.name) lines.push('Attention: ' + c.contactPerson);
+  var address = c.billingAddress || c.address || c.location;
+  if (address) lines.push(address);
+  if (c.phone) lines.push(c.phone);
+  if (c.email) lines.push(c.email);
+  if (c.taxId) lines.push('TIN: ' + c.taxId);
+  return lines;
+}
 function lineDiscount(it) {
   var gross = lineGross(it);
   return it.discountType === 'percent' ? gross * (Number(it.discount) || 0) / 100 : Number(it.discount) || 0;
@@ -365,7 +379,7 @@ async function documentPdf(documentType, documentId) {
     header(doc, lh, docLabel, 'Issue date', docDate(v.dateValue));
     headingBlock(doc, v.title || label + ' for ' + v.customer.name, sub);
     blocks(doc, [
-      { title: 'Customer', lines: [v.customer.name, v.customer.email, v.customer.phone] },
+      { title: 'Customer', lines: customerLines(v.customer) },
       { title: label + ' Details', lines: ['Issued ' + docDate(v.dateValue), money(v.grandTotal, cur)] },
       { title: isInvoice ? 'Payment' : 'Validity', lines: [sub, money(isInvoice ? v.balanceDue : v.grandTotal, cur)] }
     ]);
@@ -455,4 +469,4 @@ async function receiptPdf(receiptId) {
   };
 }
 
-module.exports = { documentPdf: documentPdf, receiptPdf: receiptPdf, letterheadFor: letterheadFor, money: money, docDate: docDate, clean: clean, adjustmentRows: adjustmentRows, bankBox: bankBox, displayItems: displayItems };
+module.exports = { documentPdf: documentPdf, receiptPdf: receiptPdf, letterheadFor: letterheadFor, money: money, docDate: docDate, clean: clean, adjustmentRows: adjustmentRows, bankBox: bankBox, displayItems: displayItems, customerLines: customerLines };

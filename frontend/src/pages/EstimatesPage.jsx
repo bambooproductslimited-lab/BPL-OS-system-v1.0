@@ -16,6 +16,7 @@ import { Glossary, Hero, Insights, Section, Status, avatarColor, fmtDate, initia
 import { adjustmentRows, lineAmount, totalsForDialog } from '../lib/docItems';
 import { money, moneyBreakdown } from '../lib/currency';
 import { groupPackageItems } from '../lib/packages';
+import { customerLines } from '../lib/customerLines';
 import { formatPaymentSchedule } from '../lib/paymentSchedule';
 import { tr, msg, docTr } from '../lib/i18n.jsx';
 import ClientAnswers, { AnswerTag } from '../components/ClientAnswers';
@@ -225,7 +226,7 @@ export default function EstimatesPage() {
 
   function openPreview(es) {
     const cust = customers.find((c) => c.id === es.customerId) || {};
-    setPreviewEs({ ...es, customerName: cust.name || es.customerName, customerEmail: cust.email || es.customerEmail || '' });
+    setPreviewEs({ ...es, customer: cust, customerName: cust.name || es.customerName, customerEmail: cust.email || es.customerEmail || '' });
   }
 
   if (loading) return <div className="eyebrow">{tr('Loading…')}</div>;
@@ -531,7 +532,7 @@ export default function EstimatesPage() {
           heading={docTr('Estimate for {customerName}', { customerName: previewEs.customerName })}
           subHeading={docTr('Valid until {date}', { date: formatDocDate(previewEs.validUntil) })}
           blocks={[
-            { title: docTr('Customer'), lines: [previewEs.customerName, previewEs.customerEmail] },
+            { title: docTr('Customer'), lines: customerLines(previewEs.customer, previewEs.customerName, previewEs.customerEmail) },
             { title: docTr('Estimate Details'), lines: [docTr('Created {date}', { date: formatDocDate(previewEs.createdAt) }), money(previewEs.grandTotal, previewEs.currency)] },
             { title: docTr('Validity'), lines: [docTr('Valid until {date}', { date: formatDocDate(previewEs.validUntil) }), money(previewEs.grandTotal, previewEs.currency)] }
           ]}
