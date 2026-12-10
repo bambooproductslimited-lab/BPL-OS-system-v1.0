@@ -3587,7 +3587,6 @@ export default {
   "as of {time}": "à {time}",
   "As of {time}": "Au {time}",
   "As on the stock sheet": "Comme sur la fiche de stock",
-  "As planned (new, or scheduled with a day)": "Selon le plan (nouveau, ou planifié s’il a une date)",
   "As set: {way}": "Comme réglé : {way}",
   "As soon as an order is sent, each printer chosen prints this kitchen's dishes of it, and only those.": "Dès qu’une commande est envoyée, chaque imprimante choisie imprime les plats de cette cuisine, et seulement ceux-là.",
   "As soon as possible": "Dès que possible",
@@ -5107,7 +5106,6 @@ export default {
   "Completed each day": "Terminés chaque jour",
   "completed in 90 days": "terminés en 90 jours",
   "Completed lately": "Achevés récemment",
-  "Completed on": "Terminé le",
   "Completed on or before the estimated date due.": "Terminé à la date d’échéance estimée ou avant.",
   "Completed orders rung up on the till. Voided orders never count.": "Commandes finalisées en caisse. Les commandes annulées ne comptent jamais.",
   "completed this week": "terminés cette semaine",
@@ -19526,4 +19524,5 @@ export default {
   "Cards by day": "Cartes par jour",
   "Attention: {name}": "À l’attention de : {name}",
   "TIN: {tin}": "NIF : {tin}",
+  "Now, when it is added": "Maintenant, à l’ajout",
 };

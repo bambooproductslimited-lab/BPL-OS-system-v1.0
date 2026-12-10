@@ -3587,7 +3587,6 @@ export default {
   "as of {time}": "截至 {time}",
   "As of {time}": "截至 {time}",
   "As on the stock sheet": "按库存表顺序",
-  "As planned (new, or scheduled with a day)": "按安排（新的，或有日期则为已安排）",
   "As set: {way}": "按设置：{way}",
   "As soon as an order is sent, each printer chosen prints this kitchen's dishes of it, and only those.": "订单一发出，选中的每台打印机就会打印其中属于本厨房的菜品，且只打印这些。",
   "As soon as possible": "尽快",
@@ -5107,7 +5106,6 @@ export default {
   "Completed each day": "每天完成",
   "completed in 90 days": "90 天内完成",
   "Completed lately": "近期完成",
-  "Completed on": "完成日期",
   "Completed on or before the estimated date due.": "在预计完成日期当天或之前完成。",
   "Completed orders rung up on the till. Voided orders never count.": "收银台已完成的订单。作废订单不计入。",
   "completed this week": "本周完成",
@@ -19526,4 +19524,5 @@ export default {
   "Cards by day": "按天显示卡片",
   "Attention: {name}": "收件人：{name}",
   "TIN: {tin}": "税号：{tin}",
+  "Now, when it is added": "添加时的当前时间",
 };

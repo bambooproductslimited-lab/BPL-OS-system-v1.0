@@ -56,6 +56,14 @@ function moneyMap(m) { const ks = Object.keys(m || {}); return ks.length ? ks.ma
 function addDays(iso, n) { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function monthOf(iso) { return iso ? new Date(iso.slice(0, 7) + '-01T00:00:00Z').toLocaleDateString(activeIntlLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''; }
 function whoName(p) { return p ? p.name : ''; }
+// When a job was asked for: the day and time it was added; a job brought in
+// from the sheet (added on another day than it was asked for) has only its day.
+function askedAt(o) {
+  if (!o || !o.requestedOn) return '';
+  const at = o.createdAt ? new Date(o.createdAt) : null;
+  const sameDay = at && !isNaN(at) && [at.getFullYear(), String(at.getMonth() + 1).padStart(2, '0'), String(at.getDate()).padStart(2, '0')].join('-') === o.requestedOn;
+  return sameDay ? fmtDate(o.requestedOn) + ', ' + at.toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' }) : fmtDate(o.requestedOn);
+}
 function dueWords(r) {
   if (!r.nextOn) return tr('No next date');
   if (r.dueIn === 0) return tr('Today');
@@ -155,7 +163,7 @@ function TodoCard({ o, today, can, busy, onOpen, onStart, onEdit }) {
             <span className="mw-todo-place">📍 {o.location || '—'}{o.companyName && o.companyName !== o.location ? <small> · {o.companyName}</small> : null}</span>
             {o.assignedTo ? <Person p={o.assignedTo} size={20} /> : <span className="mw-todo-nobody">👤 {tr('Nobody yet')}</span>}
             <span>{kindName(o.category)}</span>
-            {asker && <span>🙋 {tr('asked by {name} on {date}', { name: asker, date: fmtDate(o.requestedOn) })}</span>}
+            {asker && <span>🙋 {tr('asked by {name} on {date}', { name: asker, date: askedAt(o) })}</span>}
             {o.daysOpen > 0 && <span>⏳ {o.daysOpen === 1 ? tr('open 1 day') : tr('open {n} days', { n: o.daysOpen })}</span>}
             {o.estimatedCost !== null && <span>💰 ~{money(o.estimatedCost, o.currency)}</span>}
             {o.map && o.map.mapUrl && <a href={o.map.mapUrl} target="_blank" rel="noopener noreferrer">🗺️ {tr('Map')}</a>}
@@ -237,7 +245,7 @@ function JobPanel({ job, can, myId, busy, onAct, onEdit, onDelete, onClose, star
         <h2 id="mw-job-title" className="mw-job-title">{job.description}</h2>
         <dl className="mw-job-grid">
           <div><dt>{tr('Place')}</dt><dd>📍 {job.location || '—'}{job.companyName && job.companyName !== job.location ? <small> · {job.companyName}</small> : null}{job.map && job.map.mapUrl ? <> · <a href={job.map.mapUrl} target="_blank" rel="noopener noreferrer">🗺️ {tr('Open in Google Maps')}</a></> : null}</dd></div>
-          <div><dt>{tr('Asked for by')}</dt><dd><Person p={job.requestedBy && job.requestedBy.name ? job.requestedBy : null} /> <small>{fmtDate(job.requestedOn)}</small></dd></div>
+          <div><dt>{tr('Asked for by')}</dt><dd><Person p={job.requestedBy && job.requestedBy.name ? job.requestedBy : null} /> <small>{askedAt(job)}</small></dd></div>
           <div><dt>{tr('Given to')}</dt><dd><Person p={job.assignedTo} /></dd></div>
           <div><dt>{tr('Scheduled')}</dt><dd className={job.overdue ? 'is-late' : ''}>{job.scheduledOn ? fmtDate(job.scheduledOn) : '—'}{job.timeOfDay && <small> · {partIcon(job.timeOfDay)} {partName(job.timeOfDay)}</small>}</dd></div>
           <div><dt>{tr('Completed')}</dt><dd>{job.completedOn ? fmtDate(job.completedOn) : '—'}</dd></div>
@@ -456,21 +464,24 @@ function MyJobsCard({ manage }) {
 // ── asking for a job, or recording one in full ──
 const EMPTY = { description: '', location: '', category: 'other', priority: 'medium', status: '', requestedById: '', requestedByName: '', requestedOn: '',
   assignedToId: '', assignedToName: '', scheduledOn: '', timeOfDay: '', completedOn: '', currency: 'GHS', estimatedCost: '', actualCost: '', notes: '' };
-function JobForm({ job, can, employees, places, busy, onSave, onClose }) {
+// A new job is asked for by whoever adds it (they can pick someone else),
+// on the day and at the time it is added; its status moves from its card
+// and its window (Start, On hold, Done…), not here.
+function JobForm({ job, can, myId, employees, places, busy, onSave, onClose }) {
   const [f, setF] = useState(() => job ? {
     ...EMPTY, description: job.description, location: job.location, category: job.category, priority: job.priority, status: job.status,
     requestedById: job.requestedBy && job.requestedBy.id ? job.requestedBy.id : '', requestedByName: job.requestedBy && !job.requestedBy.id ? job.requestedBy.name : '',
     requestedOn: job.requestedOn || '', assignedToId: job.assignedTo && job.assignedTo.id ? job.assignedTo.id : '', assignedToName: job.assignedTo && !job.assignedTo.id ? job.assignedTo.name : '',
     scheduledOn: job.scheduledOn || '', timeOfDay: job.timeOfDay || '', completedOn: job.completedOn || '', currency: job.currency, estimatedCost: job.estimatedCost === null ? '' : String(job.estimatedCost),
     actualCost: job.actualCost === null ? '' : String(job.actualCost), notes: job.notes
-  } : EMPTY);
+  } : { ...EMPTY, requestedById: myId || '' });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const full = can.manage;
   const staff = employees.slice().sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
   function save() {
     const body = { description: f.description, location: f.location, category: f.category, priority: f.priority, notes: f.notes };
     if (full) Object.assign(body, {
-      status: f.status || undefined, requestedOn: f.requestedOn || undefined, scheduledOn: f.scheduledOn, timeOfDay: f.timeOfDay || null, completedOn: f.status === 'completed' ? f.completedOn : undefined,
+      scheduledOn: f.scheduledOn, timeOfDay: f.timeOfDay || null,
       requestedById: f.requestedById || null, requestedByName: f.requestedById ? '' : f.requestedByName,
       assignedToId: f.assignedToId || null, assignedToName: f.assignedToId ? '' : f.assignedToName,
       currency: f.currency, estimatedCost: f.estimatedCost, actualCost: f.actualCost
@@ -484,6 +495,7 @@ function JobForm({ job, can, employees, places, busy, onSave, onClose }) {
       <select className="input" value={f[idKey] || (f[nameKey] ? '__name' : '')} onChange={(e) => { set(idKey, e.target.value === '__name' ? '' : e.target.value); if (e.target.value !== '__name') set(nameKey, ''); else set(nameKey, f[nameKey] || ' '); }}>
         <option value="">{tr('Nobody')}</option>
         {staff.map((e) => <option key={e.id} value={e.id}>{e.firstName} {e.lastName}</option>)}
+        {f[idKey] && f[idKey] === myId && !staff.some((e) => e.id === myId) && <option value={myId}>{tr('Me')}</option>}
         <option value="__name">{tr('Someone not in the directory…')}</option>
       </select>
       {!f[idKey] && f[nameKey] !== '' && <input className="input" value={f[nameKey].trim() ? f[nameKey] : ''} maxLength={80} placeholder={tr('Their name')} onChange={(e) => set(nameKey, e.target.value)} />}
@@ -519,16 +531,7 @@ function JobForm({ job, can, employees, places, busy, onSave, onClose }) {
           </div>
           <div className="mw-two">
             {personField('requestedById', 'requestedByName', tr('Asked for by'))}
-            <label className="mw-field"><span>{tr('Asked for on')}</span><input type="date" className="input" value={f.requestedOn} onChange={(e) => set('requestedOn', e.target.value)} placeholder={tr('Today')} /></label>
-          </div>
-          <div className="mw-two">
-            <label className="mw-field"><span>{tr('Status')}</span>
-              <select className="input" value={f.status} onChange={(e) => set('status', e.target.value)}>
-                <option value="">{tr('As planned (new, or scheduled with a day)')}</option>
-                {STATUSES.map((s) => <option key={s} value={s}>{statusName(s)}</option>)}
-              </select>
-            </label>
-            {f.status === 'completed' && <label className="mw-field"><span>{tr('Completed on')}</span><input type="date" className="input" value={f.completedOn} onChange={(e) => set('completedOn', e.target.value)} /></label>}
+            <div className="mw-field"><span>{tr('Asked for on')}</span><p className="mw-asked-at">{job ? askedAt(job) : tr('Now, when it is added')}</p></div>
           </div>
           <div className="mw-three">
             <label className="mw-field"><span>{tr('Currency')}</span>
@@ -1193,7 +1196,7 @@ export default function MaintenanceOrders({ myId }) {
       {presenting && <MaintenancePresent orders={orders} routines={data.routines} today={today} scopeName={can.seeAll ? tr('All places') : tr('My jobs')}
         onClose={() => setPresenting(false)} onOpen={(o) => setOpenId(o.id)} paused={!!job || !!form || !!routineForm || importing} />}
       {job && <JobPanel key={job.id + job.status} job={job} can={can} myId={myId} busy={busy} startWith={openDo} onAct={moveJob} onDelete={deleteJob} onEdit={(j) => { setOpenId(null); setOpenDo(null); setForm({ job: j }); }} onClose={() => { setOpenId(null); setOpenDo(null); }} />}
-      {form && <JobForm job={form.job} can={can} employees={employees} places={places} busy={busy} onSave={saveJob} onClose={() => setForm(null)} />}
+      {form && <JobForm job={form.job} can={can} myId={myId} employees={employees} places={places} busy={busy} onSave={saveJob} onClose={() => setForm(null)} />}
       {routineForm && <RoutineForm routine={routineForm.routine} employees={employees} places={places} busy={busy} onSave={saveRoutine} onClose={() => setRoutineForm(null)} />}
       {routineDoing && <RoutineDoneDialog routine={routineDoing} busy={busy} onDone={(body) => routineDone(routineDoing, body).catch(() => {})} onClose={() => setRoutineDoing(null)} />}
       {importing && <ImportSheet employees={employees} onClose={() => setImporting(false)} onDone={(r) => { setImporting(false); load(); say(tr('Imported: {a} jobs added, {u} brought up to date, {r} routines added.', { a: r.orders.added, u: r.orders.updated, r: r.routines.added })); }} />}
