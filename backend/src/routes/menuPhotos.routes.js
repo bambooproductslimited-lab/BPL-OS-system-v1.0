@@ -21,7 +21,7 @@ router.get('/:id', async function (req, res, next) {
     // photos are public by design (see above), so they may be shown anywhere.
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     if (photo.buffer) res.end(photo.buffer); // kept in the database (no R2)
-    else photo.stream.pipe(res);
+    else require('../lib/fileStore').pipeOut(photo.stream, res);
   } catch (e) { next(e); }
 });
 

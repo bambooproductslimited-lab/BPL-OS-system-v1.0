@@ -28,7 +28,7 @@ var assetUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 
 // Shown in the page only when the browser cannot run anything in it.
 var INLINE = /^(image\/(png|jpe?g|webp|gif)|application\/pdf)$/i;
 async function sendFile(res, f, wantDownload) {
-  var stored = await fileStore.get(f.key);
+  var stored = await fileStore.info(f.key);
   var inline = !wantDownload && stored && INLINE.test(stored.contentType || '');
   await fileStore.send(res, f.key, f.fileName, inline);
 }

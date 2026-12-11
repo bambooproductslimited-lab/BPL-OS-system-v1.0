@@ -58,6 +58,23 @@ async function get(key) {
 }
 var lastRefusal = 0;
 
+// Only what a stored file is (its type and size), without keeping it open:
+// a download from R2 left unread holds one of its connections until the
+// server restarts.
+async function info(key) {
+  var f = await get(key);
+  if (!f) return null;
+  if (f.stream) closeStream(f.stream);
+  return { contentType: f.contentType, size: f.size };
+}
+function closeStream(stream) { try { if (stream && typeof stream.destroy === 'function') stream.destroy(); } catch { /* already closed */ } }
+// A stored file's stream sent as the response, closed whatever happens: the
+// browser going away mid-download (a page closed, a picture scrolled past)
+// ends the R2 download too, instead of leaving it open.
+function pipeOut(stream, res) {
+  require('stream').pipeline(stream, res, function () { closeStream(stream); });
+}
+
 async function del(key, db) {
   if (!key) return;
   try {
@@ -77,7 +94,7 @@ async function send(res, key, fileName, inline) {
     res.setHeader('Content-Disposition', (inline ? 'inline' : 'attachment') + '; filename="' + String(fileName).replace(/["\r\n]/g, '') + '"');
   }
   if (f.buffer) { res.end(f.buffer); return; }
-  f.stream.pipe(res);
+  pipeOut(f.stream, res);
 }
 
-module.exports = { put: put, get: get, del: del, send: send, MAX_DB_BYTES: MAX_DB_BYTES };
+module.exports = { put: put, get: get, info: info, del: del, send: send, pipeOut: pipeOut, closeStream: closeStream, MAX_DB_BYTES: MAX_DB_BYTES };

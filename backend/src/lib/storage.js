@@ -9,11 +9,21 @@ var { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 var config = require('../config');
 
 var r2 = config.r2;
+// Connections to R2: up to 100 at once, kept alive between requests; one
+// that cannot connect in 10 s, or goes quiet for 60 s mid-transfer, is cut,
+// so a stalled transfer frees its connection instead of holding it for good
+// (with all 50 of the SDK's default connections held, every upload and
+// download waited in a queue: photos could not be saved, December 2026).
 var client = r2.configured
   ? new S3Client({
       region: 'auto',
       endpoint: 'https://' + r2.accountId + '.r2.cloudflarestorage.com',
-      credentials: { accessKeyId: r2.accessKeyId, secretAccessKey: r2.secretAccessKey }
+      credentials: { accessKeyId: r2.accessKeyId, secretAccessKey: r2.secretAccessKey },
+      requestHandler: {
+        connectionTimeout: 10000,
+        requestTimeout: 60000,
+        httpsAgent: new (require('https').Agent)({ keepAlive: true, maxSockets: 100 })
+      }
     })
   : null;
 
