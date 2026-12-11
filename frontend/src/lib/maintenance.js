@@ -42,3 +42,18 @@ export function jobReportPhotoPaths(job, base = '/maint-work-orders/') {
 export function routinePhotoPaths(routine, base = '/maint-work-orders/routines/') {
   return (routine.photos || []).map((p) => base + routine.id + '/photos/' + p.n);
 }
+
+// A job may be several kinds of work (backend migration 0238): its list,
+// the first being its main kind.
+export function kindsOf(o) { return o && Array.isArray(o.categories) && o.categories.length ? o.categories : [(o && o.category) || 'other']; }
+export function kindsName(o) { return kindsOf(o).map(kindName).join(' + '); }
+export function kindsIcon(o) { return kindsOf(o).map(kindIcon).join(''); }
+// Picking a kind on a form: on or off, never none; "Other" stands alone,
+// and gives way to the first real kind picked.
+export function toggleKind(list, k) {
+  const now = list || [];
+  if (k === 'other') return ['other'];
+  const real = now.filter((x) => x !== 'other');
+  if (real.includes(k)) return real.length > 1 ? real.filter((x) => x !== k) : ['other'];
+  return real.concat(k);
+}

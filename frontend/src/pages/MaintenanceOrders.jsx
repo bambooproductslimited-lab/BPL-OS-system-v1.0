@@ -4,7 +4,7 @@ import Photo, { useBlobUrl } from '../components/Photo';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
 import { Insights, Section, fmtDate } from '../components/DashKit';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
-import { KINDS, PRIORITIES, STATUSES, jobPhotoPaths, jobReportPhotoPaths, kindIcon, kindName, priorityName, statusName } from '../lib/maintenance.js';
+import { KINDS, PRIORITIES, STATUSES, jobPhotoPaths, jobReportPhotoPaths, kindIcon, kindName, kindsIcon, kindsName, kindsOf, priorityName, statusName, toggleKind } from '../lib/maintenance.js';
 import { WoBanner } from './WorkOrdersFun.jsx';
 import MaintenancePresent from './MaintenancePresent';
 import { DonePhotoField, DonePhotoStrip } from '../components/DonePhotos';
@@ -152,7 +152,7 @@ function TodoCard({ o, today, can, busy, onOpen, onStart, onEdit }) {
       <div className="mw-todo-main">
         <div className="mw-todo-text">
           <h4><button type="button" className="mw-todo-title" onClick={() => onOpen(o)}>
-            <span className="mw-ref">{o.ref}</span> <span aria-hidden="true">{kindIcon(o.category)}</span> {o.description}
+            <span className="mw-ref">{o.ref}</span> <span aria-hidden="true">{kindsIcon(o)}</span> {o.description}
           </button></h4>
           <div className="mw-todo-tags">
             <JobSteps status={o.status} />
@@ -162,7 +162,7 @@ function TodoCard({ o, today, can, busy, onOpen, onStart, onEdit }) {
           <p className="mw-todo-meta">
             <span className="mw-todo-place">📍 {o.location || '—'}{o.companyName && o.companyName !== o.location ? <small> · {o.companyName}</small> : null}</span>
             {o.assignedTo ? <Person p={o.assignedTo} size={20} /> : <span className="mw-todo-nobody">👤 {tr('Nobody yet')}</span>}
-            <span>{kindName(o.category)}</span>
+            <span>{kindsName(o)}</span>
             {asker && <span>🙋 {tr('asked by {name} on {date}', { name: asker, date: askedAt(o) })}</span>}
             {o.daysOpen > 0 && <span>⏳ {o.daysOpen === 1 ? tr('open 1 day') : tr('open {n} days', { n: o.daysOpen })}</span>}
             {o.estimatedCost !== null && <span>💰 ~{money(o.estimatedCost, o.currency)}</span>}
@@ -188,7 +188,7 @@ function downloadCsv(rows, name) {
   const head = [tr('Work order'), tr('Request date'), tr('Requested by'), tr('Place'), tr('Kind of job'), tr('Description'), tr('Priority'), tr('Status'),
     tr('Given to'), tr('Scheduled'), tr('Completed'), tr('Days taken'), tr('Currency'), tr('Estimated cost'), tr('Actual cost'), tr('Days open'), tr('Notes'), tr('Checked for billing')];
   const cell = (v) => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
-  const lines = rows.map((o) => [o.ref, o.requestedOn, whoName(o.requestedBy), o.location, kindName(o.category), o.description, priorityName(o.priority), statusName(o.status),
+  const lines = rows.map((o) => [o.ref, o.requestedOn, whoName(o.requestedBy), o.location, kindsName(o), o.description, priorityName(o.priority), statusName(o.status),
     whoName(o.assignedTo), o.scheduledOn, o.completedOn, o.daysTaken, o.currency, o.estimatedCost, o.actualCost, o.daysOpen, o.notes, o.audited ? '✓' : ''].map(cell).join(','));
   const blob = new Blob(['﻿' + [head.map(cell).join(',')].concat(lines).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -238,7 +238,7 @@ function JobPanel({ job, can, myId, busy, onAct, onEdit, onDelete, onClose, star
           <span className="mw-job-ref">{job.ref}</span>
           <StatusPill status={job.status} />
           <PriorityPill priority={job.priority} />
-          <Kind k={job.category} />
+          {kindsOf(job).map((k) => <Kind key={k} k={k} />)}
           {job.overdue && <span className="mw-late-tag">{tr('Overdue')}</span>}
           {job.audited && <span className="mw-audit-tag">✓ {tr('Checked for billing')}</span>}
         </div>
@@ -462,14 +462,14 @@ function MyJobsCard({ manage }) {
 }
 
 // ── asking for a job, or recording one in full ──
-const EMPTY = { description: '', location: '', category: 'other', priority: 'medium', status: '', requestedById: '', requestedByName: '', requestedOn: '',
+const EMPTY = { description: '', location: '', categories: ['other'], priority: 'medium', status: '', requestedById: '', requestedByName: '', requestedOn: '',
   assignedToId: '', assignedToName: '', scheduledOn: '', timeOfDay: '', completedOn: '', currency: 'GHS', estimatedCost: '', actualCost: '', notes: '' };
 // A new job is asked for by whoever adds it (they can pick someone else),
 // on the day and at the time it is added; its status moves from its card
 // and its window (Start, On hold, Done…), not here.
 function JobForm({ job, can, myId, employees, places, busy, onSave, onClose }) {
   const [f, setF] = useState(() => job ? {
-    ...EMPTY, description: job.description, location: job.location, category: job.category, priority: job.priority, status: job.status,
+    ...EMPTY, description: job.description, location: job.location, categories: kindsOf(job), priority: job.priority, status: job.status,
     requestedById: job.requestedBy && job.requestedBy.id ? job.requestedBy.id : '', requestedByName: job.requestedBy && !job.requestedBy.id ? job.requestedBy.name : '',
     requestedOn: job.requestedOn || '', assignedToId: job.assignedTo && job.assignedTo.id ? job.assignedTo.id : '', assignedToName: job.assignedTo && !job.assignedTo.id ? job.assignedTo.name : '',
     scheduledOn: job.scheduledOn || '', timeOfDay: job.timeOfDay || '', completedOn: job.completedOn || '', currency: job.currency, estimatedCost: job.estimatedCost === null ? '' : String(job.estimatedCost),
@@ -479,7 +479,7 @@ function JobForm({ job, can, myId, employees, places, busy, onSave, onClose }) {
   const full = can.manage;
   const staff = employees.slice().sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
   function save() {
-    const body = { description: f.description, location: f.location, category: f.category, priority: f.priority, notes: f.notes };
+    const body = { description: f.description, location: f.location, categories: f.categories, priority: f.priority, notes: f.notes };
     if (full) Object.assign(body, {
       scheduledOn: f.scheduledOn, timeOfDay: f.timeOfDay || null,
       requestedById: f.requestedById || null, requestedByName: f.requestedById ? '' : f.requestedByName,
@@ -515,8 +515,8 @@ function JobForm({ job, can, myId, employees, places, busy, onSave, onClose }) {
           <input className="input" list="mw-places" value={f.location} maxLength={80} placeholder={tr('Such as BPL, Star Bar, Poki…')} onChange={(e) => set('location', e.target.value)} />
           <datalist id="mw-places">{places.map((p) => <option key={p} value={p} />)}</datalist>
         </label>
-        <div className="mw-field"><span>{tr('Kind of job')}</span>
-          <div className="mw-chips">{KINDS.map((k) => <button key={k} type="button" className={'mw-chip' + (f.category === k ? ' is-on' : '')} onClick={() => set('category', k)}><span aria-hidden="true">{kindIcon(k)}</span> {kindName(k)}</button>)}</div>
+        <div className="mw-field"><span>{tr('Kind of job')} <small className="dk-muted">{tr('pick all that apply')}</small></span>
+          <div className="mw-chips">{KINDS.map((k) => <button key={k} type="button" className={'mw-chip' + (f.categories.includes(k) ? ' is-on' : '')} aria-pressed={f.categories.includes(k)} onClick={() => set('categories', toggleKind(f.categories, k))}><span aria-hidden="true">{kindIcon(k)}</span> {kindName(k)}</button>)}</div>
         </div>
         <div className="mw-field"><span>{tr('How urgent?')}</span>
           <div className="mw-chips">{PRIORITIES.map((p) => <button key={p} type="button" className={'mw-chip is-prio-' + p + (f.priority === p ? ' is-on' : '')} onClick={() => set('priority', p)}>{priorityName(p)}</button>)}</div>
@@ -849,7 +849,7 @@ export default function MaintenanceOrders({ myId }) {
   }
 
   // Every job, as the sheet's WO Data tab.
-  const all = orders.filter((o) => (!fStatus || (fStatus === 'open' ? o.open : o.status === fStatus)) && (!fKind || o.category === fKind) && (!fPlace || o.location === fPlace)
+  const all = orders.filter((o) => (!fStatus || (fStatus === 'open' ? o.open : o.status === fStatus)) && (!fKind || kindsOf(o).includes(fKind)) && (!fPlace || o.location === fPlace)
     && (!fWho || whoName(o.assignedTo) === fWho) && (!q || matchesQuery(q, o.ref, o.description, o.location, whoName(o.assignedTo), whoName(o.requestedBy), o.notes)));
 
   // Billing: done jobs by the month they were done, newest first.
@@ -1021,7 +1021,7 @@ export default function MaintenanceOrders({ myId }) {
                     {weekPlaces[p].map((o) => (
                       <li key={o.id}><button type="button" onClick={() => setOpenId(o.id)}>
                         <span className="mw-week-tick" aria-hidden="true">✓</span>
-                        <span><strong>{o.description}</strong><small>{kindIcon(o.category)} {kindName(o.category)} · {o.assignedTo ? o.assignedTo.name : tr('Nobody yet')} · {fmtDate(o.completedOn)}</small></span>
+                        <span><strong>{o.description}</strong><small>{kindsIcon(o)} {kindsName(o)} · {o.assignedTo ? o.assignedTo.name : tr('Nobody yet')} · {fmtDate(o.completedOn)}</small></span>
                       </button></li>
                     ))}
                   </ul>
@@ -1062,7 +1062,7 @@ export default function MaintenanceOrders({ myId }) {
                     <td>{fmtDate(x.requestedOn)}</td>
                     <td>{whoName(x.requestedBy)}</td>
                     <td>{x.location}</td>
-                    <td title={kindName(x.category)}>{kindIcon(x.category)}</td>
+                    <td title={kindsName(x)}>{kindsIcon(x)}</td>
                     <td className="mw-desc">{x.description}</td>
                     <td><PriorityPill priority={x.priority} /></td>
                     <td><StatusPill status={x.status} /></td>
@@ -1175,7 +1175,7 @@ export default function MaintenanceOrders({ myId }) {
                           <td onClick={() => setOpenId(o.id)}>{fmtDate(o.completedOn)}</td>
                           <td onClick={() => setOpenId(o.id)}>{o.location}</td>
                           <td className="mw-desc" onClick={() => setOpenId(o.id)}>{o.description}</td>
-                          <td onClick={() => setOpenId(o.id)}>{kindIcon(o.category)} {kindName(o.category)}</td>
+                          <td onClick={() => setOpenId(o.id)}>{kindsIcon(o)} {kindsName(o)}</td>
                           <td onClick={() => setOpenId(o.id)}>{whoName(o.assignedTo)}</td>
                           <td className="is-num" onClick={() => setOpenId(o.id)}>{o.daysTaken === null ? '' : o.daysTaken}</td>
                           <td className="is-num" onClick={() => setOpenId(o.id)}>{o.actualCost !== null ? money(o.actualCost, o.currency) : ''}</td>

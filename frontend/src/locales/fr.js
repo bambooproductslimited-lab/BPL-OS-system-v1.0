@@ -19682,4 +19682,5 @@ export default {
   "{n} places left": "{n} places restantes",
   "{name} on {day} is yours.": "{name} du {day} est à vous.",
   "Taking…": "Prise…",
+  "pick all that apply": "choisissez tout ce qui s’applique",
 };

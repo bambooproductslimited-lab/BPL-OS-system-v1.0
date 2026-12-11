@@ -123,6 +123,15 @@ function pick(v, list, label, fallback) {
   return v;
 }
 function orNull(v) { return v === undefined ? null : v; }
+// The kinds of work a job is (migration 0238): body.categories, a list (the
+// first is its main kind), or body.category alone. { main, extra }.
+function kindsOf(body, label) {
+  var list = Array.isArray(body.categories) ? body.categories : [body.category];
+  var kinds = [];
+  list.forEach(function (k) { var v = pick(k, CATEGORIES, label || 'Category', null); if (v && kinds.indexOf(v) < 0) kinds.push(v); });
+  if (!kinds.length) kinds.push('other');
+  return { main: kinds[0], extra: kinds.slice(1) };
+}
 function nameOf(first, last) { return first ? (first + ' ' + (last || '')).trim() : ''; }
 
 function canManage(ctx) { return ctx.can('task.manage'); }
@@ -187,7 +196,7 @@ function shapeOrder(r, ctx) {
     location: r.location, companyId: r.company_id || null, companyName: r.company_name || null, companyCode: r.company_code || null,
     // Morning, afternoon or evening of its day; null: any time.
     timeOfDay: r.time_of_day || null,
-    category: r.category, description: r.description, priority: r.priority, status: r.status,
+    category: r.category, categories: [r.category].concat((r.extra_categories || []).filter(function (k) { return k !== r.category; })), description: r.description, priority: r.priority, status: r.status,
     assignedTo: r.assigned_to_id || r.assigned_to_name
       ? { id: r.assigned_to_id || null, name: nameOf(r.as_first, r.as_last) || r.assigned_to_name, photo: r.as_photo_key && r.as_photo_at ? new Date(r.as_photo_at).getTime() : null }
       : null,
@@ -291,8 +300,10 @@ function summarize(orders, routines) {
     if (o.requestedOn >= weekAgo) s.askedLast7++;
     if (o.actualCost !== null) s.actual[o.currency] = Math.round(((s.actual[o.currency] || 0) + o.actualCost) * 100) / 100;
     if (o.estimatedCost !== null) s.estimated[o.currency] = Math.round(((s.estimated[o.currency] || 0) + o.estimatedCost) * 100) / 100;
-    var c = cats[o.category] = cats[o.category] || { key: o.category, total: 0, open: 0 };
-    c.total++; if (o.open) c.open++;
+    (o.categories || [o.category]).forEach(function (k) {
+      var c = cats[k] = cats[k] || { key: k, total: 0, open: 0 };
+      c.total++; if (o.open) c.open++;
+    });
     var placeName = o.location || '—';
     var p = places[placeName] = places[placeName] || { location: placeName, total: 0, open: 0 };
     p.total++; if (o.open) p.open++;
@@ -454,6 +465,7 @@ async function create(ctx, body) {
   var manage = canManage(ctx);
   var description = longText(body.description, 2000);
   if (!description) fail('invalid', 'Say what needs doing.');
+  var kinds = kindsOf(body);
   return withTransaction(async function (client) {
     var match = await companyMatcher(client);
     var location = placeText(body.location);
@@ -469,13 +481,13 @@ async function create(ctx, body) {
     var ref = await nextRef(client, 'maint_work_orders', 'WO', 1000, 4);
     var row = (await client.query(
       'INSERT INTO maint_work_orders (ref, requested_on, requested_by_id, requested_by_name, location, company_id, category, description, priority, status, ' +
-      'assigned_to_id, assigned_to_name, scheduled_on, completed_on, currency, estimated_cost, actual_cost, notes, created_by, time_of_day) ' +
-      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *',
+      'assigned_to_id, assigned_to_name, scheduled_on, completed_on, currency, estimated_cost, actual_cost, notes, created_by, time_of_day, extra_categories) ' +
+      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *',
       [ref, requestedOn, asker.id, asker.name, location, (manage && isUuid(body.companyId) ? body.companyId : null) || match(location),
-        pick(body.category, CATEGORIES, 'Category', 'other'), description, pick(body.priority, PRIORITIES, 'Priority', 'medium'), status,
+        kinds.main, description, pick(body.priority, PRIORITIES, 'Priority', 'medium'), status,
         who.id, who.name, scheduled, completed, currency,
         manage ? orNull(money(body.estimatedCost, 'Estimated cost')) : null, manage ? orNull(money(body.actualCost, 'Actual cost')) : null,
-        longText(body.notes, 2000), ctx.employee.id, manage ? partOr(body.timeOfDay) || null : null])).rows[0];
+        longText(body.notes, 2000), ctx.employee.id, manage ? partOr(body.timeOfDay) || null : null, kinds.extra])).rows[0];
     await audit(client, ctx, 'maintwo.create', 'maint_work_order', row.id, (manage ? 'Recorded ' : 'Asked for ') + ref + ': ' + text(description, 120));
     await tellAssigned(client, ctx, row);
     // A job asked for by someone who does not plan the jobs: those who do hear.
@@ -503,7 +515,7 @@ async function update(ctx, id, body) {
       if (body.companyId === undefined) f.company_id = (await companyMatcher(client))(f.location);
     }
     if (body.companyId !== undefined) f.company_id = isUuid(body.companyId) ? body.companyId : null;
-    if (body.category !== undefined) f.category = pick(body.category, CATEGORIES, 'Category', 'other');
+    if (body.categories !== undefined || body.category !== undefined) { var k = kindsOf(body); f.category = k.main; f.extra_categories = k.extra; }
     if (body.priority !== undefined) f.priority = pick(body.priority, PRIORITIES, 'Priority', 'medium');
     if (body.requestedOn !== undefined) f.requested_on = dayOr(body.requestedOn, 'Request date') || was.req_day;
     if (body.requestedById !== undefined || body.requestedByName !== undefined) {
@@ -921,10 +933,10 @@ async function addJob(ctx, body) {
     var pl = placeFrom(body) || { place_lat: null, place_lng: null, place_link: '' };
     var row = (await client.query(
       'INSERT INTO maint_work_orders (ref, requested_on, requested_by_id, location, company_id, category, description, priority, status, ' +
-      'assigned_to_id, scheduled_on, notes, created_by, photos, place_lat, place_lng, place_link, time_of_day) VALUES ($1, CURRENT_DATE, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $2, $12, $13, $14, $15, $16) RETURNING *',
-      [ref, ctx.employee.id, location, (await companyMatcher(client))(location), pick(body.category, CATEGORIES, 'Kind of job', 'other'), description,
+      'assigned_to_id, scheduled_on, notes, created_by, photos, place_lat, place_lng, place_link, time_of_day, extra_categories) VALUES ($1, CURRENT_DATE, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $2, $12, $13, $14, $15, $16, $17) RETURNING *',
+      [ref, ctx.employee.id, location, (await companyMatcher(client))(location), kindsOf(body, 'Kind of job').main, description,
         pick(body.priority, PRIORITIES, 'How urgent', 'medium'), who || day ? 'scheduled' : 'new',
-        who, day, longText(body.notes, 2000), JSON.stringify(shots), pl.place_lat, pl.place_lng, pl.place_link, partOr(body.timeOfDay) || null])).rows[0];
+        who, day, longText(body.notes, 2000), JSON.stringify(shots), pl.place_lat, pl.place_lng, pl.place_link, partOr(body.timeOfDay) || null, kindsOf(body, 'Kind of job').extra])).rows[0];
     await audit(client, ctx, 'maintwo.create', 'maint_work_order', row.id, 'Added ' + ref + ' from My Jobs' +
       (to ? ', given to someone' : forMe ? ', given to themselves' : ', for the managers to give out') +
       (shots.length ? ', with ' + shots.length + ' photo(s)' : '') + ': ' + text(description, 120));

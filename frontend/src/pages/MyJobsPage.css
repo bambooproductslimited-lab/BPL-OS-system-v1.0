@@ -196,3 +196,4 @@
 .mj-team h2 .is-late { color: var(--color-danger); }
 .mj-team.is-nobody h2 > span { color: var(--color-warning); }
 .mj-acts .mj-give { width: 100%; }
+.mj-field-hint { font-weight: 500; color: var(--color-text-muted); }

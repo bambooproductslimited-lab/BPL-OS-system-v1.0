@@ -5,7 +5,7 @@ import { api, API_URL } from '../api/client';
 import LoginPage from './LoginPage';
 import ForcedPasswordChangePage from './ForcedPasswordChangePage';
 import { DonePhotoField, DonePhotoStrip } from '../components/DonePhotos';
-import { KINDS, PRIORITIES, jobPhotoPaths, jobReportPhotoPaths, kindIcon, kindName, priorityName, routinePhotoPaths, statusName } from '../lib/maintenance';
+import { KINDS, PRIORITIES, jobPhotoPaths, jobReportPhotoPaths, kindIcon, kindName, priorityName, routinePhotoPaths, statusName, kindsIcon, kindsName, toggleKind } from '../lib/maintenance';
 import { tr, activeIntlLocale } from '../lib/i18n.jsx';
 import { DAY_PARTS, byDayPartPlace, partIcon, partName } from '../lib/dayParts.js';
 import './MyJobsPage.css';
@@ -188,7 +188,7 @@ function JobSheet({ job, today, busy, client, meId, crew, onMove, onGive, onClos
         <div className="mj-sheet-tags">
           <span className={'mj-status is-' + job.status}>{statusName(job.status)}</span>
           <span className={'mj-prio is-' + job.priority}>{priorityName(job.priority)}</span>
-          <span className="mj-tag">{kindIcon(job.category)} {kindName(job.category)}</span>
+          <span className="mj-tag">{kindsIcon(job)} {kindsName(job)}</span>
           {job.overdue && <span className="mj-tag is-late">{tr('Late')}</span>}
         </div>
         <h2 id="mj-sheet-title" className="mj-sheet-what">{job.description}</h2>
@@ -336,6 +336,20 @@ function Chips({ label, value, options, onChange }) {
   );
 }
 
+// Several of the options at once (the kinds of work a job is).
+function ManyChips({ label, hint, value, options, onToggle }) {
+  return (
+    <div className="mj-field">
+      <span>{label}{hint && <small className="mj-field-hint"> · {hint}</small>}</span>
+      <div className="mj-chips" role="group" aria-label={label}>
+        {options.map(([v, text]) => (
+          <button key={v} type="button" aria-pressed={value.includes(v)} className={'mj-chip' + (value.includes(v) ? ' is-on' : '')} onClick={() => onToggle(v)}>{text}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Places({ places }) {
   return <datalist id="mj-places">{(places || []).map((p) => <option key={p} value={p} />)}</datalist>;
 }
@@ -417,7 +431,7 @@ function personName(crew, id) { const p = crew.everyone.find((x) => x.id === id)
 function AddJobSheet({ today, places, crew, busy, onSave, onClose }) {
   // who: 'me', 'other' (a manager or supervisor gives it to someone), 'later'
   // (no one yet: the managers give it out).
-  const [f, setF] = useState({ description: '', location: '', category: 'other', priority: 'medium', scheduledOn: today, timeOfDay: '', notes: '', who: 'me', assignedToId: '' });
+  const [f, setF] = useState({ description: '', location: '', categories: ['other'], priority: 'medium', scheduledOn: today, timeOfDay: '', notes: '', who: 'me', assignedToId: '' });
   const [photos, setPhotos] = useState([]);
   const [geo, setGeo] = useState({ lat: null, lng: null, acc: null, link: '' });
   const [err, setErr] = useState(null);
@@ -462,7 +476,7 @@ function AddJobSheet({ today, places, crew, busy, onSave, onClose }) {
           </label>
           <Places places={places} />
           <MapPlace value={geo} onChange={setGeo} disabled={busy} />
-          <Chips label={tr('Kind of job')} value={f.category} onChange={(v) => set('category', v)} options={KINDS.map((k) => [k, kindIcon(k) + ' ' + kindName(k)])} />
+          <ManyChips label={tr('Kind of job')} hint={tr('pick all that apply')} value={f.categories} onToggle={(v) => set('categories', toggleKind(f.categories, v))} options={KINDS.map((k) => [k, kindIcon(k) + ' ' + kindName(k)])} />
           <Chips label={tr('How urgent?')} value={f.priority} onChange={(v) => set('priority', v)} options={PRIORITIES.map((p) => [p, priorityName(p)])} />
           <div className="mj-field">
             <span>{tr('Who does it?')}</span>

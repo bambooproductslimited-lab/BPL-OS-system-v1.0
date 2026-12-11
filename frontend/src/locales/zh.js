@@ -19682,4 +19682,5 @@ export default {
   "{n} places left": "剩 {n} 个位置",
   "{name} on {day} is yours.": "{day} 的 {name} 归您了。",
   "Taking…": "正在选择…",
+  "pick all that apply": "可多选",
 };
