@@ -29,6 +29,9 @@ page.post('/leave/preview', run(function (req) { return staff.leavePreview(beare
 page.post('/leave', run(function (req) { return staff.askLeave(bearer(req), req.body); }));
 page.post('/leave/:id/cancel', run(function (req) { return staff.cancelLeave(bearer(req), req.params.id); }));
 page.get('/payslips', run(function (req) { return staff.payslips(bearer(req)); }));
+page.get('/shifts', run(function (req) { return staff.shifts(bearer(req)); }));
+page.post('/shifts/:id/pick', run(function (req) { return staff.pickShift(bearer(req), req.params.id); }));
+page.post('/shifts/:id/give-back', run(function (req) { return staff.giveBackShift(bearer(req), req.params.id); }));
 
 var hr = express.Router();
 hr.use(requireAuth);

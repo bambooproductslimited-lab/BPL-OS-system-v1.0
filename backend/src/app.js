@@ -313,6 +313,8 @@ app.use('/api/myjobs', myJobsRoutes);
 // with a code texted to their phone (staffPage.service.js); HR's side inside the OS.
 app.use('/api/staff', require('./routes/staffPage.routes').page);
 app.use('/api/staff-page', require('./routes/staffPage.routes').hr);
+// The shift board: management sets restaurant shifts with their pay; staff pick theirs on the staff page.
+app.use('/api/shift-board', require('./routes/shiftBoard.routes'));
 app.use('/api/push', pushRoutes);
 app.use('/api/poki', pokiRoutes);
 app.use('/api/square', squareRoutes);

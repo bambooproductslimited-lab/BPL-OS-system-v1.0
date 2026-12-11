@@ -337,6 +337,12 @@ async function payslips(token) {
 
 // ── HR's side: People → Staff page ─────────────────────────────────────
 
+// The Shifts tab: the restaurant's shift board (shiftBoard.service.js) —
+// their shifts, and the places they may pick from.
+async function shifts(token) { var p = await personOf(token); return require('./shiftBoard.service').forStaff(p.ctx.employee); }
+async function pickShift(token, id) { var p = await personOf(token); return require('./shiftBoard.service').pick(p.ctx.employee, id); }
+async function giveBackShift(token, id) { var p = await personOf(token); return require('./shiftBoard.service').giveBack(p.ctx.employee, id); }
+
 function needHr(ctx) { if (!ctx.can('employee.write')) fail('forbidden', 'Your role does not allow this action (employee.write).'); }
 
 // GET /api/staff-page — who can sign in (a phone number on their record),
@@ -383,7 +389,7 @@ async function hrSignOut(ctx, employeeId) {
   return { signedOut: n };
 }
 
-module.exports = {
+module.exports = { shifts: shifts, pickShift: pickShift, giveBackShift: giveBackShift,
   sendCode: sendCode, signIn: signIn, choose: choose, signOut: signOut, me: me, attendance: attendance,
   leavePreview: leavePreview, askLeave: askLeave, cancelLeave: cancelLeave, payslips: payslips, hrOverview: hrOverview, hrSignOut: hrSignOut,
   CODE_MINUTES: CODE_MINUTES, SESSION_DAYS: SESSION_DAYS
