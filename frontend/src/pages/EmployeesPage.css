@@ -189,3 +189,7 @@
 .employees-face-link-url { display: flex; gap: 8px; margin-top: 10px; }
 .employees-face-link-url input { flex: 1; font-size: 12px; }
 .employees-face-link-wa-ok { margin-top: 8px; font-size: 12px; color: var(--color-accent-700, #1a7f37); }
+/* Leaving: their leaving checklist, open (LeavingDialog.jsx, Joiners and leavers). */
+.emp-leaving-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, #c2410c 45%, transparent); background: color-mix(in srgb, #c2410c 10%, transparent); color: #c2410c; font: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.emp-leaving-tag:disabled { cursor: default; }
+:root[data-theme='dark'] .emp-leaving-tag { color: #fb923c; border-color: color-mix(in srgb, #fb923c 45%, transparent); }

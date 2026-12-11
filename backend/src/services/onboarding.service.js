@@ -253,7 +253,10 @@ async function tick(ctx, id, p) {
       if (s.kind === 'asset') await db.query('UPDATE assets SET assigned_employee_id = NULL, updated_at = now() WHERE id = $1 AND assigned_employee_id = $2', [s.ref_id, s.employee_id]);
       if (s.kind === 'ppe') await db.query("UPDATE ppe_issues SET status = 'returned', ended_on = current_date WHERE id = $1 AND employee_id = $2 AND status = 'out'", [s.ref_id, s.employee_id]);
     }
-    if (done && s.kind === 'mark_left') await db.query("UPDATE employees SET status = 'terminated', updated_at = now() WHERE id = $1", [s.employee_id]);
+    if (done && s.kind === 'mark_left') {
+      await db.query("UPDATE employees SET status = 'terminated', updated_at = now() WHERE id = $1", [s.employee_id]);
+      await require('./employees.service').closeAccess(db, s.employee_id);
+    }
     var left = (await db.query('SELECT count(*)::int AS n FROM onboard_steps WHERE list_id = $1 AND done_at IS NULL', [s.list])).rows[0].n;
     await db.query("UPDATE onboard_lists SET status = CASE WHEN $2 = 0 THEN 'done' ELSE 'open' END, done_at = CASE WHEN $2 = 0 THEN now() ELSE NULL END WHERE id = $1 AND status <> 'cancelled'", [s.list, left]);
   });

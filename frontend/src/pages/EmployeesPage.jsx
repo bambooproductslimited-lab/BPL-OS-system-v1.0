@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import LeavingDialog from '../components/LeavingDialog';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import EmployeeIdDocsDialog from '../components/EmployeeIdDocsDialog';
@@ -144,6 +145,9 @@ export default function EmployeesPage() {
   const [hireOpen, setHireOpen] = useState(false);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const canMerge = can('employee.write') && can('user.manage');
+  // Someone leaving: their leaving checklist (components/LeavingDialog.jsx).
+  const canOffboard = can('onboard.manage');
+  const [leavingTarget, setLeavingTarget] = useState(null);
 
   const [q, setQ] = useState('');
   const [companyCode, setCompanyCode] = useState(() => {
@@ -629,7 +633,8 @@ export default function EmployeesPage() {
   const withoutLogin = current.filter(noLogin);
   const inactive = current.filter((e) => e.status === 'inactive');
   const isIn = (e) => { const st = todayState(e); return st === 'in' || st === 'late'; };
-  const chipTest = { leave: (e) => !!e.onLeaveUntil, new: isNew, incomplete: isIncomplete, nologin: noLogin, inactive: (e) => e.status === 'inactive', online: (e) => !!e.online, in: isIn, bday: (e) => birthdayThisMonth(e) };
+  const leavingSoon = current.filter((e) => e.leaving).sort((a, b) => a.leaving.day.localeCompare(b.leaving.day));
+  const chipTest = { leaving: (e) => !!e.leaving, leave: (e) => !!e.onLeaveUntil, new: isNew, incomplete: isIncomplete, nologin: noLogin, inactive: (e) => e.status === 'inactive', online: (e) => !!e.online, in: isIn, bday: (e) => birthdayThisMonth(e) };
   const birthdaysMonth = current.filter((e) => birthdayThisMonth(e));
   const birthdaysToday = current.filter((e) => birthdayToday(e));
   const onlineNow = current.filter((e) => e.online);
@@ -706,6 +711,10 @@ export default function EmployeesPage() {
   } else if (birthdaysMonth.length) {
     insights.push({ tone: 'info', icon: 'calendar', text: birthdaysMonth.length === 1 ? tr('1 birthday this month: {names}.', { names: listNames(birthdaysMonth) }) : tr('{n} birthdays this month: {names}.', { n: birthdaysMonth.length, names: listNames(birthdaysMonth) }), action: { label: tr('Show them'), run: () => showOnly('bday') } });
   }
+  if (leavingSoon.length) insights.push({ tone: 'warn', icon: 'calendar', text: leavingSoon.length === 1
+    ? tr('{name} leaves on {date}: {done} of {total} leaving steps done.', { name: fullName(leavingSoon[0]), date: fmtDate(leavingSoon[0].leaving.day), done: leavingSoon[0].leaving.done, total: leavingSoon[0].leaving.total })
+    : tr('{n} people are leaving. {name} is first, on {date}.', { n: leavingSoon.length, name: fullName(leavingSoon[0]), date: fmtDate(leavingSoon[0].leaving.day) }),
+    action: { label: tr('Show them'), run: () => showOnly('leaving') } });
   if (joiners.length) insights.push({ tone: 'good', icon: 'spark', text: joiners.length === 1 ? tr('{names} joined on {date}. Say hello!', { names: fullName(joiners[0]), date: fmtDate(joiners[0].hireDate) }) : tr('{names} joined in the last {n} days.', { names: listNames(joiners), n: NEW_DAYS }), action: { label: tr('Show them'), run: () => showOnly('new') } });
   if (onLeave.length) {
     const soonest = onLeave.slice().sort((a, b) => a.onLeaveUntil.localeCompare(b.onLeaveUntil))[0];
@@ -744,6 +753,7 @@ export default function EmployeesPage() {
     hasToday && ['in', tr('In today'), inNow.length],
     birthdaysMonth.length > 0 && ['bday', tr('Birthdays this month'), birthdaysMonth.length],
     ['leave', tr('On leave'), onLeave.length],
+    leavingSoon.length > 0 && ['leaving', tr('Leaving'), leavingSoon.length],
     ['new', tr('New'), joiners.length],
     canWrite && ['incomplete', tr('Missing details'), incomplete.length],
     canWrite && ['nologin', tr('No sign-in'), withoutLogin.length],
@@ -761,6 +771,8 @@ export default function EmployeesPage() {
       canWrite && { label: tr('Kiosk Face'), onClick: () => openKioskFace(p) },
       canScope && p.status !== 'terminated' && { label: tr('Who they can see'), onClick: () => setScopeTarget(p) },
       canMerge && { label: tr('Merge a duplicate into…'), onClick: () => setMergeTarget(p) },
+      canOffboard && p.status === 'active' && !p.leaving && p.id !== myId && { label: tr('Start leaving process'), onClick: () => setLeavingTarget(p) },
+      canOffboard && p.leaving && { label: tr('Leaving checklist'), onClick: () => navigate('/onboarding?list=' + p.leaving.id) },
       canDelete && { label: tr('Delete'), onClick: () => openTerminate(p), danger: true }
     ].filter(Boolean);
   }
@@ -770,6 +782,11 @@ export default function EmployeesPage() {
         {p.status === 'terminated' && <Status tone="bad">{tr('Terminated')}</Status>}
         {p.status === 'inactive' && <Status tone="muted">{tr('Inactive')}</Status>}
         {p.onLeaveUntil && <Status tone="warn">{tr('On leave until {date}', { date: fmtDate(p.onLeaveUntil) })}</Status>}
+        {p.leaving && p.status !== 'terminated' && (
+          <button type="button" className="emp-leaving-tag" disabled={!canOffboard} onClick={() => navigate('/onboarding?list=' + p.leaving.id)} title={tr('Their leaving checklist')}>
+            👋 {tr('Leaving {date}', { date: fmtDate(p.leaving.day) })} · {tr('{done} of {total} done', { done: p.leaving.done, total: p.leaving.total })}
+          </button>
+        )}
         {isNew(p) && p.status !== 'terminated' && <Status tone="good">{tr('New')}</Status>}
         {birthdayToday(p) && p.status !== 'terminated' && <span className="pf-tag-bday"><Cake size={13} />{tr('Birthday today')}</span>}
         {noLogin(p) && <Status tone="muted">{tr('No sign-in')}</Status>}
@@ -1554,6 +1571,10 @@ export default function EmployeesPage() {
       )}
 
       {idDocsTarget && <EmployeeIdDocsDialog employee={idDocsTarget} onClose={() => setIdDocsTarget(null)} />}
+      {leavingTarget && (
+        <LeavingDialog employee={leavingTarget} onClose={() => setLeavingTarget(null)}
+          onStarted={(list) => { setLeavingTarget(null); navigate('/onboarding?list=' + list.id); }} />
+      )}
       {mergeTarget && (
         <MergeEmployeesDialog keep={mergeTarget} onClose={() => setMergeTarget(null)}
           onDone={(text) => { setMergeTarget(null); setToast(text); load(); }} />

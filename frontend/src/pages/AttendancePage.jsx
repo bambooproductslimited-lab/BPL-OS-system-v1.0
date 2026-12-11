@@ -16,6 +16,7 @@ import {
 } from '../components/DashKit';
 import { ArrivalLine, Banner, DayStrip, EarlyBirds, Face, PanelHead, PerfectClub, PresenceWall, StatusLegend, StatusPill, Streaks, WeekRhythm } from './AttendanceFun';
 import './AttendanceFun.css';
+import AttendanceReport, { PunctualityBoard } from './AttendanceReport';
 // Ported from Bamboo OS.dc.html's attendance screen (screens.attendance
 // block + the attendance/attSummary computed values around its render()).
 // Clock in/out lives on the "My space" screen, not here — this screen is
@@ -78,6 +79,10 @@ function todayISO() {
 
 function daysAgoISO(n) {
   return new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+}
+// A day n days before or after another (ISO dates).
+function shiftISO(iso, n) {
+  const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
 }
 
 // Ported from Bamboo OS.dc.html's fmtDate().
@@ -213,6 +218,10 @@ export default function AttendancePage() {
     try { return localStorage.getItem('bos.attendanceCompany') || 'ALL'; } catch { return 'ALL'; }
   });
   const [deptFilter, setDeptFilter] = useState('');
+  // Punctuality (GET /attendance/summary): the page's dates, or the 30 days
+  // up to the day picked; and the full attendance report, open or not.
+  const [punct, setPunct] = useState(null);
+  const [fullReport, setFullReport] = useState(false);
 
   // Departments already carry companyId/companyName (departments.service.js#list)
   // so the company filter and its department cascade are both derived from
@@ -304,6 +313,16 @@ export default function AttendancePage() {
       setLoading(false);
     }
   }, [dateRange, isSingleDay, companyFilter, deptFilter]);
+  const punctRange = isSingleDay ? { from: shiftISO(dateRange.to, -29), to: dateRange.to } : { from: dateRange.from, to: dateRange.to };
+  useEffect(() => {
+    if (!can('attendance.read.all')) return undefined;
+    let live = true;
+    const q = new URLSearchParams({ from: punctRange.from, to: punctRange.to });
+    if (companyFilter) q.set('companyId', companyFilter);
+    if (deptFilter) q.set('departmentId', deptFilter);
+    api.get('/attendance/summary?' + q.toString()).then((d) => { if (live) setPunct(d); }).catch(() => { if (live) setPunct(null); });
+    return () => { live = false; };
+  }, [punctRange.from, punctRange.to, companyFilter, deptFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load(); }, [load]);
   // Today's board keeps itself up to date as people clock in.
@@ -688,6 +707,7 @@ export default function AttendancePage() {
         actions={<>
           <DateRangePicker value={dateRange} onChange={setDateRange} />
           {canAdjust && <button type="button" className="btn btn-secondary" onClick={openSync}>{tr('Sync from TimeStation')}</button>}
+          {can('attendance.read.all') && <button type="button" className="btn btn-primary" onClick={() => setFullReport(true)}>📊 {tr('Attendance report')}</button>}
           <button type="button" className="btn btn-secondary" onClick={openReport}>{tr('Download report')}</button>
           <button type="button" className="btn btn-secondary" onClick={openLateness}>{tr('Lateness')}</button>
         </>}
@@ -700,6 +720,14 @@ export default function AttendancePage() {
         onTime={highlights && highlights.punctuality ? highlights.punctuality.rate : null} />
 
       <Insights items={insights.slice(0, 7)} />
+
+      {punct && punct.people.length > 0 && (
+        <Section title={tr('Punctuality')}
+          sub={tr('{from} to {to}: who is late again and again, set apart from who is late now and then and who is always on time. Late means after their own start time plus the grace minutes.', { from: fmtDate(punctRange.from), to: fmtDate(punctRange.to) })}
+          action={<button type="button" className="btn btn-secondary" onClick={() => setFullReport(true)}>{tr('Full report')}</button>}>
+          <PunctualityBoard data={punct} compact onPick={(p) => setSearch(p.name)} />
+        </Section>
+      )}
 
       {isSingleDay && rows.length > 0 && (
         <Section title={isToday ? tr('Who\'s in right now') : tr('Who came in')} sub={tr('Everyone in view, as faces. Press a face to find them in the list below.')}>
@@ -1293,6 +1321,11 @@ export default function AttendancePage() {
       })()}
 
       {toast && <div className="toast">{toast}</div>}
+    {fullReport && (
+      <AttendanceReport companies={companies} departments={departments}
+        initial={{ range: isSingleDay ? { from: punctRange.from, to: punctRange.to, presetKey: 'custom', label: 'Custom' } : dateRange, companyId: companyFilter, departmentId: deptFilter }}
+        onClose={() => setFullReport(false)} />
+    )}
     </>
   );
 }

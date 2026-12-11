@@ -53,6 +53,15 @@ router.get('/unassigned-shifts', async function (req, res, next) {
   } catch (e) { next(e); }
 });
 
+// The attendance report: per person, punctuality groups, by group and weekday.
+router.get('/summary', async function (req, res, next) {
+  try {
+    res.json(await require('../services/attendanceSummary.service').summary(req.ctx, req.query.from, req.query.to, {
+      companyId: req.query.companyId, departmentId: req.query.departmentId
+    }));
+  } catch (e) { next(e); }
+});
+
 router.get('/lateness', async function (req, res, next) {
   try {
     res.json(await attendanceService.latenessReport(req.ctx, req.query.from, req.query.to, {

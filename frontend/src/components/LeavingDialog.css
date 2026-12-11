@@ -1,0 +1,10 @@
+/* Starting someone's leaving checklist (LeavingDialog.jsx). */
+.lvd { max-width: 560px; }
+.lvd h2 { margin: 0 0 4px; }
+.lvd-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.lvd-field { display: grid; gap: 5px; }
+.lvd-field > span { font-size: 13px; font-weight: 700; }
+.lvd-steps { list-style: none; margin: 0 0 12px; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--color-text) 4%, var(--color-bg)); display: grid; gap: 8px; counter-reset: lvd; }
+.lvd-steps li { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.4; }
+.lvd-steps span { width: 22px; flex: none; text-align: center; }
+@media (max-width: 520px) { .lvd-two { grid-template-columns: minmax(0, 1fr); } }

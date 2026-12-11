@@ -41,7 +41,9 @@ function rowToEmployee(r, ctx) {
     photo: r.photo_key && r.photo_updated_at ? new Date(r.photo_updated_at).getTime() : null,
     // The birthday (MM-DD) for everyone who can see the record; the full
     // date of birth, with the year, only for HR and the person themself.
-    birthday: r.date_of_birth ? String(r.date_of_birth).slice(5, 10) : null
+    birthday: r.date_of_birth ? String(r.date_of_birth).slice(5, 10) : null,
+    // Leaving: their open leaving checklist ({ id, day, reason, done, total }), or null.
+    leaving: r.leaving ? { id: r.leaving.id, day: String(r.leaving.day).slice(0, 10), reason: r.leaving.reason, done: Number(r.leaving.done), total: Number(r.leaving.total) } : null
   };
   if (ctx && (ctx.can('employee.write') || (ctx.employee && ctx.employee.id === r.id))) out.dateOfBirth = r.date_of_birth ? String(r.date_of_birth).slice(0, 10) : null;
   if (ctx && ctx.can('payroll.manage')) {
@@ -133,7 +135,11 @@ async function list(ctx, params) {
   var includeTerminated = !!(params && params.includeTerminated);
 
   var res = await pool.query(
-    'SELECT e.*, s.name AS shift_tpl_name, s.start_time AS shift_tpl_start, s.end_time AS shift_tpl_end ' +
+    'SELECT e.*, s.name AS shift_tpl_name, s.start_time AS shift_tpl_start, s.end_time AS shift_tpl_end, ' +
+    // Their leaving checklist, while it is open (onboarding.service.js).
+    "(SELECT json_build_object('id', l.id, 'day', l.day, 'reason', l.reason, " +
+    "  'total', (SELECT count(*) FROM onboard_steps x WHERE x.list_id = l.id), 'done', (SELECT count(*) FROM onboard_steps x WHERE x.list_id = l.id AND x.done_at IS NOT NULL)) " +
+    "  FROM onboard_lists l WHERE l.employee_id = e.id AND l.kind = 'leave' AND l.status = 'open' ORDER BY l.created_at DESC LIMIT 1) AS leaving " +
     'FROM employees e LEFT JOIN shifts s ON s.id = e.shift_id ORDER BY e.code'
   );
   var out = [];
@@ -488,6 +494,19 @@ async function update(ctx, id, p) {
   return rowToEmployee(updated.rows[0], ctx);
 }
 
+// Someone who has left loses every way in, the same day: their OS sign-in,
+// their kiosk PIN and face (clocking in), and the shifts they had picked or
+// been given from today on, which go back to the board for others to take
+// (restaurant rota and shift board). Used when they are terminated here and
+// when their leaving checklist marks them as left (onboarding.service.js).
+async function closeAccess(db, id) {
+  await db.query("UPDATE users SET status = 'disabled' WHERE employee_id = $1", [id]);
+  await db.query('UPDATE employees SET kiosk_pin_hash = NULL, kiosk_pin_encrypted = NULL, face_descriptor = NULL, face_enrolled_at = NULL WHERE id = $1', [id]);
+  await db.query('DELETE FROM restaurant_rota_shifts WHERE employee_id = $1 AND day >= current_date', [id]);
+  var board = (await db.query("SELECT to_regclass('shift_slots') AS t")).rows[0].t;
+  if (board) await db.query('UPDATE shift_slots SET employee_id = NULL, taken_by = NULL, taken_at = NULL, updated_at = now() WHERE employee_id = $1 AND day >= current_date', [id]);
+}
+
 // kernel.js: handlers['employees.terminate']
 // Checks visibleEmployee, as update() does.
 async function terminate(ctx, id, reason) {
@@ -502,7 +521,7 @@ async function terminate(ctx, id, reason) {
     if (e.status === 'terminated') fail('conflict', 'This employee is already terminated.');
 
     var updated = await client.query("UPDATE employees SET status = 'terminated', updated_at = now() WHERE id = $1 RETURNING *", [id]);
-    await client.query("UPDATE users SET status = 'disabled' WHERE employee_id = $1", [id]);
+    await closeAccess(client, id);
     await audit(client, ctx, 'employee.terminate', 'employee', id, 'Terminated ' + e.first_name + ' ' + e.last_name + ' — ' + (reason || 'no reason given') + '.');
     return rowToEmployee(updated.rows[0], ctx);
   });
@@ -553,4 +572,4 @@ async function profile(ctx, id) {
   };
 }
 
-module.exports = { _idNumber: idNumber, _ghanaCard: ghanaCard, _idTaken: idTaken, list: list, get: get, create: create, update: update, terminate: terminate, purgeTerminated: purgeTerminated, profile: profile, rowToEmployee: rowToEmployee, hireDay: hireDay };
+module.exports = { closeAccess: closeAccess, _idNumber: idNumber, _ghanaCard: ghanaCard, _idTaken: idTaken, list: list, get: get, create: create, update: update, terminate: terminate, purgeTerminated: purgeTerminated, profile: profile, rowToEmployee: rowToEmployee, hireDay: hireDay };
