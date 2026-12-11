@@ -74,6 +74,11 @@ router.post('/:id/status', async function (req, res, next) {
   try { res.json(await tasksService.setStatus(req.ctx, req.params.id, req.body.status, req.body)); } catch (e) { next(e); }
 });
 
+// The completed date of a completed WO, changed with a reason (task.manage).
+router.post('/:id/completed-on', async function (req, res, next) {
+  try { res.json(await tasksService.setCompletedOn(req.ctx, req.params.id, req.body)); } catch (e) { next(e); }
+});
+
 // kernel.js: handlers['tasks.addComment'] -> POST /api/tasks/:id/comments
 router.post('/:id/comments', async function (req, res, next) {
   try { res.status(201).json(await tasksService.addComment(req.ctx, req.params.id, req.body.body)); } catch (e) { next(e); }

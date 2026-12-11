@@ -19686,4 +19686,13 @@ export default {
   "Who is in, how the morning went, early birds, streaks, the week’s rhythm, perfect attendance, by group": "在岗人员、早上到岗情况、早到者、连续准时、每周节奏、全勤、按部门",
   "The staff page link and who can sign in, birthdays, work anniversaries and new joiners this month, where everyone works, how long people have been with us, kinds of employment, the biggest teams, groups": "员工页面链接及可登录人员、本月生日、入职周年和新入职员工、各人工作地点、在职时长、雇佣类型、最大的团队、分组",
   "Birthdays, work anniversaries and new joiners this month, where everyone works, how long people have been with us, kinds of employment, the biggest teams, groups": "本月生日、入职周年和新入职员工、各人工作地点、在职时长、雇佣类型、最大的团队、分组",
+  "A reason is needed before the date can change.": "更改日期前需要填写原因。",
+  "Change the completed date": "更改完成日期",
+  "Completed on": "完成日期",
+  "Date given by {name}: {reason}": "日期由 {name} 填写：{reason}",
+  "For example: finished on Friday, marked done on Monday": "例如：周五完成，周一才标记为完成",
+  "Now {date}. The work order moves to the week of the new date.": "目前为 {date}。工单将移到新日期所在的那一周。",
+  "The day the work was really finished. It decides which week the work order counts in.": "工作实际完成的日期。它决定工单计入哪一周。",
+  "Why is the completed date changing?": "为什么要更改完成日期？",
+  "{no}: completed date changed to {date}.": "{no}：完成日期已改为 {date}。",
 };

@@ -19686,4 +19686,13 @@ export default {
   "Who is in, how the morning went, early birds, streaks, the week’s rhythm, perfect attendance, by group": "Qui est là, la matinée, les lève-tôt, les séries, le rythme de la semaine, l’assiduité parfaite, par groupe",
   "The staff page link and who can sign in, birthdays, work anniversaries and new joiners this month, where everyone works, how long people have been with us, kinds of employment, the biggest teams, groups": "Le lien de la page du personnel et qui peut s’y connecter, les anniversaires, les anniversaires d’embauche et les nouveaux arrivants du mois, où travaille chacun, l’ancienneté, les types d’emploi, les plus grandes équipes, les groupes",
   "Birthdays, work anniversaries and new joiners this month, where everyone works, how long people have been with us, kinds of employment, the biggest teams, groups": "Les anniversaires, les anniversaires d’embauche et les nouveaux arrivants du mois, où travaille chacun, l’ancienneté, les types d’emploi, les plus grandes équipes, les groupes",
+  "A reason is needed before the date can change.": "Une raison est nécessaire avant de changer la date.",
+  "Change the completed date": "Changer la date d’achèvement",
+  "Completed on": "Terminé le",
+  "Date given by {name}: {reason}": "Date indiquée par {name} : {reason}",
+  "For example: finished on Friday, marked done on Monday": "Par exemple : terminé vendredi, marqué comme fait lundi",
+  "Now {date}. The work order moves to the week of the new date.": "Actuellement le {date}. L’ordre de travail passe à la semaine de la nouvelle date.",
+  "The day the work was really finished. It decides which week the work order counts in.": "Le jour où le travail a vraiment été terminé. Il décide de la semaine où l’ordre de travail est compté.",
+  "Why is the completed date changing?": "Pourquoi la date d’achèvement change-t-elle ?",
+  "{no}: completed date changed to {date}.": "{no} : date d’achèvement changée au {date}.",
 };

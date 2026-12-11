@@ -127,12 +127,17 @@ function StockPicker({ products, value, onClose, onDone }) {
 // Completing a WO: photos of the finished work if there are any (up to 3,
 // optional), and what goes onto the stock sheet with it.
 function FinishDialog({ task, textNames, onClose, onDone }) {
+  const today = isoDay(new Date());
   const [photos, setPhotos] = useState([]);
+  const [date, setDate] = useState(today);
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const other = date && date !== today;
+  const ready = !!date && (!other || reason.trim().length >= 5);
   async function go() {
     setBusy(true); setErr(null);
-    try { await onDone(photos); } catch (e) { setErr(e.message); setBusy(false); }
+    try { await onDone(photos, other ? { completedOn: date, reason: reason.trim() } : null); } catch (e) { setErr(e.message); setBusy(false); }
   }
   const items = task.stockItems || [];
   return createPortal(
@@ -141,6 +146,8 @@ function FinishDialog({ task, textNames, onClose, onDone }) {
         <span className="wo-no">{task.number}</span>
         <h2 id="wo-finish-h">{tr('Mark it completed')}</h2>
         <p className="wo-finish-title">{task.title}</p>
+        <CompletedOnFields date={date} setDate={setDate} reason={reason} setReason={setReason} min={task.issuedOn} today={today} needReason={other} disabled={busy}
+          hint={tr('The day the work was really finished. It decides which week the work order counts in.')} />
         <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} required={false} />
         {items.length > 0 && (
           <div className="wo-stock-box">
@@ -152,7 +159,63 @@ function FinishDialog({ task, textNames, onClose, onDone }) {
         {err && <div className="error-banner" role="alert">{err}</div>}
         <div className="dialog-actions">
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>{tr('Cancel')}</button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={go}>{busy ? tr('Saving…') : tr('Mark completed')}</button>
+          <button type="button" className="btn btn-primary" disabled={busy || !ready} onClick={go}>{busy ? tr('Saving…') : tr('Mark completed')}</button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+// The completed date, and why it is not today: a WO counts in the week it
+// was completed, so a date given by hand moves it between weeks and is
+// never changed without a reason (tasks.service.js completedDate).
+function CompletedOnFields({ date, setDate, reason, setReason, min, today, needReason, disabled, hint }) {
+  return (
+    <div className="wo-done-on">
+      <label className="wo-done-on-date">
+        <span>{tr('Completed on')}</span>
+        <input type="date" value={date} min={min || undefined} max={today} disabled={disabled} onChange={(e) => setDate(e.target.value)} required />
+      </label>
+      {hint && <p className="dk-muted wo-small">{hint}</p>}
+      {needReason && (
+        <label className="wo-done-on-why">
+          <span>{tr('Why is the completed date changing?')} <b aria-hidden="true">*</b></span>
+          <textarea rows={2} value={reason} disabled={disabled} maxLength={500} required
+            placeholder={tr('For example: finished on Friday, marked done on Monday')} onChange={(e) => setReason(e.target.value)} />
+          {reason.trim().length < 5 && <small className="wo-done-on-need">{tr('A reason is needed before the date can change.')}</small>}
+        </label>
+      )}
+    </div>
+  );
+}
+
+// Changing the completed date of a WO already completed (task.manage):
+// always with a reason, written on the WO and in its comments.
+function CompletedOnDialog({ task, onClose, onSaved }) {
+  const today = isoDay(new Date());
+  const was = task.completedAt ? isoDay(new Date(task.completedAt)) : today;
+  const [date, setDate] = useState(was);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const ready = !!date && date !== was && reason.trim().length >= 5;
+  async function save() {
+    setBusy(true); setErr(null);
+    try { onSaved(await api.post('/tasks/' + task.id + '/completed-on', { date, reason: reason.trim() })); } catch (e) { setErr(e.message); setBusy(false); }
+  }
+  return createPortal(
+    <div className="dialog-backdrop wo-picker-back" onClick={busy ? undefined : onClose}>
+      <div className="dialog wo-finish" role="dialog" aria-modal="true" aria-labelledby="wo-doneon-h" onClick={(e) => e.stopPropagation()}>
+        <span className="wo-no">{task.number}</span>
+        <h2 id="wo-doneon-h">{tr('Change the completed date')}</h2>
+        <p className="wo-finish-title">{task.title}</p>
+        <p className="dk-muted wo-small">{tr('Now {date}. The work order moves to the week of the new date.', { date: fmtDate(was) })}</p>
+        <CompletedOnFields date={date} setDate={setDate} reason={reason} setReason={setReason} min={task.issuedOn} today={today} needReason disabled={busy} />
+        {err && <div className="error-banner" role="alert">{err}</div>}
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>{tr('Cancel')}</button>
+          <button type="button" className="btn btn-primary" disabled={busy || !ready} onClick={save}>{busy ? tr('Saving…') : tr('Change the date')}</button>
         </div>
       </div>
     </div>,
@@ -477,6 +540,7 @@ function WorkshopOrders() {
   // The last WO completed here, for a burst of confetti over its column.
   const [cheer, setCheer] = useState(null);
   const [finishing, setFinishing] = useState(null); // a WO being completed: a photo if there is one, and its stock
+  const [doneOnTarget, setDoneOnTarget] = useState(null); // a completed WO whose completed date is being changed
   useEffect(() => {
     if (!cheer) return undefined;
     const t = setTimeout(() => setCheer(null), 2200);
@@ -562,9 +626,9 @@ function WorkshopOrders() {
   }
 
   // Completed, with any photos taken, and onto the stock sheet if it makes its items.
-  async function finish(photos) {
+  async function finish(photos, when) {
     const task = finishing;
-    const updated = await api.post('/tasks/' + task.id + '/status', photos.length ? { status: 'completed', photos } : { status: 'completed' });
+    const updated = await api.post('/tasks/' + task.id + '/status', { status: 'completed', ...(photos.length ? { photos } : {}), ...(when || {}) });
     setFinishing(null);
     setCheer({ id: task.id, at: Date.now() });
     if (detail && detail.id === task.id) setDetail(updated);
@@ -1239,7 +1303,7 @@ function WorkshopOrders() {
               </form>
             ) : (
               <WoSheet d={detail} today={today} myId={myId} canManage={canManage} onClose={() => setDetail(null)} onStatus={(s) => setStatus(detail, s)}
-                onEdit={startEdit} onDelete={() => setDeleteTarget(detail)} commentDraft={commentDraft} setCommentDraft={setCommentDraft} postComment={postComment} />
+                onEdit={startEdit} onDelete={() => setDeleteTarget(detail)} onCompletedOn={() => setDoneOnTarget(detail)} commentDraft={commentDraft} setCommentDraft={setCommentDraft} postComment={postComment} />
             )}
           </div>
         </div>
@@ -1258,6 +1322,10 @@ function WorkshopOrders() {
         </div>
       )}
 
+      {doneOnTarget && (
+        <CompletedOnDialog task={doneOnTarget} onClose={() => setDoneOnTarget(null)}
+          onSaved={(updated) => { setDoneOnTarget(null); if (detail && detail.id === updated.id) setDetail(updated); setToast(tr('{no}: completed date changed to {date}.', { no: updated.number, date: fmtDate(dayOf(updated.completedAt)) })); load(); }} />
+      )}
       {finishing && (
         <FinishDialog task={finishing} onClose={() => setFinishing(null)} onDone={finish}
           textNames={(options.stockTextIds || []).map((id) => employees.find((x) => x.id === id)).filter(Boolean).map((x) => x.firstName + ' ' + x.lastName)} />
@@ -1285,7 +1353,7 @@ function Faces2({ t }) {
 // in the print layer (components/PrintLayer.jsx) — the sheet alone, without
 // the buttons — so the register behind the window is taken off the paper
 // rather than printed as blank sheets after it.
-function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelete, commentDraft, setCommentDraft, postComment, printOnly }) {
+function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelete, onCompletedOn, commentDraft, setCommentDraft, postComment, printOnly }) {
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
     if (!printing) return undefined;
@@ -1315,7 +1383,11 @@ function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelet
   const timing = facts([
     [tr('Date issued'), d.issuedOn ? fmtDate(d.issuedOn) : null],
     [tr('Estimated date due'), d.dueDate ? <>{fmtDate(d.dueDate)}{d.plannedDays !== null && d.plannedDays >= 0 && <span className="dk-muted"> · {d.plannedDays === 1 ? tr('1 day planned') : tr('{n} days planned', { n: d.plannedDays })}</span>}</> : null],
-    [d.status === 'cancelled' ? tr('Cancelled') : tr('Completed'), closedDay ? fmtDate(closedDay) : null],
+    [d.status === 'cancelled' ? tr('Cancelled') : tr('Completed'), closedDay ? <>
+      {fmtDate(closedDay)}
+      {d.status === 'completed' && canManage && !printOnly && onCompletedOn && <button type="button" className="wo-link-btn" onClick={onCompletedOn}>{tr('Change date')}</button>}
+      {d.completedOnReason && <span className="wo-done-on-note">{tr('Date given by {name}: {reason}', { name: d.completedOnSetBy || '—', reason: d.completedOnReason })}</span>}
+    </> : null],
     [tr('Week'), (() => { const w = woWeek(d); return w ? <span title={weekTitle(w)}><b>{w.n}</b> <span className="dk-muted">· {weekSpan(w)}{w.closed ? '' : ' · ' + tr('the week it was issued; it takes the week it is closed in')}</span></span> : null; })()],
     [tr('Days to close'), d.daysToClose !== null ? <>{d.daysToClose} {d.onTime === true && <Status tone="good">{tr('On time')}</Status>}{d.onTime === false && <Status tone="warn">{tr('Late')}</Status>}</> : d.daysOpen !== null ? tr('{n} so far', { n: d.daysOpen }) : null],
     [tr('Labour'), d.workers || d.workDays ? tr('{w} workers × {d} days', { w: d.workers || '—', d: d.workDays || '—' }) : null]

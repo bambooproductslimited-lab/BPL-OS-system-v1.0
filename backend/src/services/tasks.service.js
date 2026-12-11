@@ -155,6 +155,10 @@ function shape(r, people) {
     assignees: assignees.map(function (a) { return { id: a.id, name: a.name, photo: a.photo }; }), teamNames: r.team_names,
     createdBy: r.created_by, createdByName: r.prepared_by_name || person(people, r.created_by).name, preparedByName: r.prepared_by_name,
     createdAt: r.created_at, issuedOn: issued, dueDate: r.due_date, completedAt: r.completed_at, cancelledAt: r.cancelled_at,
+    // A completed date given by hand, and why (completedDate below).
+    completedOnReason: r.status === 'completed' ? r.completed_on_reason || null : null,
+    completedOnSetBy: r.status === 'completed' && r.completed_on_set_by ? person(people, r.completed_on_set_by).name : null,
+    completedOnSetAt: r.status === 'completed' ? r.completed_on_set_at || null : null,
     workers: r.workers, workDays: r.work_days === null || r.work_days === undefined ? null : Number(r.work_days),
     departmentIds: Array.from(new Set(assignees.map(function (a) { return a.departmentId; }).filter(Boolean))),
     companyCodes: Array.from(new Set(codes)),
@@ -194,7 +198,7 @@ async function list(ctx, params) {
     kept.push(r);
   }
 
-  var people = await peopleById(kept.reduce(function (ids, r) { return ids.concat(r.assignee_ids || [], [r.created_by, r.project_manager_id]); }, []));
+  var people = await peopleById(kept.reduce(function (ids, r) { return ids.concat(r.assignee_ids || [], [r.created_by, r.project_manager_id, r.completed_on_set_by]); }, []));
   return kept.map(function (r) { return shape(r, people); });
 }
 
@@ -206,7 +210,7 @@ async function get(ctx, id) {
 
   var r = (await pool.query(SELECT_WO + 'WHERE t.id = $1', [id])).rows[0];
   var commentsRes = await pool.query('SELECT tc.* FROM task_comments tc WHERE tc.task_id = $1 ORDER BY tc.at', [id]);
-  var people = await peopleById((r.assignee_ids || []).concat([r.created_by, r.project_manager_id], commentsRes.rows.map(function (c) { return c.author_id; })));
+  var people = await peopleById((r.assignee_ids || []).concat([r.created_by, r.project_manager_id, r.completed_on_set_by], commentsRes.rows.map(function (c) { return c.author_id; })));
   return Object.assign(shape(r, people), {
     comments: commentsRes.rows.map(function (c) {
       var a = person(people, c.author_id);
@@ -347,14 +351,25 @@ async function setStatus(ctx, id, status, body) {
   if (status === 'completed' && Array.isArray(body.photos) && body.photos.filter(Boolean).length) {
     shots = await photosFrom(ctx, body.photos, woNumber(task.woNo).toLowerCase() + '-done');
   }
+  // The day it was really finished, when that was not today (with a reason).
+  var given = status === 'completed' ? completedDate(task, body.completedOn, body.reason) : null;
   var changes = [], added = [], removed = [];
   await withTransaction(async function (client) {
     // completed_at / cancelled_at record when it was closed; reopening clears them.
     await client.query(
-      "UPDATE tasks SET status = $1, completed_at = CASE WHEN $1 = 'completed' THEN now() ELSE NULL END, " +
-      "cancelled_at = CASE WHEN $1 = 'cancelled' THEN now() ELSE NULL END" + (shots.length ? ', done_photos = $3::jsonb' : '') + ' WHERE id = $2',
-      [status, id].concat(shots.length ? [JSON.stringify((task.row.done_photos || []).concat(shots).slice(-9))] : [])
+      "UPDATE tasks SET status = $1, completed_at = CASE WHEN $1 = 'completed' THEN coalesce($4::timestamptz, now()) ELSE NULL END, " +
+      "cancelled_at = CASE WHEN $1 = 'cancelled' THEN now() ELSE NULL END, " +
+      "completed_on_reason = CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE $5 END, " +
+      "completed_on_set_by = CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE $6::uuid END, " +
+      "completed_on_set_at = CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE now() END, " +
+      'done_photos = coalesce($3::jsonb, done_photos) WHERE id = $2',
+      [status, id, shots.length ? JSON.stringify((task.row.done_photos || []).concat(shots).slice(-9)) : null,
+        given ? given.at : null, given ? given.reason : null, given ? ctx.employee.id : null]
     );
+    if (given) {
+      await client.query('INSERT INTO task_comments (task_id, author_id, text) VALUES ($1,$2,$3)',
+        [id, ctx.employee.id, 'Completed date set to ' + given.date + ' (marked completed on ' + todayISO() + '). Reason: ' + given.reason]);
+    }
     // The stock sheet: on when completed, back off when a completed WO is reopened.
     if (status === 'completed') added = await woStock.addToSheet(client, ctx, me);
     else if (task.status === 'completed') removed = await woStock.takeOffSheet(client, ctx, me);
@@ -372,11 +387,59 @@ async function setStatus(ctx, id, status, body) {
           'tasks:' + id);
       }
     }
-    await audit(client, ctx, 'task.status', 'task', id, 'Set ' + label + ' to ' + status + '.' + (shots.length ? ' ' + shots.length + ' photo(s) of the finished work.' : ''));
+    await audit(client, ctx, 'task.status', 'task', id, 'Set ' + label + ' to ' + status + '.' + (given ? ' Completed date ' + given.date + ': ' + given.reason : '') + (shots.length ? ' ' + shots.length + ' photo(s) of the finished work.' : ''));
     changes = await syncProjects(client, ctx, [task.projectId]);
   });
   var texted = added.length ? await woStock.textTold(ctx, me, added, 'added') : removed.length ? await woStock.textTold(ctx, me, removed, 'removed') : null;
   return Object.assign(await get(ctx, id), { projectChanges: changes, stock: { added: added, removed: removed, texted: texted } });
+}
+
+// A completed date given by hand: { date, at, reason }, or null when none
+// was given or it is today (the usual case: no reason needed). Not in the
+// future, not before the WO was issued, and never without a reason, since
+// it moves the WO into another week's figures.
+function completedDate(task, date, reason) {
+  if (date === undefined || date === null || date === '') return null;
+  date = String(date).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + 'T12:00:00Z').getTime())) fail('validation', 'The completed date is not a date.');
+  if (date === todayISO()) return null;
+  if (date > todayISO()) fail('validation', 'The completed date cannot be in the future.');
+  var issued = task.issuedOn ? String(task.issuedOn).slice(0, 10) : dayOf(task.createdAt);
+  if (issued && date < issued) fail('validation', 'The completed date cannot be before the work order was issued (' + issued + ').');
+  reason = String(reason || '').trim();
+  if (reason.length < 5) fail('validation', 'Say why the completed date is different from today.');
+  // Midday UTC: the same calendar day in Ghana and on every screen.
+  return { date: date, at: date + 'T12:00:00Z', reason: reason.slice(0, 500) };
+}
+
+// POST /api/tasks/:id/completed-on { date, reason } — change the completed
+// date of a WO already completed (task.manage). Always with a reason, kept
+// on the WO and in its comments, so the week it counts in is never moved
+// quietly.
+async function setCompletedOn(ctx, id, body) {
+  body = body || {};
+  if (!ctx.can('task.manage')) fail('forbidden', 'Your role does not allow this action (task.manage).');
+  var task = await loadTask(id);
+  if (!task) fail('notfound', 'Work order not found.');
+  if (!(await taskVisible(ctx, task))) fail('forbidden', 'Outside your scope.');
+  if (task.status !== 'completed') fail('conflict', 'Only a completed work order has a completed date.');
+  var was = dayOf(task.completedAt);
+  var date = String(body.date || '').slice(0, 10);
+  if (date === was) fail('validation', 'That is already its completed date.');
+  var given = completedDate(task, date, body.reason);
+  var reason = given ? given.reason : String(body.reason || '').trim();
+  // Back to today still needs a reason: it is a change all the same.
+  if (!given && reason.length < 5) fail('validation', 'Say why the completed date is changing.');
+  var at = given ? given.at : date + 'T12:00:00Z';
+  var label = woNumber(task.woNo) + ' "' + task.title + '"';
+  await withTransaction(async function (client) {
+    await client.query('UPDATE tasks SET completed_at = $2, completed_on_reason = $3, completed_on_set_by = $4, completed_on_set_at = now() WHERE id = $1',
+      [id, at, reason.slice(0, 500), ctx.employee.id]);
+    await client.query('INSERT INTO task_comments (task_id, author_id, text) VALUES ($1,$2,$3)',
+      [id, ctx.employee.id, 'Completed date changed from ' + was + ' to ' + date + '. Reason: ' + reason.slice(0, 500)]);
+    await audit(client, ctx, 'task.completed_on', 'task', id, 'Completed date of ' + label + ' changed from ' + was + ' to ' + date + ': ' + reason.slice(0, 500));
+  });
+  return get(ctx, id);
 }
 
 // The photos sent with "completed", kept in file storage: [{ key, type, at, by }].
@@ -568,5 +631,6 @@ async function options(ctx) {
 
 module.exports = {
   list: list, get: get, create: create, setStatus: setStatus, update: update, remove: remove, addComment: addComment, setManager: setManager,
-  options: options, setProject: setProject, taskVisible: taskVisible, woNumber: woNumber, STATUSES: STATUSES, photoOf: photoOf
+  options: options, setProject: setProject, taskVisible: taskVisible, woNumber: woNumber, STATUSES: STATUSES, photoOf: photoOf,
+  setCompletedOn: setCompletedOn
 };
