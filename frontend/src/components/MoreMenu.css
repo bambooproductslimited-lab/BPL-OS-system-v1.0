@@ -1,0 +1,11 @@
+/* "More": the less used banner buttons, and a page's extra sections. */
+.more-menu { position: relative; display: inline-flex; }
+.more-shade { position: fixed; inset: 0; z-index: 1000; }
+.more-list { position: fixed; z-index: 1001; min-width: 230px; max-width: calc(100vw - 16px); display: grid; padding: 6px; border-radius: 14px; background: var(--color-bg); border: 1px solid var(--color-border); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .45); }
+.more-list button { padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: var(--color-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.more-list button:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+.more-bar { margin: 4px 0 14px; }
+.more-toggle { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; border: 1px dashed var(--color-border); background: none; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.more-toggle span { font-weight: 800; }
+.more-toggle small { flex: 1; min-width: 0; color: var(--color-text-muted); font-size: 12.5px; }
+.more-toggle.is-open { border-style: solid; }

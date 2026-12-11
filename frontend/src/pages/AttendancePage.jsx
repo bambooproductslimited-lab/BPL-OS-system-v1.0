@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
@@ -8,6 +7,8 @@ import { shareOrDownloadPdf } from '../lib/documentShare';
 import { rowsToCsv, downloadCsv } from '../lib/csvExport';
 import './AttendancePage.css';
 import RowMenu from '../components/RowMenu';
+import { MoreMenu, MoreToggle } from '../components/MoreMenu';
+import { useMoreShown } from '../lib/moreShown';
 import { companiesInReach, useMyViewScope, viewScopeInsight } from '../lib/viewScope';
 
 import { activeIntlLocale, tr, trNodes } from '../lib/i18n.jsx';
@@ -226,24 +227,7 @@ export default function AttendancePage() {
   // "More": the less used buttons (a menu) and the extra panels (shown or
   // not, remembered on this device), so the page opens on the numbers,
   // punctuality and the people.
-  const [moreMenu, setMoreMenu] = useState(false);
-  // The More menu is pinned to where its button was when it opened, so a
-  // scroll or resize closes it rather than leaving it floating elsewhere.
-  useEffect(() => {
-    if (!moreMenu) return undefined;
-    const close = () => setMoreMenu(false);
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('resize', close);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('scroll', close, true);
-      window.removeEventListener('resize', close);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [moreMenu]);
-  const [showMore, setShowMore] = useState(() => { try { return localStorage.getItem('bos.att.more') === '1'; } catch { return false; } });
-  function toggleMore() { setShowMore((v) => { try { localStorage.setItem('bos.att.more', v ? '0' : '1'); } catch { /* this visit only */ } return !v; }); }
+  const [showMore, toggleMore] = useMoreShown('bos.att.more');
 
   // Departments already carry companyId/companyName (departments.service.js#list)
   // so the company filter and its department cascade are both derived from
@@ -729,20 +713,11 @@ export default function AttendancePage() {
         actions={<>
           <DateRangePicker value={dateRange} onChange={setDateRange} />
           {can('attendance.read.all') && <button type="button" className="btn btn-primary" onClick={() => setFullReport(true)}>📊 {tr('Attendance report')}</button>}
-          <span className="att-more-menu">
-            <button type="button" className="btn btn-secondary" aria-haspopup="menu" aria-expanded={!!moreMenu}
-              onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMoreMenu((v) => (v ? false : { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) })); }}>{tr('More')} ▾</button>
-            {moreMenu && createPortal(
-              <>
-                <span className="att-more-shade" onClick={() => setMoreMenu(false)} aria-hidden="true" />
-                <span className="att-more-list" role="menu" style={{ top: moreMenu.top, right: moreMenu.right }}>
-                  <button type="button" role="menuitem" onClick={() => { setMoreMenu(false); openReport(); }}>⬇ {tr('Download report')}</button>
-                  <button type="button" role="menuitem" onClick={() => { setMoreMenu(false); openLateness(); }}>⏰ {tr('Lateness')}</button>
-                  {canAdjust && <button type="button" role="menuitem" onClick={() => { setMoreMenu(false); openSync(); }}>🔄 {tr('Sync from TimeStation')}</button>}
-                </span>
-              </>, document.body
-            )}
-          </span>
+          <MoreMenu items={[
+            { label: '⬇ ' + tr('Download report'), onClick: openReport },
+            { label: '⏰ ' + tr('Lateness'), onClick: openLateness },
+            { label: '🔄 ' + tr('Sync from TimeStation'), onClick: openSync, hidden: !canAdjust },
+          ]} />
         </>}
         ringPct={isSingleDay ? dayRate : periodRate}
         ringValue={(isSingleDay ? (dayExpected ? dayRate : 0) : periodRate) + '%'}
@@ -762,13 +737,8 @@ export default function AttendancePage() {
         </Section>
       )}
 
-      <div className="att-more-bar">
-        <button type="button" className={'att-more-toggle' + (showMore ? ' is-open' : '')} aria-expanded={showMore} onClick={toggleMore}>
-          <span>{showMore ? tr('Less') : tr('More')}</span>
-          <small>{tr('Who is in, how the morning went, early birds, streaks, the week’s rhythm, perfect attendance, by group')}</small>
-          <b aria-hidden="true">{showMore ? '▴' : '▾'}</b>
-        </button>
-      </div>
+      <MoreToggle open={showMore} onToggle={toggleMore}
+        what={tr('Who is in, how the morning went, early birds, streaks, the week’s rhythm, perfect attendance, by group')} />
       {showMore && (
         <>
       {isSingleDay && rows.length > 0 && (

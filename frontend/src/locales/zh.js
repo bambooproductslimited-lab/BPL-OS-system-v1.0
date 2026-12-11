@@ -19684,4 +19684,6 @@ export default {
   "Taking…": "正在选择…",
   "pick all that apply": "可多选",
   "Who is in, how the morning went, early birds, streaks, the week’s rhythm, perfect attendance, by group": "在岗人员、早上到岗情况、早到者、连续准时、每周节奏、全勤、按部门",
+  "The staff page link and who can sign in, birthdays, work anniversaries and new joiners this month, where everyone works, how long people have been with us, kinds of employment, the biggest teams, groups": "员工页面链接及可登录人员、本月生日、入职周年和新入职员工、各人工作地点、在职时长、雇佣类型、最大的团队、分组",
+  "Birthdays, work anniversaries and new joiners this month, where everyone works, how long people have been with us, kinds of employment, the biggest teams, groups": "本月生日、入职周年和新入职员工、各人工作地点、在职时长、雇佣类型、最大的团队、分组",
 };

@@ -20,6 +20,8 @@ import './EmployeesPage.css';
 import { Cake, Composition, Face, Kinds, PanelHead, PeopleBanner, Teams, Tenure, ThisMonth, birthdayThisMonth, birthdayToday, hueOf, tenureText, todayState } from './PeopleFun';
 import './PeopleFun.css';
 import RowMenu from '../components/RowMenu';
+import { MoreMenu, MoreToggle } from '../components/MoreMenu';
+import { useMoreShown } from '../lib/moreShown';
 import ViewScopeDialog from '../components/ViewScopeDialog';
 import { companiesInReach, useMyViewScope, viewScopeInsight } from '../lib/viewScope';
 
@@ -128,6 +130,10 @@ export default function EmployeesPage() {
   const myScope = useMyViewScope(false);
   const canScope = canWrite || can('role.manage');
   const [scopeTarget, setScopeTarget] = useState(null);
+  // "More": the less used buttons (a menu) and the extra panels (shown or
+  // not, remembered on this device), so the page opens on the numbers and
+  // the people.
+  const [showMore, toggleMore] = useMoreShown('bos.emp.more');
   const canPurge = can('role.manage');
   const canManagePayroll = can('payroll.manage');
   const canSync = canWrite && can('department.manage');
@@ -833,19 +839,27 @@ export default function EmployeesPage() {
         eyebrow={currentCompany ? currentCompany.name : tr('All companies')}
         title={tr('Employee directory')}
         sub={tr('Everyone who works at {scope}: find a colleague, call, WhatsApp or message them, and see who is away or new. Press a number to show only those people.', { scope: scopeName })}
-        actions={(canWrite || canSync) && <>
+        actions={(canWrite || canSync || canManagePayroll) && <>
           {canWrite && <button type="button" className="btn btn-primary" onClick={openNew}>{tr('Add employee')}</button>}
-          {canWrite && <button type="button" className="btn btn-secondary" onClick={openImport}>{tr('Import from sheet')}</button>}
-          {canWrite && <button type="button" className="btn btn-secondary" onClick={() => setIdsOpen(true)}>{tr('Set IDs from a list')}</button>}
-          {canWrite && <button type="button" className="btn btn-secondary" onClick={() => setHireOpen(true)}>{tr('Set hire dates from a list')}</button>}
-          {canManagePayroll && <button type="button" className="btn btn-secondary" onClick={() => setRecordsOpen(true)}>{tr('Bring in staff records')}</button>}
-          {canSync && <button type="button" className="btn btn-secondary" onClick={openSync}>{tr('Sync from TimeStation')}</button>}
+          <MoreMenu items={[
+            { label: '📥 ' + tr('Import from sheet'), onClick: openImport, hidden: !canWrite },
+            { label: '🪪 ' + tr('Set IDs from a list'), onClick: () => setIdsOpen(true), hidden: !canWrite },
+            { label: '📅 ' + tr('Set hire dates from a list'), onClick: () => setHireOpen(true), hidden: !canWrite },
+            { label: '🗂 ' + tr('Bring in staff records'), onClick: () => setRecordsOpen(true), hidden: !canManagePayroll },
+            { label: '🔄 ' + tr('Sync from TimeStation'), onClick: openSync, hidden: !canSync },
+          ]} />
         </>}
         people={current} tiles={stats} online={onlineNow.length} inToday={inNow.length} hasToday={hasToday}
         myId={myId} onWish={(p) => navigate('/messages?peer=' + p.id)} onOpen={(p) => setProfileTarget(p.id)} />
 
       <Insights items={insights.slice(0, 6)} />
 
+      <MoreToggle open={showMore} onToggle={toggleMore}
+        what={canWrite
+          ? tr('The staff page link and who can sign in, birthdays, work anniversaries and new joiners this month, where everyone works, how long people have been with us, kinds of employment, the biggest teams, groups')
+          : tr('Birthdays, work anniversaries and new joiners this month, where everyone works, how long people have been with us, kinds of employment, the biggest teams, groups')} />
+      {showMore && (
+        <>
       {canWrite && <StaffPageCard onOpen={(id) => setProfileTarget(id)} />}
 
       {current.length > 0 && (
@@ -893,6 +907,8 @@ export default function EmployeesPage() {
             ))}
           </div>
         </Section>
+      )}
+        </>
       )}
 
       <Section id="emp-list" title={deptFilter && deptById[deptFilter] ? deptById[deptFilter].name : tr('Everyone')}

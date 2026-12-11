@@ -19684,4 +19684,6 @@ export default {
   "Taking…": "Prise…",
   "pick all that apply": "choisissez tout ce qui s’applique",
   "Who is in, how the morning went, early birds, streaks, the week’s rhythm, perfect attendance, by group": "Qui est là, la matinée, les lève-tôt, les séries, le rythme de la semaine, l’assiduité parfaite, par groupe",
+  "The staff page link and who can sign in, birthdays, work anniversaries and new joiners this month, where everyone works, how long people have been with us, kinds of employment, the biggest teams, groups": "Le lien de la page du personnel et qui peut s’y connecter, les anniversaires, les anniversaires d’embauche et les nouveaux arrivants du mois, où travaille chacun, l’ancienneté, les types d’emploi, les plus grandes équipes, les groupes",
+  "Birthdays, work anniversaries and new joiners this month, where everyone works, how long people have been with us, kinds of employment, the biggest teams, groups": "Les anniversaires, les anniversaires d’embauche et les nouveaux arrivants du mois, où travaille chacun, l’ancienneté, les types d’emploi, les plus grandes équipes, les groupes",
 };
