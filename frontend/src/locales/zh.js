@@ -19683,4 +19683,5 @@ export default {
   "{name} on {day} is yours.": "{day} 的 {name} 归您了。",
   "Taking…": "正在选择…",
   "pick all that apply": "可多选",
+  "Who is in, how the morning went, early birds, streaks, the week’s rhythm, perfect attendance, by group": "在岗人员、早上到岗情况、早到者、连续准时、每周节奏、全勤、按部门",
 };

@@ -19683,4 +19683,5 @@ export default {
   "{name} on {day} is yours.": "{name} du {day} est à vous.",
   "Taking…": "Prise…",
   "pick all that apply": "choisissez tout ce qui s’applique",
+  "Who is in, how the morning went, early birds, streaks, the week’s rhythm, perfect attendance, by group": "Qui est là, la matinée, les lève-tôt, les séries, le rythme de la semaine, l’assiduité parfaite, par groupe",
 };
