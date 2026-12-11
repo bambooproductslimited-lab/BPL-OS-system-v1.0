@@ -19785,4 +19785,12 @@ export default {
   "{n} not marked": "{n} 人未标记",
   "{n} saved for {day}.": "已保存 {day} 的 {n} 项。",
   "🎉 The register and the kiosk agree on every day this month.": "🎉 本月登记表与打卡机每天都一致。",
+  "Clocked from the register, {from}–{to}": "按登记表打卡，{from}–{to}",
+  "Marked present from the register": "按登记表标为出勤",
+  "There is no shift on their record, so they will be marked present without times. Add the times on the Attendance page.": "其记录中没有班次，因此将标为出勤但没有时间。请在考勤页面补上时间。",
+  "They will be clocked in at {from} and out at {to}, their shift that day ({where}).": "将按当天班次打卡：{from} 上班，{to} 下班（{where}）。",
+  "the restaurant rota": "餐厅排班表",
+  "the shift board": "班次表",
+  "the times on their record": "其记录中的时间",
+  "their shift": "其班次",
 };

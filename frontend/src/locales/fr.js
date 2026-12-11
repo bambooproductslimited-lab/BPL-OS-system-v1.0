@@ -19785,4 +19785,12 @@ export default {
   "{n} not marked": "{n} non marqués",
   "{n} saved for {day}.": "{n} enregistrés pour {day}.",
   "🎉 The register and the kiosk agree on every day this month.": "🎉 Le registre et la borne concordent tous les jours ce mois-ci.",
+  "Clocked from the register, {from}–{to}": "Pointé depuis le registre, {from}–{to}",
+  "Marked present from the register": "Marqué présent depuis le registre",
+  "There is no shift on their record, so they will be marked present without times. Add the times on the Attendance page.": "Aucun poste n’est enregistré pour cette personne : elle sera marquée présente sans heures. Ajoutez les heures sur la page Présence.",
+  "They will be clocked in at {from} and out at {to}, their shift that day ({where}).": "Pointage d’entrée à {from} et de sortie à {to}, son poste ce jour-là ({where}).",
+  "the restaurant rota": "le planning du restaurant",
+  "the shift board": "le tableau des postes",
+  "the times on their record": "les heures de sa fiche",
+  "their shift": "son poste",
 };

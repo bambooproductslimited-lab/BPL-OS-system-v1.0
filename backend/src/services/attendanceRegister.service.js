@@ -172,7 +172,7 @@ async function osSide(people, from, to) {
     "SELECT employee_id, date::text AS date, clock_in, clock_out, status, source FROM attendance WHERE employee_id = ANY($1) AND date BETWEEN $2 AND $3 ORDER BY shift_no",
     [ids, from, to])).rows.forEach(function (r) {
     var k = r.employee_id + '|' + r.date;
-    var came = r.status !== 'absent';
+    var came = r.status !== 'absent' && r.status !== 'leave' && r.status !== 'off';
     if (!kiosk[k]) kiosk[k] = { came: came, in: hm(r.clock_in), out: hm(r.clock_out), status: r.status, source: r.source };
     else if (came) { kiosk[k].came = true; if (!kiosk[k].in) kiosk[k].in = hm(r.clock_in); }
   });
@@ -193,7 +193,9 @@ async function osSide(people, from, to) {
 // The disagreement on one person's day, if any: the kind, or null.
 // `kept` is whether the register was filled in for anyone that day.
 function disagreement(mark, k, onLeave, kept) {
-  var came = !!(k && k.came);
+  // A record the register itself made (HR confirmed the register) is not
+  // the kiosk agreeing: the day stays listed, with what was found.
+  var came = !!(k && k.came && k.source !== 'register');
   if (onLeave && (came || mark === 'P')) return 'leave_but_present';
   if (mark === 'A' && came) return 'absent_but_clocked';
   if (mark === 'P' && !came) return 'present_no_clock';
@@ -233,7 +235,7 @@ async function month(ctx, id, monthKey) {
   }
   var keptDays = {};
   Object.keys(marks).forEach(function (k) { keptDays[k.split('|')[1]] = true; });
-  var issues = [];
+  var issues = [], wantShift = [];
   var rows = people.map(function (p) {
     var t = { P: 0, A: 0, H: 0, L: 0, O: 0, kiosk: 0, issues: 0 };
     var cells = {};
@@ -244,7 +246,7 @@ async function month(ctx, id, monthKey) {
       var cell = { mark: m ? m.mark : null, note: m ? m.note : '', by: m ? m.by : '', source: m ? m.source : null };
       if (kiosk) {
         var onLeave = !!os.leave[key];
-        cell.kiosk = k ? { came: k.came, in: k.in, out: k.out, status: k.status } : null;
+        cell.kiosk = k ? { came: k.came, in: k.in, out: k.out, status: k.status, source: k.source } : null;
         cell.leave = onLeave;
         cell.holiday = os.holiday[p.companyId + '|' + dd] || null;
         var kind = dd <= today ? disagreement(cell.mark, k, onLeave, !!keptDays[dd]) : null;
@@ -253,12 +255,15 @@ async function month(ctx, id, monthKey) {
           cell.issue = { kind: kind, tone: KINDS[kind], checked: ck };
           if (!ck) t.issues++;
           issues.push({ employeeId: p.id, name: p.name, code: p.code, date: dd, kind: kind, tone: KINDS[kind], mark: cell.mark, kiosk: cell.kiosk, leave: onLeave, checked: ck });
+          if (kind === 'present_no_clock') wantShift.push(issues[issues.length - 1]);
         }
       }
       cells[dd] = cell;
     });
     return { person: p, cells: cells, totals: t };
   });
+  // The shift each "present, no clock-in" day would be clocked for.
+  for (var w = 0; w < wantShift.length; w++) wantShift[w].shift = await shiftFor(wantShift[w].employeeId, wantShift[w].date);
   // Working days gone by with nothing on the register at all.
   var unfilled = days.filter(function (dd) { return dd < today && weekday(dd) !== 0 && !keptDays[dd]; });
   var started = Object.keys(keptDays).sort()[0] || null;
@@ -325,7 +330,7 @@ async function day(ctx, id, date) {
       var m = marks[p.id], key = p.id + '|' + date, k = os.kiosk[key] || null;
       var out = { person: p, mark: m ? m.mark : null, note: m ? m.note : '' };
       if (kiosk) {
-        out.kiosk = k ? { came: k.came, in: k.in, out: k.out, status: k.status } : null;
+        out.kiosk = k ? { came: k.came, in: k.in, out: k.out, status: k.status, source: k.source } : null;
         out.leave = !!os.leave[key];
         var kind = date <= todayISO() ? disagreement(out.mark, k, out.leave, kept) : null;
         out.issue = kind ? { kind: kind, tone: KINDS[kind] } : null;
@@ -397,7 +402,18 @@ async function check(ctx, id, body) {
   if (!reopen && note.length < 3) fail('validation', 'Write a short note on what you found.');
   var on = (await pool.query('SELECT 1 FROM attendance_register_members WHERE register_id = $1 AND employee_id = $2', [id, body.employeeId])).rows.length;
   if (!on) fail('validation', 'That person is not on this register.');
+  // Present on the register with no clock-in, and HR says the register is
+  // right: they are clocked in and out for their shift that day.
+  var clockThem = !reopen && body.kind === 'present_no_clock' && body.outcome === 'register_right';
+  var shift = clockThem ? await shiftFor(body.employeeId, body.date) : null;
+  var clocked = null;
   await withTransaction(async function (client) {
+    // Whatever the register clocked before for this day goes when it is
+    // opened again, or found otherwise.
+    if (body.kind === 'present_no_clock' && !clockThem) {
+      await client.query("DELETE FROM attendance WHERE employee_id = $1 AND date = $2 AND source = 'register'", [body.employeeId, body.date]);
+    }
+    if (clockThem) clocked = await clockFromRegister(client, ctx, body.employeeId, body.date, shift, note);
     if (reopen) {
       await client.query('DELETE FROM attendance_register_checks WHERE register_id = $1 AND employee_id = $2 AND date = $3 AND kind = $4', [id, body.employeeId, body.date, body.kind]);
     } else {
@@ -407,9 +423,45 @@ async function check(ctx, id, body) {
         [id, body.employeeId, body.date, body.kind, body.outcome, note, ctx.employee ? ctx.employee.id : null]);
     }
     await audit(client, ctx, 'attendance_register.check', 'attendance_register', id,
-      (reopen ? 'Reopened' : 'Looked into') + ' a register/kiosk disagreement (' + body.kind + ') on ' + body.date + (reopen ? '.' : ': ' + body.outcome + ' — ' + note));
+      (reopen ? 'Reopened' : 'Looked into') + ' a register/kiosk disagreement (' + body.kind + ') on ' + body.date + (reopen ? '.' : ': ' + body.outcome + ' — ' + note) +
+      (clocked ? ' Clocked in and out from the register' + (clocked.in ? ' ' + clocked.in + '–' + clocked.out : ' (no shift on record, so no times)') + '.' : ''));
   });
-  return { ok: true };
+  return { ok: true, clocked: clocked };
+}
+
+// The shift someone was due to work on a day: their restaurant rota shift,
+// else a shift-board place they took, else their shift template, else the
+// shift times on their own record. { starts, ends, from } or null.
+async function shiftFor(employeeId, date) {
+  var r = (await pool.query("SELECT starts, ends FROM restaurant_rota_shifts WHERE employee_id = $1 AND day = $2 ORDER BY starts LIMIT 1", [employeeId, date])).rows[0];
+  if (r) return { starts: hm(r.starts), ends: hm(r.ends), from: 'rota' };
+  r = (await pool.query('SELECT starts, ends FROM shift_slots WHERE employee_id = $1 AND day = $2 ORDER BY starts LIMIT 1', [employeeId, date])).rows[0];
+  if (r) return { starts: hm(r.starts), ends: hm(r.ends), from: 'board' };
+  r = (await pool.query('SELECT s.start_time, s.end_time, e.shift_start, e.shift_end FROM employees e LEFT JOIN shifts s ON s.id = e.shift_id WHERE e.id = $1', [employeeId])).rows[0];
+  if (r && r.start_time && r.end_time) return { starts: hm(r.start_time), ends: hm(r.end_time), from: 'shift' };
+  if (r && r.shift_start && r.shift_end) return { starts: hm(r.shift_start), ends: hm(r.shift_end), from: 'record' };
+  return null;
+}
+
+// The attendance record the register makes: present, in and out at the
+// shift's times (out the next day for a shift through midnight), marked
+// as coming from the register. A record already there for the day (an
+// absence, say) is turned into this one.
+async function clockFromRegister(client, ctx, employeeId, date, shift, note) {
+  var inT = shift ? shift.starts : null, outT = shift ? shift.ends : null;
+  var outDate = shift && outT <= inT ? addDays(date, 1) : null;
+  var why = ('From the supervisor\'s register: ' + note).slice(0, 200);
+  var was = (await client.query('SELECT id FROM attendance WHERE employee_id = $1 AND date = $2 ORDER BY shift_no LIMIT 1', [employeeId, date])).rows[0];
+  if (was) {
+    await client.query(
+      "UPDATE attendance SET clock_in = $2, clock_out = $3, clock_out_date = $4, status = 'present', source = 'register', note = $5, adjusted_by = $6, auto_clocked_out = false WHERE id = $1",
+      [was.id, inT, outT, outDate, why, ctx.employee ? ctx.employee.id : null]);
+  } else {
+    await client.query(
+      "INSERT INTO attendance (employee_id, date, clock_in, clock_out, clock_out_date, status, source, note, adjusted_by, shift_no) VALUES ($1,$2,$3,$4,$5,'present','register',$6,$7,1)",
+      [employeeId, date, inT, outT, outDate, why, ctx.employee ? ctx.employee.id : null]);
+  }
+  return { in: inT, out: outT, from: shift ? shift.from : null };
 }
 
 // ── The old spreadsheet ──────────────────────────────────────────────
@@ -565,5 +617,5 @@ async function importRun(ctx, id, file) {
 
 module.exports = {
   registers: registers, save: save, remove: remove, month: month, day: day, setMarks: setMarks, check: check,
-  importPreview: importPreview, importRun: importRun, disagreement: disagreement, KINDS: KINDS, EDIT_DAYS: EDIT_DAYS
+  importPreview: importPreview, importRun: importRun, disagreement: disagreement, shiftFor: shiftFor, KINDS: KINDS, EDIT_DAYS: EDIT_DAYS
 };

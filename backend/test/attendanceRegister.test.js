@@ -142,3 +142,49 @@ test('the old spreadsheet comes in by ID, and never over what is there', async f
   assert.equal(ama.mark, 'A', 'the mark entered in the OS is kept');
   assert.equal((await R.importPreview(hr, regId, file)).toAdd, 0, 'twice adds nothing');
 });
+
+test('the register is right about a day with no clock-in: they are clocked in and out for their shift', async function () {
+  var d = workday(3);
+  await pool.query("UPDATE employees SET shift_start = '07:00', shift_end = '16:00', shift_id = NULL WHERE id = $1", [ids.kofi]);
+  await pool.query("UPDATE employees SET shift_start = NULL, shift_end = NULL, shift_id = NULL WHERE id = $1", [ids.yaw]);
+  await pool.query('DELETE FROM attendance WHERE employee_id = ANY($1) AND date = $2', [[ids.kofi, ids.yaw], d]);
+  await R.setMarks(hr, regId, { date: d, marks: [{ employeeId: ids.kofi, mark: 'P' }, { employeeId: ids.yaw, mark: 'P' }] });
+  var m = await R.month(hr, regId, d.slice(0, 7));
+  var issue = m.issues.find(function (i) { return i.employeeId === ids.kofi && i.date === d; });
+  assert.equal(issue.kind, 'present_no_clock');
+  assert.deepEqual(issue.shift, { starts: '07:00', ends: '16:00', from: 'record' });
+
+  var r = await R.check(hr, regId, { employeeId: ids.kofi, date: d, kind: 'present_no_clock', outcome: 'register_right', note: 'Forgot to clock in' });
+  assert.deepEqual(r.clocked, { in: '07:00', out: '16:00', from: 'record' });
+  var att = (await pool.query("SELECT clock_in::text, clock_out::text, status, source, note FROM attendance WHERE employee_id = $1 AND date = $2", [ids.kofi, d])).rows[0];
+  assert.deepEqual([att.clock_in, att.clock_out, att.status, att.source], ['07:00:00', '16:00:00', 'present', 'register']);
+  assert.match(att.note, /Forgot to clock in/);
+  // Still listed, as looked into: the register's own record is not the kiosk agreeing.
+  m = await R.month(hr, regId, d.slice(0, 7));
+  issue = m.issues.find(function (i) { return i.employeeId === ids.kofi && i.date === d; });
+  assert.equal(issue.checked.outcome, 'register_right');
+  assert.equal(issue.kiosk.source, 'register');
+
+  // Opened again: the record it made goes.
+  await R.check(hr, regId, { employeeId: ids.kofi, date: d, kind: 'present_no_clock', outcome: null });
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM attendance WHERE employee_id = $1 AND date = $2', [ids.kofi, d])).rows[0].n, 0);
+
+  // The kiosk is right instead: nothing is clocked.
+  r = await R.check(hr, regId, { employeeId: ids.kofi, date: d, kind: 'present_no_clock', outcome: 'kiosk_right', note: 'He was not there' });
+  assert.equal(r.clocked, null);
+
+  // Someone with no shift on record: present, without times.
+  r = await R.check(hr, regId, { employeeId: ids.yaw, date: d, kind: 'present_no_clock', outcome: 'register_right', note: 'Was on site all day' });
+  assert.deepEqual(r.clocked, { in: null, out: null, from: null });
+  att = (await pool.query('SELECT clock_in, status FROM attendance WHERE employee_id = $1 AND date = $2', [ids.yaw, d])).rows[0];
+  assert.deepEqual([att.clock_in, att.status], [null, 'present']);
+
+  // A night shift ends the next day.
+  await pool.query("UPDATE employees SET shift_start = '18:00', shift_end = '06:00' WHERE id = $1", [ids.ama]);
+  var d2 = workday(4);
+  await pool.query('DELETE FROM attendance WHERE employee_id = $1 AND date = $2', [ids.ama, d2]);
+  await R.setMarks(hr, regId, { date: d2, marks: [{ employeeId: ids.ama, mark: 'P' }] });
+  await R.check(hr, regId, { employeeId: ids.ama, date: d2, kind: 'present_no_clock', outcome: 'register_right', note: 'Night guard duty' });
+  att = (await pool.query('SELECT clock_out_date::text AS od FROM attendance WHERE employee_id = $1 AND date = $2', [ids.ama, d2])).rows[0];
+  assert.ok(att.od > d2);
+});

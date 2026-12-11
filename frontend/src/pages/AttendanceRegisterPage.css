@@ -1,11 +1,12 @@
 /* The supervisor's register (AttendanceRegisterPage.jsx). Each mark has a
    colour, always with its letter; a disagreement with the kiosk is a red or
    amber ring, always with its words in the list and on hover. */
-.arg { --ar-r: 16px; --ar-line: color-mix(in srgb, var(--color-border) 85%, transparent); --ar-soft: color-mix(in srgb, var(--color-text) 4%, var(--color-bg));
+.arg, .arg-dialog { --ar-r: 16px; --ar-line: color-mix(in srgb, var(--color-border) 85%, transparent); --ar-soft: color-mix(in srgb, var(--color-text) 4%, var(--color-bg));
   --mk-P: #1a7f37; --mk-A: #c0352b; --mk-H: #7c3aed; --mk-L: #2563c9; --mk-O: #6b7280; --ar-warn: #b26a00; --ar-bad: #c0352b; --ar-good: #1a7f37;
-  display: grid; gap: 16px; min-width: 0; }
-:root[data-theme='dark'] .arg { --mk-P: #4ade80; --mk-A: #ff7a6b; --mk-H: #c4b5fd; --mk-L: #60a5fa; --mk-O: #9ca3af; --ar-warn: #fbbf24; --ar-bad: #ff7a6b; --ar-good: #4ade80; --ar-soft: color-mix(in srgb, var(--color-text) 6%, var(--color-bg)); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .arg { --mk-P: #4ade80; --mk-A: #ff7a6b; --mk-H: #c4b5fd; --mk-L: #60a5fa; --mk-O: #9ca3af; --ar-warn: #fbbf24; --ar-bad: #ff7a6b; --ar-good: #4ade80; } }
+}
+.arg { display: grid; gap: 16px; min-width: 0; }
+:root[data-theme='dark'] .arg, :root[data-theme='dark'] .arg-dialog { --mk-P: #4ade80; --mk-A: #ff7a6b; --mk-H: #c4b5fd; --mk-L: #60a5fa; --mk-O: #9ca3af; --ar-warn: #fbbf24; --ar-bad: #ff7a6b; --ar-good: #4ade80; --ar-soft: color-mix(in srgb, var(--color-text) 6%, var(--color-bg)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .arg, :root:not([data-theme='light']) .arg-dialog { --mk-P: #4ade80; --mk-A: #ff7a6b; --mk-H: #c4b5fd; --mk-L: #60a5fa; --mk-O: #9ca3af; --ar-warn: #fbbf24; --ar-bad: #ff7a6b; --ar-good: #4ade80; } }
 
 .arg-hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; padding: 24px; border-radius: 22px; color: #fff;
   background: linear-gradient(135deg, #1f2937 0%, #334155 45%, #0f766e 100%); box-shadow: 0 20px 40px -24px rgba(15, 23, 42, .5); }
@@ -146,7 +147,8 @@ thead .arg-sticky { z-index: 3; background: var(--ar-soft); }
 .arg-vs small { color: var(--color-text-muted); font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }
 .arg-outcomes { display: flex; flex-wrap: wrap; gap: 6px; }
 .arg-outcomes button { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--ar-line); background: var(--color-bg); color: var(--color-text); font: inherit; font-weight: 700; cursor: pointer; }
-.arg-outcomes button.is-on { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 14%, var(--color-bg)); }
+.arg-outcomes button.is-on { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 16%, var(--color-bg)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 30%, transparent); }
+.arg-outcomes button.is-on::before { content: '✓ '; }
 
 @media (max-width: 860px) {
   .arg-hero { grid-template-columns: 1fr; padding: 18px; }
@@ -159,3 +161,4 @@ thead .arg-sticky { z-index: 3; background: var(--ar-soft); }
   .arg-issue button { grid-template-columns: auto minmax(0, 1fr); }
   .arg-issue-go { grid-column: 2; }
 }
+.arg-will { margin: 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ar-good) 12%, var(--color-bg)); border: 1px solid color-mix(in srgb, var(--ar-good) 35%, transparent); font-weight: 600; }

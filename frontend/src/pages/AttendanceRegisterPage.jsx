@@ -50,10 +50,14 @@ function kindHint(kind) {
     off_but_clocked: tr('Did they work their rest day? It may be overtime.')
   }[kind] || '';
 }
+function shiftFrom(f) {
+  return { rota: tr('the restaurant rota'), board: tr('the shift board'), shift: tr('their shift'), record: tr('the times on their record') }[f] || '';
+}
 function outcomeName(o) {
   return { register_right: tr('The register is right'), kiosk_right: tr('The kiosk is right'), other: tr('Something else') }[o] || o;
 }
 function kioskText(k, leave) {
+  if (k && k.source === 'register') return k.in ? tr('Clocked from the register, {from}–{to}', { from: k.in, to: k.out }) : tr('Marked present from the register');
   if (leave && !(k && k.came)) return tr('On approved leave');
   if (!k || !k.came) return tr('No clock-in');
   return k.in ? tr('Clocked in {time}', { time: k.in }) : tr('Present (recorded by hand)');
@@ -212,6 +216,11 @@ function CheckDialog({ reg, issue, onClose, onSaved }) {
             <button key={o} type="button" role="radio" aria-checked={outcome === o} className={outcome === o ? 'is-on' : ''} onClick={() => setOutcome(o)}>{outcomeName(o)}</button>
           ))}
         </div>
+        {issue.kind === 'present_no_clock' && outcome === 'register_right' && (
+          <p className="arg-will">⏱ {issue.shift
+            ? tr('They will be clocked in at {from} and out at {to}, their shift that day ({where}).', { from: issue.shift.starts, to: issue.shift.ends, where: shiftFrom(issue.shift.from) })
+            : tr('There is no shift on their record, so they will be marked present without times. Add the times on the Attendance page.')}</p>
+        )}
         <label className="arg-field">
           <span>{tr('What you found')} <b aria-hidden="true" className="arg-req">*</b></span>
           <textarea className="input" rows={3} maxLength={500} value={note} placeholder={tr('For example: the kiosk was off in the morning; spoke to the supervisor')} onChange={(e) => setNote(e.target.value)} />
