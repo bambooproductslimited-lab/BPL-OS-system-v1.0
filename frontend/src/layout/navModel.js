@@ -24,6 +24,9 @@ export const NAV_GROUPS = [
     { key: 'people', label: msg('Employee directory'), perm: 'employee.read', icon: 'users' },
     { key: 'departments', label: msg('Companies'), perm: 'employee.read', icon: 'building' },
     { key: 'attendance', label: msg('Attendance'), icon: 'clock' },
+    // The register a supervisor keeps by hand, held up against the kiosk
+    // (pages/AttendanceRegisterPage.jsx).
+    { key: 'attendance-register', label: msg('Supervisor’s register'), perm: ['attendance.register', 'attendance.adjust'], icon: 'checklist' },
     // Restaurant shifts with their pay: management fills the first weeks,
     // then the staff pick theirs on the staff page (pages/ShiftBoardPage.jsx).
     { key: 'shift-board', label: msg('Shift board'), perm: ['employee.write', 'attendance.adjust'], icon: 'calendar' },
