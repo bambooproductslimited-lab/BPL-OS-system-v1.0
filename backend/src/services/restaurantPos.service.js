@@ -959,6 +959,16 @@ async function saveTabFor(session, p, opts) {
     throw e;
   }
 }
+// The name for another order at a table that has some already: "Order 2",
+// "Order 3"… (the first keeps the table's name alone). '' when it is the
+// table's only order.
+async function tableOrderLabel(db, company, tableId, selfId) {
+  var others = (await db.query('SELECT label FROM restaurant_open_tabs WHERE company_id = $1 AND table_id = $2 AND id IS DISTINCT FROM $3',
+    [company, tableId, selfId])).rows;
+  if (!others.length) return '';
+  var taken = others.map(function (o) { return o.label || ''; });
+  for (var n = others.length + 1; ; n++) if (taken.indexOf('Order ' + n) < 0) return 'Order ' + n;
+}
 // Whether an open order came from the self-order kiosk (restaurantKiosk).
 async function fromKiosk(db, tabId) {
   return !!tabId && (await db.query("SELECT 1 FROM restaurant_table_orders WHERE tab_id = $1 AND kind = 'kiosk' LIMIT 1", [tabId])).rows.length > 0;
@@ -972,7 +982,7 @@ async function keepTab(session, p, clientRef, opts) {
   var priced = await priceLines(pool, company, p.items, session.access.can.customItem);
   // Its discounts, dishes on the house and service charge, allowed by the
   // person's role, a manager's approval, or given before (restaurantTillCheck).
-  var stored = p.id ? (await pool.query('SELECT items, adjust, guests, allergy, fired_course FROM restaurant_open_tabs WHERE id = $1 AND company_id = $2', [p.id, company])).rows[0] : null;
+  var stored = p.id ? (await pool.query('SELECT items, adjust, guests, allergy, fired_course, table_id FROM restaurant_open_tabs WHERE id = $1 AND company_id = $2', [p.id, company])).rows[0] : null;
   // Not sent by whoever adds to it (a table's QR order): as it was.
   var adjustAsked = p.adjust !== undefined ? p.adjust : stored ? stored.adjust : {};
   // A website or kiosk order's deal comes with it, as it was given there (placed: only from the server, never the till's own request).
@@ -984,10 +994,9 @@ async function keepTab(session, p, clientRef, opts) {
   var label = (typeof p.label === 'string' ? p.label.trim() : '').slice(0, 60);
   if (!label && type.fulfillment !== 'dine_in' && type.customerName) label = type.customerName.slice(0, 60);
   if (!refs.tableId && !label && !refs.guestId) fail('invalid', 'Pick a table or a customer, or give the order a name, so it can be found again.');
-  if (refs.tableId) {
-    var clash = await pool.query('SELECT id FROM restaurant_open_tabs WHERE company_id = $1 AND table_id = $2 AND id <> $3', [company, refs.tableId, p.id || '00000000-0000-0000-0000-000000000000']);
-    if (clash.rows[0]) fail('conflict', 'That table already has an open order. Open it and add to it instead.');
-  }
+  // A table may have several open orders (friends paying apart, a second
+  // group): each after the first gets a name of its own if none is given.
+  if (refs.tableId && !label && !(stored && stored.table_id === refs.tableId)) label = await tableOrderLabel(pool, company, refs.tableId, p.id || null);
   // No more of a counted dish than is left (what the order held already stays).
   var before = p.id ? (await pool.query('SELECT items FROM restaurant_open_tabs WHERE id = $1 AND company_id = $2', [p.id, company])).rows[0] : null;
   await tillMenu.checkOrder(pool, company, priced.lines, p.id || null, before ? before.items : null);
@@ -1110,9 +1119,12 @@ async function wholeOnly(client, tab) {
   var n = (await client.query("SELECT (SELECT count(*) FROM restaurant_deliveries WHERE tab_id = $1 AND status <> 'cancelled') + (SELECT count(*) FROM restaurant_online_orders WHERE tab_id = $1) AS n", [tab.id])).rows[0].n;
   if (Number(n) > 0) fail('conflict', 'A delivery or a website order stays in one piece.');
 }
+function r_tableName(n) { return n.tableName && ['To go', 'Counter', 'Delivery'].indexOf(n.tableName) < 0; }
 async function tabNames(client, tab) {
   var n = await refNames(client, { tableId: tab.table_id, waiterId: tab.waiter_id, guestId: tab.guest_id }, { fulfillment: tab.fulfillment, customerName: tab.customer_name });
-  return Object.assign(n, { label: tab.label || n.tableName || n.guestName || '' });
+  // At a table that has more than one order: the table and the order's own name.
+  var name = tab.table_id && tab.label && r_tableName(n) ? n.tableName + ' · ' + tab.label : tab.label || n.tableName || n.guestName || '';
+  return Object.assign(n, { label: name });
 }
 // Lines kept on an open order (its items) joined: the same line adds up.
 function joinKept(into, more) {
@@ -1124,7 +1136,7 @@ function joinKept(into, more) {
   });
   return out;
 }
-function tabWords(t, n) { return t.label || n.tableName || n.guestName || 'an order'; }
+function tabWords(t, n) { return t.table_id && t.label && r_tableName(n) ? n.tableName + ' · ' + t.label : t.label || n.tableName || n.guestName || 'an order'; }
 
 // Some dishes from one open order to another (toTabId), or to a new one at
 // a free table (toTableId) or under a name (toLabel). lines: as the till
@@ -1156,11 +1168,10 @@ async function moveDishes(token, id, p) {
       if (p.toTableId) {
         var tbl = (await client.query("SELECT id FROM restaurant_tables WHERE id = $1 AND company_id = $2 AND status = 'active'", [p.toTableId, company])).rows[0];
         if (!tbl) fail('invalid', 'That table is no longer available.');
-        var busy = (await client.query('SELECT id FROM restaurant_open_tabs WHERE company_id = $1 AND table_id = $2', [company, tbl.id])).rows[0];
-        if (busy) fail('conflict', 'That table has an open order: move the dishes to it instead.');
         tableId = tbl.id;
       }
       var label = cleanText(p.toLabel, 60);
+      if (tableId && !label) label = await tableOrderLabel(client, company, tableId, null);
       if (!tableId && !label) fail('invalid', 'Pick a free table or give the new order a name.');
       to = (await client.query(
         'INSERT INTO restaurant_open_tabs (company_id, label, table_id, waiter_id, items, opened_by, fulfillment) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
@@ -1220,11 +1231,14 @@ async function moveTab(token, id, p) {
       tableId: p.tableId !== undefined ? p.tableId : t.table_id, waiterId: p.waiterId !== undefined ? p.waiterId : t.waiter_id, guestId: t.guest_id
     });
     if (refs.tableId && (t.fulfillment || 'dine_in') !== 'dine_in') fail('invalid', 'Only a dine-in order sits at a table.');
-    if (refs.tableId && refs.tableId !== t.table_id) {
-      var busy = (await client.query('SELECT id FROM restaurant_open_tabs WHERE company_id = $1 AND table_id = $2 AND id <> $3', [company, refs.tableId, id])).rows[0];
-      if (busy) fail('conflict', 'That table has an open order: join the two instead.');
-    }
     var label = p.label !== undefined ? cleanText(p.label, 60) : t.label;
+    // Onto a table that has an order already: it keeps a name of its own.
+    if (refs.tableId && refs.tableId !== t.table_id) {
+      var given = await tableOrderLabel(client, company, refs.tableId, id);
+      // "Order 2" was only to tell it from the other orders where it sat.
+      if (/^Order \d+$/.test(label || '') && p.label === undefined) label = given;
+      else if (!label) label = given;
+    }
     if (!refs.tableId && !label && !t.guest_id && !t.customer_name) fail('invalid', 'Give the order a table or a name, so it can be found again.');
     var up = (await client.query('UPDATE restaurant_open_tabs SET table_id = $2, waiter_id = $3, label = $4, updated_at = now() WHERE id = $1 RETURNING *',
       [id, refs.tableId, refs.waiterId, label])).rows[0];

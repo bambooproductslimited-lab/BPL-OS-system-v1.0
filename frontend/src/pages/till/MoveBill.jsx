@@ -26,7 +26,9 @@ export default function MoveBill({ token, tab, tabs, tables, waiters, name, onDo
   const [label, setLabel] = useState('');
   const whole = (t) => !t.delivery && !t.onlineRef && !String(t.id).startsWith('local:');
   const others = tabs.filter((t) => t.id !== tab.id && whole(t));
-  const free = tables.filter((tb) => !tabs.some((t) => t.tableId === tb.id));
+  // A table may hold several orders: every table but this order's own, with how many are there.
+  const ordersAt = (tb) => tabs.filter((t) => t.tableId === tb.id).length;
+  const free = tables.filter((tb) => tb.id !== tab.tableId);
   const lines = tab.lines.filter((l) => !l.fee).map((l, i) => ({ ...l, key: i }));
   const chosen = lines.filter((l) => pick[l.key] > 0).map((l) => ({ ...l, qty: pick[l.key] }));
 
@@ -59,9 +61,9 @@ export default function MoveBill({ token, tab, tabs, tables, waiters, name, onDo
         {way === 'table' && (
           free.length ? (
             <div className="tl-move-chips">
-              {free.map((tb) => <button key={tb.id} type="button" className={'tl-chip' + (dest && dest.tableId === tb.id ? ' is-on' : '')} onClick={() => setDest({ tableId: tb.id })}>{tb.name}</button>)}
+              {free.map((tb) => <button key={tb.id} type="button" className={'tl-chip' + (dest && dest.tableId === tb.id ? ' is-on' : '')} onClick={() => setDest({ tableId: tb.id })}>{tb.name}{ordersAt(tb) ? <small> · {ordersAt(tb) === 1 ? tr('1 order there') : tr('{n} orders there', { n: ordersAt(tb) })}</small> : null}</button>)}
             </div>
-          ) : <p className="dk-muted">{tr('Every table has an open order: join it to one of them instead.')}</p>
+          ) : <p className="dk-muted">{tr('There is no other table.')}</p>
         )}
         {way === 'join' && (
           <ul className="tl-move-list is-plain">
@@ -93,7 +95,7 @@ export default function MoveBill({ token, tab, tabs, tables, waiters, name, onDo
             <h3 className="tl-send-h">{tr('To')}</h3>
             <div className="tl-move-chips">
               {others.map((t) => <button key={t.id} type="button" className={'tl-chip' + (dest && dest.tabId === t.id ? ' is-on' : '')} onClick={() => setDest({ tabId: t.id })}>{name(t)}</button>)}
-              {free.map((tb) => <button key={tb.id} type="button" className={'tl-chip is-free' + (dest && dest.tableId === tb.id ? ' is-on' : '')} onClick={() => setDest({ tableId: tb.id })}>{tb.name} · {tr('free')}</button>)}
+              {free.map((tb) => <button key={tb.id} type="button" className={'tl-chip is-free' + (dest && dest.tableId === tb.id ? ' is-on' : '')} onClick={() => setDest({ tableId: tb.id })}>{tb.name} · {ordersAt(tb) ? tr('new order there') : tr('free')}</button>)}
               <button type="button" className={'tl-chip' + (dest && dest.label !== undefined ? ' is-on' : '')} onClick={() => setDest({ label: '' })}>✎ {tr('A new order with a name')}</button>
             </div>
             {dest && dest.label !== undefined && <input className="input" autoFocus maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={tr('e.g. Kofi at the bar')} aria-label={tr('Name of the new order')} />}

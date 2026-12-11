@@ -76,7 +76,20 @@ test('an open table is saved, added to, shown at today\'s prices, and paid once'
   assert.equal(tab.tableName, 'Zqt Table 4');
   assert.equal(tab.waiterName, 'Kojo Zqt');
   assert.equal(tab.total, 60);
-  await assert.rejects(pos.saveTab(token, { tableId: table, items: [{ menuItemId: fish, qty: 1 }] }), /already has an open order/);
+  // A second order at the same table: kept apart, with a name of its own.
+  var second = await pos.saveTab(token, { tableId: table, items: [{ menuItemId: fish, qty: 1 }] });
+  assert.notEqual(second.id, tab.id);
+  assert.equal(second.tableName, 'Zqt Table 4');
+  assert.equal(second.label, 'Order 2');
+  var third = await pos.saveTab(token, { tableId: table, items: [{ menuItemId: fish, qty: 1 }] });
+  assert.equal(third.label, 'Order 3');
+  // Named by whoever took it: as given.
+  var named = await pos.saveTab(token, { tableId: table, label: 'Zqt Kofi', items: [{ menuItemId: beer, qty: 1 }] });
+  assert.equal(named.label, 'Zqt Kofi');
+  assert.equal((await pos.listTabs(token)).filter(function (t) { return t.tableId === table; }).length, 4);
+  // Saved again, the first keeps its name (none): it is still the table's own.
+  assert.equal((await pos.saveTab(token, { id: tab.id, tableId: table, waiterId: waiter, items: [{ menuItemId: beer, qty: 3 }] })).label, '');
+  for (var x of [second, third, named]) await pos.removeTab(token, x.id);
   tab = await pos.saveTab(token, { id: tab.id, tableId: table, waiterId: waiter, items: [{ menuItemId: beer, qty: 3 }, { menuItemId: fish, qty: 1 }] });
   assert.equal(tab.total, 180);
   await pool.query('UPDATE restaurant_menu_items SET price = 25 WHERE id = $1', [beer]);

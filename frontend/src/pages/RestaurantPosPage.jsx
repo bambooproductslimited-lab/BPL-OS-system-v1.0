@@ -1,4 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { tablePlace } from '../lib/tablePlace';
 import { API_ORIGIN } from '../api/client';
 import { posFetch } from '../lib/posApi';
 import { DELIVERY_URL, KDS_URL, SITE } from '../lib/site';
@@ -292,6 +293,7 @@ export default function RestaurantPosPage() {
   const [tables, setTables] = useState([]);
   const [waiters, setWaiters] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null); // { id, name } | null
+  const [tableChoice, setTableChoice] = useState(null); // { table, orders }: a table with open orders, tapped on the map
   const [selectedWaiter, setSelectedWaiter] = useState(null); // { id, name } | null
   const [selectedGuest, setSelectedGuest] = useState(null); // { id, name, phone } | null
 
@@ -1696,7 +1698,7 @@ export default function RestaurantPosPage() {
   }
   function tabName(t) {
     if (t.fulfillment === 'togo' || t.fulfillment === 'pickup' || t.fulfillment === 'delivery') return t.label || t.customerName || t.guestName || fulfillmentName(t.fulfillment);
-    return t.tableName || t.label || t.guestName || tr('Order');
+    return tablePlace(t.tableName, t.label) || t.guestName || tr('Order');
   }
   function openTab(t, pay) {
     if (cart.length && !(currentTab && currentTab.id === t.id) && !window.confirm(tr('Put the order on the till aside and open {name}?', { name: tabName(t) }))) return;
@@ -2675,9 +2677,14 @@ export default function RestaurantPosPage() {
             <p className="dk-muted">{tr('Give it a table or a name, so anyone on the till can find it again and pay it later. Then it goes to the kitchen.')}</p>
             {tables.length > 0 && (
               <div className="pos-picker-grid">
-                {tables.filter((t) => !tabs.some((x) => x.tableId === t.id)).map((t) => (
-                  <button key={t.id} type="button" className="pos-picker-tile" onClick={() => { setSelectedTable(t); setKeepDialog(null); setSendConfirm(true); }}>{t.name}</button>
-                ))}
+                {tables.map((t) => {
+                  const n = tabs.filter((x) => x.tableId === t.id).length;
+                  return (
+                    <button key={t.id} type="button" className={'pos-picker-tile' + (n ? ' is-busy' : '')} onClick={() => { setSelectedTable(t); setKeepDialog(null); setSendConfirm(true); }}>
+                      {t.name}{n ? <small>{n === 1 ? tr('+ another order') : tr('+ order {n}', { n: n + 1 })}</small> : null}
+                    </button>
+                  );
+                })}
               </div>
             )}
             <div className="field">
@@ -2767,7 +2774,7 @@ export default function RestaurantPosPage() {
                   <li key={t.id} className="dk-row">
                     <span className="pos-ready-no">#{t.number}</span>
                     <div className="dk-row-main">
-                      <div className="dk-row-title">{t.fulfillment === 'togo' ? (t.label || t.guestName || tr('To go')) : t.fulfillment === 'pickup' ? (t.label || t.guestName || tr('Counter')) : t.fulfillment === 'delivery' ? (t.guestName || t.label) : (t.tableName || t.label || t.guestName || tr('Counter'))}
+                      <div className="dk-row-title">{t.fulfillment === 'togo' ? (t.label || t.guestName || tr('To go')) : t.fulfillment === 'pickup' ? (t.label || t.guestName || tr('Counter')) : t.fulfillment === 'delivery' ? (t.guestName || t.label) : (tablePlace(t.tableName, t.label) || t.guestName || tr('Counter'))}
                         {t.fulfillment && <span className={'tl-ful is-' + t.fulfillment}><FulfillmentIcon kind={t.fulfillment} />{fulfillmentName(t.fulfillment)}</span>}
                         {t.onlineRef && <span className="tl-web">{t.onlineRef}</span>}</div>
                       <div className="dk-muted dk-row-meta">{[t.dishes === 1 ? tr('1 dish') : tr('{n} dishes', { n: t.dishes }), t.waiterName, t.waitingMinutes ? tr('ready {n} min ago', { n: t.waitingMinutes }) : tr('just ready')].filter(Boolean).join(' · ')}</div>
@@ -2976,15 +2983,42 @@ export default function RestaurantPosPage() {
       )}
 
       {tablePickerOpen && (
-        <div className="dialog-backdrop" onClick={() => setTablePickerOpen(false)}>
+        <div className="dialog-backdrop" onClick={() => { setTablePickerOpen(false); setTableChoice(null); }}>
           <div className="dialog pos-picker-dialog tl-map-dialog" onClick={(e) => e.stopPropagation()}>
             <h2>{tr('Pick the table')}</h2>
-            <p className="dk-muted">{tr('Where they sit. A table with an open order shows its total and where its food is; tap it to open that order.')}</p>
+            <p className="dk-muted">{tr('Where they sit. A table with open orders shows their total and where its food is; tap it to open one of them or start another order there.')}</p>
             <TableMapPicker tables={tables} tabs={tabs} booked={soon ? soon.tables : null} selectedId={selectedTable ? selectedTable.id : null}
-              onPick={(t, tab) => {
-                if (tab && !(currentTab && currentTab.id === tab.id)) { setTablePickerOpen(false); openTab(tab, false); return; }
+              onPick={(t, here) => {
+                const others = here.filter((x) => !(currentTab && currentTab.id === x.id));
+                // Orders at it already: which one, or a new one there.
+                if (others.length) { setTableChoice({ table: t, orders: here }); return; }
                 setSelectedTable(t); setFulfillment('dine_in'); setTablePickerOpen(false);
               }} />
+            {tableChoice && (
+              <div className="tl-table-choice" role="group" aria-label={tr('Orders at {table}', { table: tableChoice.table.name })}>
+                <h3>{tableChoice.orders.length === 1 ? tr('{table} has an open order', { table: tableChoice.table.name }) : tr('{table} has {n} open orders', { table: tableChoice.table.name, n: tableChoice.orders.length })}</h3>
+                <ul>
+                  {tableChoice.orders.map((o) => (
+                    <li key={o.id}>
+                      <button type="button" disabled={!!(currentTab && currentTab.id === o.id)} onClick={() => { setTableChoice(null); setTablePickerOpen(false); openTab(o, false); }}>
+                        <strong>{tabName(o)}</strong>
+                        <span>{((n) => (n === 1 ? tr('1 item') : tr('{n} items', { n })))((o.lines || []).reduce((a, l) => a + l.qty, 0))} · {money(o.total)}{o.waiterName ? ' · ' + o.waiterName : ''}</span>
+                        <em>{currentTab && currentTab.id === o.id ? tr('On the till now') : tr('Open it')} ›</em>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="tl-table-choice-acts">
+                  <button type="button" className="btn btn-secondary" onClick={() => setTableChoice(null)}>{tr('Back to the map')}</button>
+                  <button type="button" className="btn btn-primary" onClick={() => {
+                    const t = tableChoice.table;
+                    if (currentTab && !tableChoice.orders.some((o) => o.id === currentTab.id) && cart.length && !window.confirm(tr('Put the order on the till aside and start a new one at {table}?', { table: t.name }))) return;
+                    if (currentTab && !tableChoice.orders.some((o) => o.id === currentTab.id)) clearOrder();
+                    setTableChoice(null); setSelectedTable(t); setFulfillment('dine_in'); setTablePickerOpen(false);
+                  }}>＋ {tr('New order at {table}', { table: tableChoice.table.name })}</button>
+                </div>
+              </div>
+            )}
             <div className="dialog-actions">
               {selectedTable && <button type="button" className="btn btn-secondary" onClick={() => { setSelectedTable(null); setTablePickerOpen(false); }}>{tr('Clear')}</button>}
               <button type="button" className="btn btn-primary" onClick={() => setTablePickerOpen(false)}>{tr('Done')}</button>

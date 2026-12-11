@@ -55,7 +55,9 @@ function modsOf(text) {
   try { return JSON.parse(text).map(function (m) { return { how: m[0], name: m[1] }; }); } catch (e) { return []; }
 }
 function whereOf(t) {
-  return WHERE_EN[t.fulfillment] || String(t.table_name || t.label || 'COUNTER').toUpperCase();
+  // A table with more than one order: the table and this order's name.
+  var place = t.table_name && t.label && t.label !== t.table_name ? t.table_name + ' · ' + t.label : t.table_name || t.label;
+  return WHERE_EN[t.fulfillment] || String(place || 'COUNTER').toUpperCase();
 }
 
 // ── the tickets, as lines ──────────────────────────────────────────────

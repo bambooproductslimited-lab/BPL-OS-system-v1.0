@@ -190,7 +190,9 @@ function staffOut(o) {
 }
 var STAFF_SELECT =
   "SELECT o.*, t.name AS table_name, t.area, tab.id AS open_tab, w.first_name || ' ' || w.last_name AS waiter_name, k.name AS kiosk_name FROM restaurant_table_orders o LEFT JOIN restaurant_tables t ON t.id = o.table_id " +
-  'LEFT JOIN restaurant_open_tabs tab ON tab.table_id = o.table_id AND tab.company_id = o.company_id LEFT JOIN employees w ON w.id = tab.waiter_id LEFT JOIN restaurant_displays k ON k.id = o.kiosk_id ';
+  // A table may have several open orders: its first one stands for it here.
+  'LEFT JOIN LATERAL (SELECT x.id, x.waiter_id FROM restaurant_open_tabs x WHERE x.table_id = o.table_id AND x.company_id = o.company_id ORDER BY x.created_at LIMIT 1) tab ON true ' +
+  'LEFT JOIN employees w ON w.id = tab.waiter_id LEFT JOIN restaurant_displays k ON k.id = o.kiosk_id ';
 
 // GET /api/pos/table-orders — what the tables are asking for: orders
 // waiting for an answer and calls not answered, oldest first.
@@ -291,7 +293,7 @@ async function accept(token, id, p) {
   if (!o) fail('notfound', 'That order is not this restaurant\'s.');
   if (o.status !== 'pending') fail('conflict', o.status === 'cancelled' ? 'The table cancelled that order.' : 'Someone has answered that order already.');
   p = p || {};
-  var tab = (await pool.query('SELECT waiter_id FROM restaurant_open_tabs WHERE company_id = $1 AND table_id = $2 LIMIT 1', [o.company_id, o.table_id])).rows[0];
+  var tab = (await pool.query('SELECT waiter_id FROM restaurant_open_tabs WHERE company_id = $1 AND table_id = $2 ORDER BY created_at LIMIT 1', [o.company_id, o.table_id])).rows[0];
   // The waiter: the table's, the one picked, or the person accepting if they wait tables.
   if (!(tab && tab.waiter_id) && !p.waiterId && session.access.role === 'waiter') p.waiterId = session.posEmployeeId;
   var r = await acceptRow(o, session, p);

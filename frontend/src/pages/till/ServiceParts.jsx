@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { tablePlace } from '../../lib/tablePlace';
 import { tr, activeIntlLocale } from '../../lib/i18n.jsx';
 import { modsWords } from './tillBill';
 import { ALLERGENS, allergenWords, clashes, courseName } from './tillService';
@@ -56,7 +57,7 @@ export function AllergyStrip({ allergy, onClick, className }) {
 
 function chitHtml(c, settings) {
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-  const where = c.fulfillment === 'togo' ? tr('To go') : c.fulfillment === 'pickup' ? tr('Counter') : c.fulfillment === 'delivery' ? tr('Delivery') : (c.tableName || c.label || tr('Counter'));
+  const where = c.fulfillment === 'togo' ? tr('To go') : c.fulfillment === 'pickup' ? tr('Counter') : c.fulfillment === 'delivery' ? tr('Delivery') : (tablePlace(c.tableName, c.label) || tr('Counter'));
   const items = c.items.map((it) => {
     const bad = clashes(it.allergens, { list: c.allergens });
     return '<li><b>' + (it.seat ? '[S' + it.seat + '] ' : '') + esc(it.qty) + ' × ' + esc(it.name) + '</b>' +
@@ -97,7 +98,7 @@ export function KitchenChits({ chits, settings, onClose }) {
         <div className="tl-chit-list">
           {chits.map((c, i) => (
             <article key={i} className="tl-chit">
-              <header><small>{c.station}</small><strong>#{c.number}</strong><span>{c.fulfillment === 'togo' ? tr('To go') : c.fulfillment === 'pickup' ? tr('Counter') : c.fulfillment === 'delivery' ? tr('Delivery') : (c.tableName || c.label)}</span></header>
+              <header><small>{c.station}</small><strong>#{c.number}</strong><span>{c.fulfillment === 'togo' ? tr('To go') : c.fulfillment === 'pickup' ? tr('Counter') : c.fulfillment === 'delivery' ? tr('Delivery') : tablePlace(c.tableName, c.label)}</span></header>
               {c.course > 0 && <p className="tl-chit-course">{courseName(settings, c.course, tr)}{c.waits ? ' · ' + tr('Wait: cook it when it is called') : ''}</p>}
               {c.offline && <p className="tl-chit-offline">📶 {tr('No internet: taken at {time}', { time: new Date(c.sentAt || Date.now()).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' }) })}</p>}
               <AllergyStrip allergy={(c.allergens || []).length || c.allergy ? { list: c.allergens, note: c.allergy } : null} />

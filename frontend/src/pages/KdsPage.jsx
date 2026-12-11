@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { tablePlace } from '../lib/tablePlace';
 import { posFetch } from '../lib/posApi';
 import { restaurantLogoUrl } from '../lib/restaurantLogos';
 import DeviceLanguage from '../components/DeviceLanguage';
@@ -135,7 +136,7 @@ function whereOf(t) {
   if (t.fulfillment === 'togo') return (t.label || t.guestName || '') + ' · ' + tr('To go');
   if (t.fulfillment === 'pickup') return (t.label || t.guestName || '') + ' · ' + tr('Counter');
   if (t.fulfillment === 'delivery') return t.guestName || t.label || tr('Delivery');
-  return t.tableName || t.label || t.guestName || tr('Counter');
+  return tablePlace(t.tableName, t.label) || t.guestName || tr('Counter');
 }
 
 export default function KdsPage() {

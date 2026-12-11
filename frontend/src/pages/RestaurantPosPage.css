@@ -557,3 +557,6 @@
   .pos-shell:has(#pos-receipt) { height: auto; background: #fff; }
   #pos-receipt { position: static; width: 100%; max-width: none; border: none; box-shadow: none; animation: none; }
 }
+/* A table with an order already: another can start there. */
+.pos-picker-tile small { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 700; color: var(--color-text-muted); }
+.pos-picker-tile.is-busy { border-style: dashed; }

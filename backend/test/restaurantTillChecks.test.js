@@ -221,12 +221,14 @@ test('a bill paid dish by dish; dishes moved to another order; orders joined and
   assert.deepEqual(joined.lines.map(function (l) { return [l.name, l.qty]; }), [['Zqx jollof', 1], ['Zqx sobolo', 1]]);
   assert.equal((await pos.listTabs(tok.ama)).some(function (t) { return t.id === moved.to.id; }), false);
   var other = await pos.saveTab(tok.yaw, { tableId: t2, fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 1 }] });
-  await assert.rejects(pos.moveTab(tok.yaw, tab.id, { tableId: t2 }), /join the two instead/);
+  // Onto a table with an order already: two orders there, the moved one named apart.
+  var at2 = await pos.moveTab(tok.yaw, tab.id, { tableId: t2 });
+  assert.deepEqual([at2.tableName, at2.label], ['Zqx T2', 'Order 2']);
   var at3 = await pos.moveTab(tok.yaw, tab.id, { tableId: t3 });
-  assert.equal(at3.tableName, 'Zqx T3');
+  assert.deepEqual([at3.tableName, at3.label], ['Zqx T3', ''], 'alone at T3, it is just T3 again');
   assert.deepEqual(await kitchenOf('tab_id', tab.id), [['Zqx jollof', 1, 'Zqx T3'], ['Zqx sobolo', 1, 'Zqx T3']]);
   var logged = (await pool.query("SELECT summary FROM restaurant_activity WHERE company_id = $1 AND action IN ('till.moved', 'till.joined') ORDER BY at", [company.id])).rows.map(function (r) { return r.summary; });
-  assert.deepEqual(logged, ['Moved 1× Zqx sobolo from Zqx T1 to Zqx T2.', 'Joined Zqx T2 to Zqx T1.', 'Moved Zqx T1 to Zqx T3.']);
+  assert.deepEqual(logged, ['Moved 1× Zqx sobolo from Zqx T1 to Zqx T2.', 'Joined Zqx T2 to Zqx T1.', 'Moved Zqx T1 to Zqx T2.', 'Moved Zqx T2 · Order 2 to Zqx T3.']);
   await pos.removeTab(tok.kojo, other.id);
   await pos.removeTab(tok.kojo, tab.id);
 });

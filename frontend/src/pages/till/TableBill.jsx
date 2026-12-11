@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { tablePlace } from '../../lib/tablePlace';
 import QRCode from 'qrcode';
 import { posFetch } from '../../lib/posApi';
 import { money } from '../../lib/currency';
@@ -41,7 +42,7 @@ export default function TableBill({ token, tab, companyName, printer, onClose, o
         <div className="tbill-sheet print-solo">
           <header className="tbill-head">
             <span className="tl-dialog-ico is-qr" aria-hidden="true">🧾</span>
-            <div><h2 id="tbill-title">{tr('The bill · {table}', { table: tab.tableName || tab.label })}</h2>
+            <div><h2 id="tbill-title">{tr('The bill · {table}', { table: tablePlace(tab.tableName, tab.label) })}</h2>
               <p className="dk-muted">{tab.waiterName ? tr('Served by {name}', { name: tab.waiterName }) : companyName}</p></div>
           </header>
           <div className="tbill-body">
