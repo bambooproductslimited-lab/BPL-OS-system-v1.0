@@ -113,6 +113,18 @@ async function staffOf(companyId) {
     .map(function (e) { return { id: e.id, name: nameOf(e.first_name, e.last_name), position: e.position_title || '', photo: e.photo_key && e.photo_updated_at ? new Date(e.photo_updated_at).getTime() : null }; });
 }
 
+// GET /api/shift-board/companies — the companies to put a board on: those
+// with one first, then the restaurants (a menu on the till), then the rest.
+async function companies(ctx) {
+  needManage(ctx);
+  return (await pool.query(
+    "SELECT c.id, c.code, c.name, EXISTS (SELECT 1 FROM shift_boards b WHERE b.company_id = c.id) AS has_board, " +
+    "EXISTS (SELECT 1 FROM restaurant_menu_items m WHERE m.company_id = c.id) AS restaurant, " +
+    "(SELECT count(*)::int FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.company_id = c.id AND e.status = 'active') AS staff " +
+    'FROM companies c ORDER BY 4 DESC, 5 DESC, c.name')).rows
+    .map(function (c) { return { id: c.id, code: c.code, name: c.name, hasBoard: c.has_board, restaurant: c.restaurant, staff: c.staff }; });
+}
+
 // GET /api/shift-board?company=&week= — a company's board for a week: its
 // settings, kinds of shift, staff, and each day's places.
 async function board(ctx, companyId, weekOf) {
@@ -370,6 +382,6 @@ async function forSlip(db, employeeId, from, to) {
 }
 
 module.exports = {
-  board: board, saveSettings: saveSettings, saveShift: saveShift, removeShift: removeShift, assign: assign, copyWeek: copyWeek,
+  companies: companies, board: board, saveSettings: saveSettings, saveShift: saveShift, removeShift: removeShift, assign: assign, copyWeek: copyWeek,
   forStaff: forStaff, pick: pick, giveBack: giveBack, forSlip: forSlip, ensureSlots: ensureSlots, canManage: canManage
 };

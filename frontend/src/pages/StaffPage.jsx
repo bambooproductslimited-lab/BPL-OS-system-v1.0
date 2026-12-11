@@ -361,10 +361,15 @@ function Payslip({ slip, person, onClose }) {
   const share = slip.salesSharePay || 0;
   const basic = slip.basicPay || Math.max(0, slip.grossPay - (slip.allowancePay || 0) - overtime - share - extras);
   const paid = slip.paidDays != null ? slip.paidDays : slip.daysWorked;
+  // Shifts from the shift board, paid at their own amounts; the other days at the daily rate.
+  const shiftPay = slip.payBasis === 'salary' ? 0 : slip.shiftPay || 0;
+  const shiftCount = (slip.shiftLines || []).length;
+  const dayPart = Math.round((basic - shiftPay) * 100) / 100;
   const earn = [
-    [slip.payBasis === 'salary'
+    shiftPay ? [shiftCount === 1 ? tr('1 shift worked') : tr('{n} shifts worked', { n: shiftCount }), shiftPay] : null,
+    slip.payBasis === 'salary' || !shiftPay || dayPart > 0 ? [slip.payBasis === 'salary'
       ? tr('Basic salary') + (slip.workingDays ? ' · ' + tr('{n} of {m} working days', { n: paid, m: slip.workingDays }) : '')
-      : tr('Pay for {n} days', { n: paid }) + (slip.dailyRate ? ' × ' + money(slip.dailyRate) : ''), basic],
+      : tr('Pay for {n} days', { n: Math.max(0, paid - shiftCount) }) + (slip.dailyRate ? ' × ' + money(slip.dailyRate) : ''), shiftPay ? dayPart : basic] : null,
     slip.allowancePay ? [tr('Allowance'), slip.allowancePay] : null,
     slip.transportPay ? [tr('Transport allowance'), slip.transportPay] : null,
     slip.commPay ? [tr('Communication allowance'), slip.commPay] : null,
@@ -487,6 +492,77 @@ function Pay({ token, onAuth }) {
 }
 
 // ── work, and who they are ───────────────────────────────────────────────
+// The Shifts tab: the restaurant's shift board (backend shiftBoard.service.js).
+// Their shifts to come and what they pay, this month's so far, and the
+// places they may pick from: a place taken is theirs, and gone for
+// everyone else. A shift they picked goes back until the hours before it
+// that the restaurant allows; one management gave them, only management
+// changes.
+function Shifts({ token, onAuth, say }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const load = useCallback(() => staffCall('GET', '/shifts', undefined, token).then(setD).catch((x) => { if (x.status === 401) onAuth(); else setErr(x.message); }), [token, onAuth]);
+  useEffect(() => { load(); }, [load]);
+  async function act(path, id, done) {
+    setBusy(id); setErr(null);
+    try { setD(await staffCall('POST', '/shifts/' + id + path, {}, token)); say(done); } catch (x) { if (x.status === 401) onAuth(); else { setErr(x.message); load(); } }
+    setBusy(null);
+  }
+  if (!d) return err ? <p className="sp-error" role="alert">{err}</p> : <p className="spg-empty">{tr('Loading…')}</p>;
+  if (!d.board) return <section aria-label={tr('Shifts')}><p className="spg-empty">{tr('Your restaurant has no shift board yet. Your manager tells you your shifts.')}</p></section>;
+  const days = [];
+  d.open.forEach((g) => { const last = days[days.length - 1]; if (last && last.day === g.day) last.items.push(g); else days.push({ day: g.day, items: [g] }); });
+  return (
+    <section aria-label={tr('Shifts')} className="sp-shifts">
+      <div className="sp-shift-sum">
+        <div><b>{money(d.month.pay)}</b><small>{d.month.shifts === 1 ? tr('1 shift worked this month') : tr('{n} shifts worked this month', { n: d.month.shifts })}</small></div>
+        <div><b>{money(d.upcomingPay)}</b><small>{d.mine.length === 1 ? tr('1 shift coming up') : tr('{n} shifts coming up', { n: d.mine.length })}</small></div>
+      </div>
+      {d.month.missed > 0 && <p className="sp-error">{d.month.missed === 1 ? tr('1 shift this month was missed: no clock-in, so it is not paid.') : tr('{n} shifts this month were missed: no clock-in, so they are not paid.', { n: d.month.missed })}</p>}
+      {err && <p className="sp-error" role="alert">{err}</p>}
+
+      <h2 className="sp-h2">{tr('My shifts')}</h2>
+      {d.mine.length ? (
+        <ul className="spg-list">
+          {d.mine.map((x) => (
+            <li key={x.id} className="sp-shift is-mine">
+              <span className="sp-shift-day"><b>{niceDay(x.day)}</b><small>{x.starts}–{x.ends}</small></span>
+              <span className="sp-shift-main"><b>{x.name}</b><small>{money(x.pay)}{x.role ? ' · ' + x.role : ''} · {x.takenBy === 'manager' ? tr('set by your manager') : tr('you picked it')}</small></span>
+              {x.canGiveBack && <button type="button" className="sp-shift-btn is-back" disabled={busy === x.id} onClick={() => { if (window.confirm(tr('Give back {name} on {day}? Someone else can then take it.', { name: x.name, day: niceDay(x.day) }))) act('/give-back', x.id, tr('Given back.')); }}>{tr('Give back')}</button>}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="spg-empty">{tr('No shifts yet. Pick some below.')}</p>}
+
+      <h2 className="sp-h2">{tr('Pick your shifts')}</h2>
+      <p className="spg-small">{d.pickFrom > d.today
+        ? tr('Your manager sets the shifts until {date}. From then on, pick the days and shifts you want to work. A shift you take is yours: nobody else can take it.', { date: longDay(d.pickFrom) })
+        : tr('Pick the days and shifts you want to work, up to {date}. A shift you take is yours: nobody else can take it. Each shift pays what it says, for that day.', { date: longDay(d.until) })}</p>
+      {!days.length ? <p className="spg-empty">{tr('Nothing open to pick yet.')}</p> : days.map((g) => (
+        <div key={g.day} className="sp-shift-dayblock">
+          <h3>{longDay(g.day)}</h3>
+          <ul className="spg-list">
+            {g.items.map((x) => {
+              const mine = !!x.mineSlotId;
+              const full = !mine && !x.free;
+              return (
+                <li key={x.key} className={'sp-shift' + (mine ? ' is-mine' : '') + (full ? ' is-full' : '')}>
+                  <span className="sp-shift-day"><b>{x.starts}–{x.ends}</b><small>{hoursText(x.hours)}</small></span>
+                  <span className="sp-shift-main"><b>{x.name}</b><small>{money(x.pay)}{x.role ? ' · ' + x.role : ''} · {mine ? tr('yours') : x.free ? (x.free === 1 ? tr('1 place left') : tr('{n} places left', { n: x.free })) : tr('taken')}</small></span>
+                  {mine ? <span className="sp-shift-tag">✓ {tr('Yours')}</span>
+                    : full ? <span className="sp-shift-tag is-full">{tr('Full')}</span>
+                    : <button type="button" className="sp-shift-btn" disabled={!!busy} onClick={() => act('/pick', x.freeSlotId, tr('{name} on {day} is yours.', { name: x.name, day: niceDay(x.day) }))}>{busy === x.freeSlotId ? tr('Taking…') : tr('Take it')}</button>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function Work({ work }) {
   return (
     <section aria-label={tr('Work')}>
@@ -586,7 +662,7 @@ export default function StaffPage() {
   const today = data.today;
   const s = today.shifts[today.shifts.length - 1];
   const todayDay = data.attendance.days.find((d) => d.date === today.date);
-  const tabs = [['attendance', tr('Attendance')], ['leave', tr('Leave')], ['work', tr('Work')], ['pay', tr('Pay')], ['me', tr('Me')]];
+  const tabs = [['attendance', tr('Attendance')], ['shifts', tr('Shifts')], ['leave', tr('Leave')], ['work', tr('Work')], ['pay', tr('Pay')], ['me', tr('Me')]];
   return (
     <div className="sp-page">
       <header className="sp-bar">
@@ -610,6 +686,7 @@ export default function StaffPage() {
           {tabs.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{label}</button>)}
         </nav>
         {tab === 'attendance' && <Attendance first={data.attendance} token={token} onAuth={() => ended(tr('You were signed out. Sign in again with your phone number.'))} />}
+        {tab === 'shifts' && <Shifts token={token} onAuth={signedOutHere} say={say} />}
         {tab === 'leave' && <Leave leave={data.leave} token={token} onChanged={load} say={say} />}
         {tab === 'work' && <Work work={data.work} />}
         {tab === 'pay' && <Pay token={token} onAuth={signedOutHere} />}

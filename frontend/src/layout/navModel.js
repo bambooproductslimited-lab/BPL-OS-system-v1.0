@@ -24,6 +24,9 @@ export const NAV_GROUPS = [
     { key: 'people', label: msg('Employee directory'), perm: 'employee.read', icon: 'users' },
     { key: 'departments', label: msg('Companies'), perm: 'employee.read', icon: 'building' },
     { key: 'attendance', label: msg('Attendance'), icon: 'clock' },
+    // Restaurant shifts with their pay: management fills the first weeks,
+    // then the staff pick theirs on the staff page (pages/ShiftBoardPage.jsx).
+    { key: 'shift-board', label: msg('Shift board'), perm: ['employee.write', 'attendance.adjust'], icon: 'calendar' },
     // Hours past the shift, asked for by anyone and paid by payroll
     // (pages/OvertimePage.jsx).
     { key: 'overtime', label: msg('Overtime'), icon: 'history' },

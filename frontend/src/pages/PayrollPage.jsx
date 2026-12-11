@@ -691,7 +691,7 @@ export default function PayrollPage() {
                     <td><button type="button" className="tl-row-open" onClick={() => openRun(s.payRunId)}><span className="tl-name">{s.runNo}</span></button></td>
                     <td>{periodText(s)}</td>
                     <td className="is-num">{s.daysWorked}</td>
-                    <td className="is-num">{money(s.basicPay)}</td>
+                    <td className="is-num">{money(s.basicPay)}{s.shiftPay > 0 && <span className="dk-muted tl-small prl-co"> {tr('incl. {amount} for {n} shifts', { amount: money(s.shiftPay), n: (s.shiftLines || []).length })}</span>}</td>
                     <td className="is-num">{money(s.allowancePay)}</td>
                     <td className="is-num">{money(s.grossPay)}{s.overtimePay > 0 && <span className="dk-muted tl-small prl-co"> {tr('incl. {amount} overtime', { amount: money(s.overtimePay) })}</span>}{s.salesSharePay > 0 && <span className="dk-muted tl-small prl-co"> {tr('incl. {amount} share of sales', { amount: money(s.salesSharePay) })}</span>}</td>
                     <td className="is-num">{money(s.ssnitEmployee)}</td>
@@ -793,7 +793,9 @@ export default function PayrollPage() {
                             ? (s.amountsEdited
                               ? tr('basic {basic} + allowance {allowance}, set for this run', { basic: money(s.basicPay), allowance: money(s.allowancePay) })
                               : tr('{d} of {w} days paid · basic {basic} + allowance {allowance}', { d: days(s.paidDays), w: s.workingDays, basic: money(s.basicPay), allowance: money(s.allowancePay) }))
-                            : (Number(s.paidDays) === 1 ? tr('1 day × {rate} = {base}', { rate: money(s.dailyRate), base: money(s.basicPay) }) : tr('{d} days × {rate} = {base}', { d: days(s.paidDays), rate: money(s.dailyRate), base: money(s.basicPay) })),
+                            : s.shiftPay > 0
+                              ? tr('{n} shifts {shifts} + {d} other days × {rate} = {base}', { n: (s.shiftLines || []).length, shifts: money(s.shiftPay), d: days(Math.max(0, s.paidDays - (s.shiftLines || []).length)), rate: money(s.dailyRate), base: money(s.basicPay) })
+                              : (Number(s.paidDays) === 1 ? tr('1 day × {rate} = {base}', { rate: money(s.dailyRate), base: money(s.basicPay) }) : tr('{d} days × {rate} = {base}', { d: days(s.paidDays), rate: money(s.dailyRate), base: money(s.basicPay) })),
                           ...(s.transportPay || s.commPay || s.skillPay ? ['+ ' + [s.transportPay ? tr('transport {amount}', { amount: money(s.transportPay) }) : '', s.commPay ? tr('comm. {amount}', { amount: money(s.commPay) }) : '', s.skillPay ? tr('skill {amount}', { amount: money(s.skillPay) }) : ''].filter(Boolean).join(', ')] : []),
                           tr('gross {gross}', { gross: money(s.grossPay) }),
                           ...(s.holidaysPaid ? [s.holidaysPaid === 1 ? tr('incl. 1 public holiday') : tr('incl. {n} public holidays', { n: s.holidaysPaid })] : []),

@@ -131,7 +131,6 @@ export default function AttendanceReport({ companies, departments, initial, onCl
   }
 
   const t = data && data.totals;
-  const maxLate = data ? Math.max(1, ...data.weekdays.map((w) => w.latePercent || 0)) : 1;
   return createPortal(
     <div className="arp att" role="dialog" aria-modal="true" aria-labelledby="arp-h">
       <div className="arp-sheet">
@@ -185,7 +184,7 @@ export default function AttendanceReport({ companies, departments, initial, onCl
                     return (
                       <li key={w} title={tr('{late} late of {worked} days worked', { late: d.late, worked: d.worked })}>
                         <span>{weekdayName(w)}</span>
-                        <span className="arp-bar"><i style={{ width: ((d.latePercent || 0) / maxLate) * 100 + '%' }} /></span>
+                        <span className="arp-bar"><i style={{ width: Math.min(100, d.latePercent || 0) + '%' }} /></span>
                         <b>{pctText(d.latePercent)}</b>
                       </li>
                     );
