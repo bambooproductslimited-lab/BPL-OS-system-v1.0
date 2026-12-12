@@ -64,6 +64,7 @@ export default function WaybillsPage() {
   const [toast, setToast] = useState(null);
   const [detail, setDetail] = useState(null);
   const [previewWb, setPreviewWb] = useState(null);
+  const [blankOpen, setBlankOpen] = useState(false); // the blank waybill, to print and fill by hand
   const [chip, setChip] = useState('road');
   const [origin, setOrigin] = useState('');
   const [search, setSearch] = useState('');
@@ -234,7 +235,10 @@ export default function WaybillsPage() {
         eyebrow={new Date().toLocaleDateString(activeIntlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
         title={tr('Waybills')}
         sub={tr('Delivery notes for goods leaving the factory or showroom: what went, where, with which driver, and who signed for it. Press a number to show only those.')}
-        actions={canManage && <button type="button" className="btn btn-primary" onClick={openNew}>{tr('New waybill')}</button>}
+        actions={<>
+          {canManage && <button type="button" className="btn btn-primary" onClick={openNew}>{tr('New waybill')}</button>}
+          <button type="button" className="btn btn-secondary" onClick={() => setBlankOpen(true)} title={tr('A waybill with nothing filled in, to print and write by hand')}>🖨 {tr('Blank waybill to print')}</button>
+        </>}
         stats={stats} />
 
       <Insights items={insights.slice(0, 5)} />
@@ -372,31 +376,30 @@ export default function WaybillsPage() {
 
             <div className="waybills-dialog-span">
               <label className="waybills-items-label">{tr('Items')}</label>
-              <table className="table waybills-items-table">
-                <thead><tr><th>{tr('S/N')}</th><th>{tr('Description')}</th><th>{tr('Qty')}</th><th>{tr('Unit')}</th><th /></tr></thead>
-                <tbody>
-                  {form.items.map((it, idx) => (
-                    <tr key={idx}>
-                      <td><input className="input waybills-items-sn" value={it.itemNo} placeholder={String(idx + 1)} onChange={(e) => setItem(idx, 'itemNo', e.target.value)} /></td>
-                      <td className="waybills-items-desc-cell">
-                        <CatalogPicker
-                          value={it.description}
-                          onChange={(text) => setItem(idx, 'description', text)}
-                          onPickOption={(c) => pickCatalogItem(idx, c)}
-                          options={catalog}
-                          placeholder={tr('Search products & services or type a custom item…')}
-                          required
-                        />
-                      </td>
-                      <td><input className="input" type="number" min="0.01" step="0.01" value={it.qty} onChange={(e) => setItem(idx, 'qty', e.target.value)} required /></td>
-                      <td><input className="input" value={it.unit} onChange={(e) => setItem(idx, 'unit', e.target.value)} /></td>
-                      <td>
-                        <button type="button" className="btn btn-secondary waybills-row-btn" disabled={form.items.length <= 1} onClick={() => removeItem(idx)}>{tr('Remove')}</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {/* One row an item: S/N, what, how many, unit. Wraps on a narrow screen. */}
+              <div className="waybills-items" role="table" aria-label={tr('Items')}>
+                <div className="waybills-items-head" role="row">
+                  <span role="columnheader">{tr('S/N')}</span><span role="columnheader">{tr('Description')}</span><span role="columnheader">{tr('Qty')}</span><span role="columnheader">{tr('Unit')}</span><span />
+                </div>
+                {form.items.map((it, idx) => (
+                  <div key={idx} className="waybills-items-row" role="row">
+                    <input className="input waybills-items-sn" value={it.itemNo} placeholder={String(idx + 1)} aria-label={tr('S/N')} onChange={(e) => setItem(idx, 'itemNo', e.target.value)} />
+                    <div className="waybills-items-desc">
+                      <CatalogPicker
+                        value={it.description}
+                        onChange={(text) => setItem(idx, 'description', text)}
+                        onPickOption={(c) => pickCatalogItem(idx, c)}
+                        options={catalog}
+                        placeholder={tr('Search products & services or type a custom item…')}
+                        required
+                      />
+                    </div>
+                    <input className="input waybills-items-qty" type="number" min="0.01" step="0.01" value={it.qty} aria-label={tr('Qty')} onChange={(e) => setItem(idx, 'qty', e.target.value)} required />
+                    <input className="input waybills-items-unit" value={it.unit} aria-label={tr('Unit')} onChange={(e) => setItem(idx, 'unit', e.target.value)} />
+                    <button type="button" className="waybills-items-remove" disabled={form.items.length <= 1} onClick={() => removeItem(idx)} aria-label={tr('Remove')} title={tr('Remove')}>×</button>
+                  </div>
+                ))}
+              </div>
               <button type="button" className="btn btn-secondary" onClick={addItem}>{tr('Add item')}</button>
             </div>
 
@@ -506,6 +509,7 @@ export default function WaybillsPage() {
       )}
 
       {previewWb && <WaybillPreview waybill={previewWb} onClose={() => setPreviewWb(null)} />}
+      {blankOpen && <WaybillPreview blank onClose={() => setBlankOpen(false)} />}
 
       {toast && <div className="toast">{toast}</div>}
     </div>

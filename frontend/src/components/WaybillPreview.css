@@ -68,3 +68,25 @@
     padding: 0;
   }
 }
+
+/* The blank waybill, written by hand: lines to write on, roomy item rows. */
+.waybill-blank-write { display: flex; align-items: flex-end; gap: 8px; margin-top: 14px; font-size: 12px; color: #333; }
+.waybill-blank-write span { flex: none; }
+.waybill-blank-write i { flex: 1; border-bottom: 1px solid #555; height: 1px; }
+.waybill-blank-head { display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; margin-top: 12px; font-size: 12px; }
+.waybill-blank-head i { width: 150px; border-bottom: 1px solid #555; }
+.waybill-blank-from { margin-top: 12px; font-size: 12px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.waybill-blank-box { display: inline-block; width: 13px; height: 13px; border: 1.5px solid #333; border-radius: 2px; margin-left: 8px; }
+.waybill-blank-table { border: 1px solid #999; }
+.waybill-blank-table th, .waybill-blank-table td { border: 1px solid #999; padding: 0 8px; }
+.waybill-blank-table th { padding: 7px 8px; background: #f2f2f2; }
+.waybill-blank-table td { height: 30px; }
+.waybill-blank-table th:first-child, .waybill-blank-table td:first-child { width: 44px; text-align: center; color: #666; }
+.waybill-blank-table th:nth-child(3), .waybill-blank-table th:nth-child(4) { width: 96px; }
+.waybill-preview.is-blank .waybill-preview-signoff { margin-top: 56px; }
+@media print {
+  .waybill-preview.is-blank .waybill-blank-table td { height: 26px; }
+  .waybill-preview.is-blank .waybill-preview-signoff { margin-top: 40px; break-inside: avoid; }
+  .waybill-preview.is-blank .waybill-blank-write { margin-top: 11px; }
+  .waybill-blank-table th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

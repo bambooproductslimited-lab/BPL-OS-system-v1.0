@@ -19807,4 +19807,7 @@ export default {
   "{table} has {n} open orders": "{table} 有 {n} 张未结订单",
   "{table}: {n} open orders, {amount} in all": "{table}：{n} 张未结订单，共 {amount}",
   "{table} has an open order": "{table} 有一张未结订单",
+  "A waybill with nothing filled in, to print and write by hand": "一张空白运货单，打印后手写填写",
+  "Blank waybill to print": "打印空白运货单",
+  "Driver's phone": "司机电话",
 };

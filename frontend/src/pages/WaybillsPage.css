@@ -50,22 +50,23 @@
 .waybills-empty-title { font-weight: 700; font-size: 14px; color: var(--color-text); margin: 0; }
 
 .waybills-dialog {
-  max-width: 640px;
+  width: min(880px, 100%);
+  max-width: 880px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   max-height: 90vh;
-  overflow: auto;
+  max-height: 90dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
+.waybills-dialog .field { min-width: 0; }
+@media (max-width: 640px) { .waybills-dialog { grid-template-columns: minmax(0, 1fr); padding: 20px 16px; } }
 
 .waybills-dialog-title { grid-column: 1 / -1; margin: 0; font-size: 20px; }
 .waybills-dialog-span { grid-column: 1 / -1; }
 
 .waybills-items-label { display: block; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; margin-bottom: 6px; }
-.waybills-items-table { margin-bottom: 10px; }
-.waybills-items-table input { min-width: 0; }
-.waybills-items-sn { width: 64px; }
-.waybills-items-desc-cell { min-width: 220px; }
 
 .waybills-section-title {
   font-size: 11px;
@@ -149,4 +150,21 @@
   .wb-row { grid-template-columns: minmax(0, 1fr); }
   .wb-driver, .wb-when { padding-left: 52px; }
   .wb-acts { grid-column: 1; grid-row: auto; justify-content: flex-start; padding-left: 52px; }
+}
+
+/* The items in the New waybill window: a row each, S/N, description, qty,
+   unit and a remove button; on a narrow screen the description takes a row
+   of its own. */
+.waybills-items { display: grid; gap: 8px; margin-bottom: 10px; }
+.waybills-items-head, .waybills-items-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 96px 96px 36px; gap: 8px; align-items: center; }
+.waybills-items-head { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); padding: 0 2px; }
+.waybills-items-row .input { min-width: 0; width: 100%; }
+.waybills-items-desc { min-width: 0; }
+.waybills-items-remove { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text-muted); font-size: 20px; line-height: 1; cursor: pointer; }
+.waybills-items-remove:hover:not(:disabled) { color: var(--color-danger, #c0352b); border-color: currentColor; }
+.waybills-items-remove:disabled { opacity: .35; cursor: default; }
+@media (max-width: 640px) {
+  .waybills-items-head { display: none; }
+  .waybills-items-row { grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr) 36px; padding-bottom: 8px; border-bottom: 1px solid var(--color-divider); }
+  .waybills-items-desc { grid-column: 1 / -1; grid-row: 1; }
 }

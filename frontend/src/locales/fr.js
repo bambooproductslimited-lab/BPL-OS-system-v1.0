@@ -19807,4 +19807,7 @@ export default {
   "{table} has {n} open orders": "{table} a {n} commandes ouvertes",
   "{table}: {n} open orders, {amount} in all": "{table} : {n} commandes ouvertes, {amount} au total",
   "{table} has an open order": "{table} a une commande ouverte",
+  "A waybill with nothing filled in, to print and write by hand": "Un bordereau vierge, à imprimer et remplir à la main",
+  "Blank waybill to print": "Bordereau vierge à imprimer",
+  "Driver's phone": "Téléphone du chauffeur",
 };

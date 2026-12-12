@@ -8,13 +8,24 @@ import { DOCUMENT_INTL_LOCALE, docTr, tr } from '../lib/i18n.jsx';
 // to" contact block, shipment details (date/driver/sales rep), a numbered
 // items table (no pricing — this isn't a sales document), and three
 // sign-off lines (packaged/received/approved) for physical signatures.
+//
+// blank: the same waybill with nothing filled in, printed for people who
+// do not use the OS to write by hand: lines to write on, empty item rows,
+// tick boxes for where it leaves from. Typed into the OS later if wanted.
+
+const BLANK_ROWS = 15;
+// A place to write: a label and a line.
+function Write({ label, wide }) {
+  return <div className={'waybill-blank-write' + (wide ? ' is-wide' : '')}><span>{label}</span><i /></div>;
+}
 
 function fmtDate(iso) {
   if (!iso) return '—';
   return new Date(iso.length > 10 ? iso : iso + 'T00:00').toLocaleDateString(DOCUMENT_INTL_LOCALE, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-export default function WaybillPreview({ waybill, onClose }) {
+export default function WaybillPreview({ waybill, blank, onClose }) {
+  waybill = blank ? { waybillNo: '', items: [] } : waybill;
   const nodeRef = useRef(null);
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState(null);
@@ -23,8 +34,8 @@ export default function WaybillPreview({ waybill, onClose }) {
     setShareError(null);
     setSharing(true);
     try {
-      const filename = 'Waybill-' + waybill.waybillNo + '.pdf';
-      await shareOrDownloadPdf(nodeRef.current, filename, docTr('Waybill {no}', { no: waybill.waybillNo }), docTr('Waybill for {name}', { name: waybill.shippedToName || waybill.destination }));
+      const filename = blank ? 'Waybill-blank.pdf' : 'Waybill-' + waybill.waybillNo + '.pdf';
+      await shareOrDownloadPdf(nodeRef.current, filename, blank ? docTr('Waybill') : docTr('Waybill {no}', { no: waybill.waybillNo }), blank ? docTr('Waybill') : docTr('Waybill for {name}', { name: waybill.shippedToName || waybill.destination }));
     } catch (err) {
       if (err.name !== 'AbortError') setShareError(err.message || tr('Could not share this waybill.'));
     } finally {
@@ -38,7 +49,7 @@ export default function WaybillPreview({ waybill, onClose }) {
   return (
     <PrintLayer onClose={onClose}>
       <div className="dialog-backdrop" onClick={onClose}>
-        <div className="waybill-preview" ref={nodeRef} onClick={(e) => e.stopPropagation()}>
+        <div className={'waybill-preview' + (blank ? ' is-blank' : '')} ref={nodeRef} onClick={(e) => e.stopPropagation()}>
           <div className="waybill-preview-head">
             <div className="waybill-preview-brand">
               <img src="/logo.png" alt="" className="waybill-preview-logo" />
@@ -55,13 +66,43 @@ export default function WaybillPreview({ waybill, onClose }) {
             </div>
             <div className="waybill-preview-headright">
               <div className="waybill-preview-eyebrow">{docTr('Waybill')}</div>
-              <div className="waybill-preview-no">{waybill.waybillNo}</div>
-              <div className="waybill-preview-date">{docTr('Date')} {fmtDate(waybill.createdAt)}</div>
-              <div className="waybill-preview-origin">{docTr('From')} {waybill.origin === 'factory' ? docTr('Factory') : docTr('Showroom')}</div>
+              {blank ? (
+                <>
+                  <div className="waybill-blank-head"><span>{docTr('No.')}</span><i /></div>
+                  <div className="waybill-blank-head"><span>{docTr('Date')}</span><i /></div>
+                  <div className="waybill-blank-from">{docTr('From')} <span className="waybill-blank-box" /> {docTr('Factory')} <span className="waybill-blank-box" /> {docTr('Showroom')}</div>
+                </>
+              ) : (
+                <>
+                  <div className="waybill-preview-no">{waybill.waybillNo}</div>
+                  <div className="waybill-preview-date">{docTr('Date')} {fmtDate(waybill.createdAt)}</div>
+                  <div className="waybill-preview-origin">{docTr('From')} {waybill.origin === 'factory' ? docTr('Factory') : docTr('Showroom')}</div>
+                </>
+              )}
             </div>
           </div>
           <div className="waybill-preview-rule" />
 
+          {blank ? (
+            <div className="waybill-preview-blocks">
+              <div>
+                <div className="waybill-preview-block-title">{docTr('Shipped to')}</div>
+                <Write label={docTr('Name')} />
+                <Write label={docTr('Address')} />
+                <Write label="" />
+                <Write label={docTr('Phone')} />
+                <Write label={docTr('Email')} />
+              </div>
+              <div>
+                <div className="waybill-preview-block-title">{docTr('Shipment details')}</div>
+                <Write label={docTr('Shipping date:')} />
+                <Write label={docTr('Driver:')} />
+                <Write label={docTr('Driver\'s phone')} />
+                <Write label={docTr('Vehicle:')} />
+                <Write label={docTr('Sales rep:')} />
+              </div>
+            </div>
+          ) : (
           <div className="waybill-preview-blocks">
             <div>
               <div className="waybill-preview-block-title">{docTr('Shipped to')}</div>
@@ -78,7 +119,16 @@ export default function WaybillPreview({ waybill, onClose }) {
               <div className="waybill-preview-block-line">{docTr('Sales rep:')} {waybill.salesRepName || '—'}</div>
             </div>
           </div>
+          )}
 
+          {blank ? (
+            <table className="waybill-preview-table waybill-blank-table">
+              <thead><tr><th>{docTr('S/N')}</th><th>{docTr('Description')}</th><th>{docTr('Quantity')}</th><th>{docTr('Unit')}</th></tr></thead>
+              <tbody>
+                {Array.from({ length: BLANK_ROWS }, (_, i) => <tr key={i}><td>{i + 1}</td><td /><td /><td /></tr>)}
+              </tbody>
+            </table>
+          ) : (
           <table className="waybill-preview-table">
             <thead><tr><th>{docTr('S/N')}</th><th>{docTr('Description')}</th><th className="waybill-preview-num">{docTr('Quantity')}</th></tr></thead>
             <tbody>
@@ -91,7 +141,14 @@ export default function WaybillPreview({ waybill, onClose }) {
               ))}
             </tbody>
           </table>
+          )}
 
+          {blank && (
+            <div className="waybill-preview-notes">
+              <div className="waybill-preview-block-title">{docTr('Notes')}</div>
+              <Write label="" wide /><Write label="" wide />
+            </div>
+          )}
           {waybill.notes && (
             <div className="waybill-preview-notes">
               <div className="waybill-preview-block-title">{docTr('Notes')}</div>
