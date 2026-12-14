@@ -731,3 +731,15 @@
 .ts-other-add .input { flex: 1; min-width: 0; }
 .ts-other-why { color: #b91c1c; font-weight: 600; }
 .sr [data-m='other'], .sr [data-m^='other:'] { --m: #0284c7; }
+
+/* Guests: the name on the restaurant's texts */
+.ts-sender-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.ts-sender-row .input { max-width: 220px; }
+.ts-sender-state { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.ts-sender-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.ts-sender-pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--color-bg-subtle); color: var(--color-text-muted); }
+.ts-sender-pill.is-approved { background: #e7f6ee; color: #0b6e4f; }
+.ts-sender-pill.is-pending { background: #fff4e0; color: #8a5300; }
+.ts-sender-pill.is-rejected, .ts-sender-pill.is-refused { background: #fde8e8; color: #9b1c1c; }
+.ts-sender-ask { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ts-sender-ask .ts-sender-actions { margin-left: 0; justify-content: flex-end; }

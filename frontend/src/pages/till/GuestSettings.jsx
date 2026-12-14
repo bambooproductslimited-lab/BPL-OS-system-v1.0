@@ -1,5 +1,7 @@
 import { money } from '../../lib/currency';
+import { useState } from 'react';
 import { activeIntlLocale, tr } from '../../lib/i18n.jsx';
+import { senderSuggestion, senderStateText } from './smsSender';
 import './fifth.css';
 import './tenth.css';
 
@@ -29,11 +31,25 @@ const POOL = [['direct', '🙋', () => tr('To whoever served'), () => tr('The ta
   ['hours', '⏱️', () => tr('By hours'), () => tr('Each day\'s tips shared by the hours each person worked that day.')]];
 const POOL_ROLES = [['waiter', () => tr('Waiters')], ['cashier', () => tr('Cashiers')], ['kitchen', () => tr('Kitchen')], ['manager', () => tr('Managers')]];
 
-export default function GuestSettings({ draft, set, companyName, paystackReady }) {
+export default function GuestSettings({ draft, set, companyName, paystackReady, sms }) {
   const b = draft.bookings;
   const tips = draft.tips;
   const rt = draft.readyText;
-  const wo = draft.whatsappOrders || { on: false, message: '', reminderMinutes: 15, reminderMessage: '' };
+  const wo = draft.whatsappOrders || { on: false, sms: true, message: '', reminderMinutes: 15, reminderMessage: '' };
+  const smsInfo = sms || { key: false, company: '', saved: '', check: null };
+  const sender = draft.smsSender || '';
+  const senderSaved = !!sender && sender === smsInfo.saved;
+  const check = senderSaved && draft.smsSenderCheck && draft.smsSenderCheck.name === sender ? draft.smsSenderCheck : null;
+  const [askOpen, setAskOpen] = useState(false);
+  const [purpose, setPurpose] = useState('');
+  const [senderBusy, setSenderBusy] = useState(false);
+  const [senderErr, setSenderErr] = useState(null);
+  async function runCheck(ask) {
+    setSenderBusy(true); setSenderErr(null);
+    try { await smsInfo.check(ask, ask ? purpose : undefined); if (ask) setAskOpen(false); }
+    catch (e) { setSenderErr(e.message); }
+    finally { setSenderBusy(false); }
+  }
   const setWo = (patch) => set(['whatsappOrders'], { ...wo, ...patch });
   const lo = draft.loyalty;
   const gc = draft.giftCards;
@@ -180,9 +196,54 @@ export default function GuestSettings({ draft, set, companyName, paystackReady }
       </div>
 
       <div className="ts-bill-block">
-        <h3><span aria-hidden="true">💬</span>{tr('WhatsApp the order to the customer')}</h3>
-        <Toggle on={wo.on} title={tr('Send the order on WhatsApp when it goes to the kitchen')} note={tr('To the customer picked on the order, if they have a phone number. With WhatsApp Business connected it goes by itself; otherwise the till shows it to send with one tap.')}
+        <h3><span aria-hidden="true">🏷️</span>{tr('Texts come from')}</h3>
+        <small className="dk-muted">{tr('The name customers see on this restaurant\'s texts (receipts, orders, bookings, gift cards, offers): at most 11 letters. Left empty, texts come from {name}.', { name: smsInfo.company || tr('the company\'s name') })}</small>
+        <div className="ts-sender-row">
+          <input className="input" maxLength={11} value={sender} placeholder={senderSuggestion(companyName)}
+            onChange={(e) => set(['smsSender'], e.target.value.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 11))} aria-label={tr('Texts come from')} />
+          {!sender && senderSuggestion(companyName) && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => set(['smsSender'], senderSuggestion(companyName))}>{tr('Use {name}', { name: senderSuggestion(companyName) })}</button>
+          )}
+        </div>
+        {sender && !senderSaved && <small className="dk-muted">{tr('Save, then check it with mNotify: texts go only from a name mNotify has approved.')}</small>}
+        {senderSaved && (
+          <div className="ts-sender-state">
+            <span className={'ts-sender-pill is-' + (check ? check.state : 'unknown')}>{senderStateText(check ? check.state : 'unchecked')}</span>
+            {check && check.said && <small className="dk-muted">{check.said}</small>}
+            {smsInfo.key ? (
+              <span className="ts-sender-actions">
+                <button type="button" className="btn btn-secondary btn-sm" disabled={senderBusy} onClick={() => runCheck(false)}>{tr('Check with mNotify')}</button>
+                {(!check || check.state !== 'approved') && (
+                  <button type="button" className="btn btn-primary btn-sm" disabled={senderBusy} onClick={() => { setPurpose(purpose || tr('Order updates, receipts, booking notices and offers for the customers of {name}.', { name: companyName || sender })); setAskOpen(true); }}>{tr('Ask mNotify to approve it')}</button>
+                )}
+              </span>
+            ) : <small className="dk-muted">{tr('Texts are not set up on the server yet (mNotify).')}</small>}
+          </div>
+        )}
+        {askOpen && (
+          <div className="field ts-sender-ask">
+            <label htmlFor="gs-sender-why">{tr('What the texts are for (mNotify reads it)')}</label>
+            <textarea id="gs-sender-why" className="input" rows={2} maxLength={300} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+            <span className="ts-sender-actions">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAskOpen(false)}>{tr('Cancel')}</button>
+              <button type="button" className="btn btn-primary btn-sm" disabled={senderBusy || purpose.trim().length < 15} onClick={() => runCheck(true)}>{tr('Send the request')}</button>
+            </span>
+          </div>
+        )}
+        {senderErr && <div className="error-text">{senderErr}</div>}
+      </div>
+
+      <div className="ts-bill-block">
+        <h3><span aria-hidden="true">💬</span>{tr('Send the order to the customer')}</h3>
+        <Toggle on={wo.on} title={tr('Send the order when it goes to the kitchen')} note={tr('To the customer picked on the order, if they have a phone number, with a reminder later while it is still being prepared.')}
           onChange={(v) => setWo({ on: v })} />
+        {wo.on && (
+          <Toggle on={wo.sms !== false} title={tr('As a text message')} note={tr('Sent by itself from the name above. Once the text has gone, the till does not ask to WhatsApp it as well.')}
+            onChange={(v) => setWo({ sms: v })} />
+        )}
+        {wo.on && (
+          <small className="dk-muted">{tr('On WhatsApp: with WhatsApp Business connected it goes by itself; otherwise the till shows what did not go by text, to send with one tap.')}</small>
+        )}
         {wo.on && (
           <div className="ts-guests-text">
             <textarea className="input" rows={5} maxLength={600} value={wo.message} onChange={(e) => setWo({ message: e.target.value })} aria-label={tr('The order message')} />

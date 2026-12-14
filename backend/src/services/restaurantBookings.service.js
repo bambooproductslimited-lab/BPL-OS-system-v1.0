@@ -87,8 +87,8 @@ async function tell(db, b, what, extra) {
   var digits = internationalNumber(b.phone);
   var out = { what: what, words: words, sent: false, whatsapp: null };
   if (!digits) return out;
-  if (sms().configured()) {
-    try { await sms().send({ to: '+' + digits, message: words, purpose: 'booking', refId: b.id }); out.sent = true; }
+  if (await require('./restaurantSms.service').ready(b.company_id)) {
+    try { await require('./restaurantSms.service').send(b.company_id, { to: '+' + digits, message: words, purpose: 'booking', refId: b.id }); out.sent = true; }
     catch (e) { out.error = e.message; }
   }
   if (!out.sent) out.whatsapp = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(words);
@@ -472,7 +472,7 @@ async function onlineCancel(token) {
 // many went.
 async function remindDue(now) {
   now = now || new Date();
-  if (!sms().configured()) return 0;
+  if (!sms().apiKeySet() && !sms().configured()) return 0;
   var companies = (await pool.query("SELECT company_id FROM restaurant_till_settings WHERE (settings -> 'bookings' ->> 'remind') = 'true'")).rows;
   var sent = 0;
   for (var i = 0; i < companies.length; i++) {

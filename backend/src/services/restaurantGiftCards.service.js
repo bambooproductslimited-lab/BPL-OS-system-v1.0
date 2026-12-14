@@ -109,7 +109,7 @@ async function send(token, id, p) {
   var co = (await pool.query('SELECT name FROM companies WHERE id = $1', [c.company_id])).rows[0];
   var words = wordsOf(c, co.name, linkOf(c.company_code, c.token));
   if (p.channel === 'sms') {
-    await require('./sms.service').send({ to: '+' + digits, message: words, purpose: 'gift_card', refId: c.id });
+    await require('./restaurantSms.service').send(c.company_id, { to: '+' + digits, message: words, purpose: 'gift_card', refId: c.id });
     return { sent: true, channel: 'sms' };
   }
   return { channel: 'whatsapp', url: 'https://wa.me/' + digits + '?text=' + encodeURIComponent(words) };
@@ -314,7 +314,7 @@ async function deliver(c) {
   var sent = { sms: false, email: false };
   var digits = c.to_phone ? internationalNumber(c.to_phone) : null;
   if (digits) {
-    try { await require('./sms.service').send({ to: '+' + digits, message: words, purpose: 'gift_card', refId: c.id }); sent.sms = true; } catch (e) { /* the buyer shares the link */ }
+    try { await require('./restaurantSms.service').send(c.company_id, { to: '+' + digits, message: words, purpose: 'gift_card', refId: c.id }); sent.sms = true; } catch (e) { /* the buyer shares the link */ }
   }
   var esc = mail().escapeHtml;
   function html(intro) {

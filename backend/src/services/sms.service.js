@@ -152,7 +152,11 @@ async function quietStaffAt(number) {
 // logMessage (what to keep in the log instead — sign-in codes are masked) }.
 async function send(opts) {
   await loadSender();
-  if (!configured()) fail('unavailable', config.sms.apiKey
+  // A restaurant's texts come from its own sender ID (Till settings), not
+  // the company's.
+  var own = opts.sender ? cleanSender(opts.sender) : null;
+  if (own && !config.sms.apiKey) fail('unavailable', 'Text messages aren\'t set up yet. An administrator adds MNOTIFY_API_KEY on the server (see Company settings → Text messages).');
+  if (!own && !configured()) fail('unavailable', config.sms.apiKey
     ? 'Text messages have no sender ID yet. An administrator chooses one in Company settings → Text messages.'
     : 'Text messages aren\'t set up yet. An administrator adds MNOTIFY_API_KEY on the server (see Company settings → Text messages).');
   var number = smsNumber(opts.to);
@@ -173,7 +177,7 @@ async function send(opts) {
     }
   }
 
-  var sender = senderId();
+  var sender = own || senderId();
   var r = await call('POST', '/api/sms/quick', {
     recipient: [number], sender: sender, message: message, is_schedule: false, schedule_date: ''
   });
@@ -182,7 +186,8 @@ async function send(opts) {
   var error = ok ? null : explain(r, sender);
   // What sending says about the sender ID, for the settings screen: refused,
   // or (the first time after a change) clearly working.
-  if (!ok && senderRefused(r)) await noteCheck(sender, 'refused', String((r.json || {}).message || ''));
+  if (own) { if (opts.onSenderCheck) { try { await opts.onSenderCheck(!ok && senderRefused(r) ? 'refused' : ok ? 'approved' : null, String((r.json || {}).message || '')); } catch (e) { /* noted next time */ } } }
+  else if (!ok && senderRefused(r)) await noteCheck(sender, 'refused', String((r.json || {}).message || ''));
   else if (ok && !(chosen.check && chosen.check.name === sender && chosen.check.state === 'approved')) await noteCheck(sender, 'approved', '');
   var row = (await pool.query(
     'INSERT INTO sms_messages (to_phone, message, purpose, ref_id, status, error, provider_ref, credits_used, sent_by) ' +
@@ -303,6 +308,30 @@ async function saveSender(ctx, p) {
   return status(ctx);
 }
 
+// The same two questions about any sender ID (a restaurant's own), with
+// nothing kept here: { state, said }.
+async function senderStatusOf(name) {
+  if (!config.sms.apiKey) fail('unavailable', 'Text messages aren\'t set up yet: an administrator adds MNOTIFY_API_KEY on the server.');
+  return senderState(await call('POST', '/api/senderid/status', { sender_name: cleanSender(name) }));
+}
+async function askApprovalOf(name, purpose) {
+  if (!config.sms.apiKey) fail('unavailable', 'Text messages aren\'t set up yet: an administrator adds MNOTIFY_API_KEY on the server.');
+  name = cleanSender(name);
+  purpose = String(purpose || '').trim().replace(/\s+/g, ' ');
+  if (purpose.length < 15) fail('invalid', 'Say what the texts are for, in a sentence: mNotify reads it before approving the sender ID.');
+  var r = await call('POST', '/api/senderid/register', { sender_name: name, purpose: purpose.slice(0, 300) });
+  var j = r.json || {};
+  var said = String(j.message || j.error || '').trim();
+  var accepted = !r.networkError && r.httpStatus < 400 && (j.status === 'success' || String(j.code) === '2000');
+  if (!accepted && !/already/i.test(said)) {
+    fail('unavailable', r.networkError ? r.networkError + ' Try again in a minute.'
+      : String(j.code) === '1004' || r.httpStatus === 401 ? explain(r) : 'mNotify didn\'t take the request for "' + name + '"' + (said ? ': ' + said : '.'));
+  }
+  var st = senderState(r);
+  return { state: st.state === 'unknown' ? 'pending' : st.state, said: said };
+}
+function apiKeySet() { return !!config.sms.apiKey; }
+
 function suggestedPurpose(company) {
   return 'Sign-in codes for staff, and payment reminders, booking and order updates for the customers of ' + company + '.';
 }
@@ -392,6 +421,6 @@ async function sendTest(ctx, phone) {
 module.exports = {
   configured: configured, send: send, balance: balance, smsNumber: smsNumber, messaging: messaging, autoSentToday: autoSentToday,
   status: status, saveSettings: saveSettings, sendTest: sendTest, AUTO_DAILY_LIMIT: AUTO_DAILY_LIMIT,
-  loadSender: loadSender, senderId: senderId, saveSender: saveSender, checkSender: checkSender, registerSender: registerSender,
+  loadSender: loadSender, senderId: senderId, cleanSender: cleanSender, senderStatusOf: senderStatusOf, askApprovalOf: askApprovalOf, apiKeySet: apiKeySet, saveSender: saveSender, checkSender: checkSender, registerSender: registerSender,
   setQuietStaff: setQuietStaff
 };

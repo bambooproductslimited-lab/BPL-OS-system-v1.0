@@ -61,11 +61,11 @@ test.before(async function () {
   token = (await pos.login(PIN, '10.9.8.1')).token;
   await pos.openDrawerSession(token, 100);
 });
-test.after(async function () { waOrders.setSenderForTests(null); await cleanup(); await pool.end(); });
+test.after(async function () { waOrders.setSenderForTests(null); waOrders.setSmsForTests(null); await cleanup(); await pool.end(); });
 
 test('allergy and barcodes start off; the order on WhatsApp starts on', async function () {
   var s = await access.settingsOf(company.id);
-  assert.deepEqual([s.allergyOn, s.barcodeOn, s.whatsappOrders.on, s.whatsappOrders.reminderMinutes], [false, false, true, 15]);
+  assert.deepEqual([s.allergyOn, s.barcodeOn, s.whatsappOrders.on, s.whatsappOrders.sms, s.whatsappOrders.reminderMinutes, s.smsSender], [false, false, true, true, 15, '']);
 });
 
 test('only staff clocked in are offered as waiters', async function () {
@@ -130,4 +130,44 @@ test('an order sent to the kitchen goes to the customer on WhatsApp, with a remi
   await setSettings({ whatsappOrders: { on: false } });
   var off = await pos.saveTab(token, { fulfillment: 'pickup', customerName: 'Zqw Yaw', customerPhone: '0244000333', items: [{ menuItemId: fish, qty: 1 }] });
   assert.equal(off.whatsapp, null);
+});
+
+test('the order goes as a text too, from the restaurant\'s own name, and nothing is left for the till', async function () {
+  await setSettings({ whatsappOrders: { on: true, sms: true, message: 'Hi {name}, order {number}:\n{items}\nTotal: {total}', reminderMinutes: 15, reminderMessage: 'Still cooking, {name}.' } });
+  await pool.query('DELETE FROM restaurant_wa_messages WHERE company_id = $1', [company.id]);
+  waOrders.setSenderForTests(null);
+  var texts = [];
+  waOrders.setSmsForTests(async function (to, body) { texts.push([to, body]); });
+  await pos.saveTab(token, { fulfillment: 'pickup', customerName: 'Zqw Ato', customerPhone: '0244000444', items: [{ menuItemId: fish, qty: 1 }] });
+  assert.deepEqual(await waOrders.outbox(token), [], 'texted: nothing waits on the till');
+  assert.equal(texts.length, 1);
+  assert.equal(texts[0][0], '+233244000444');
+  assert.match(texts[0][1], /^Hi Zqw, order #\d+:\n- 1× Zqw grilled fish\nTotal: GHS 120\.00$/, 'plain letters: a dash, not a bullet');
+  var row = (await pool.query("SELECT status, channel, sms_status FROM restaurant_wa_messages WHERE company_id = $1 AND kind = 'order'", [company.id])).rows[0];
+  assert.deepEqual(row, { status: 'sent', channel: 'sms', sms_status: 'sent' });
+
+  // The text fails: the message waits on the till, which can try the text again.
+  waOrders.setSmsForTests(async function () { throw new Error('No credit'); });
+  await pos.saveTab(token, { fulfillment: 'pickup', customerName: 'Zqw Ekow', customerPhone: '0244000555', items: [{ menuItemId: fish, qty: 1 }] });
+  var box = await waOrders.outbox(token);
+  assert.equal(box.length, 1);
+  assert.match(box[0].why, /The text did not go \(No credit\)/);
+  assert.equal(box[0].canText, true);
+  waOrders.setSmsForTests(async function (to, body) { texts.push([to, body]); });
+  assert.deepEqual(await waOrders.settle(token, box[0].id, { done: 'sms' }), { ok: true, channel: 'sms' });
+  assert.equal(texts.length, 2);
+  assert.equal((await waOrders.outbox(token)).length, 0);
+});
+
+test('the restaurant\'s name for texts: at most 11 letters, saved through the till settings', async function () {
+  var access2 = require('../src/services/restaurantTillAccess.service');
+  var base = await access2.settingsOf(company.id);
+  assert.throws(function () { access2.cleanSettings({ smsSender: 'Zqw Grill Restaurant' }, base); }, /at most 11 characters/);
+  var out = access2.cleanSettings({ smsSender: '  Zqw  Grill ' }, Object.assign({}, base, { smsSenderCheck: { name: 'Old', state: 'approved' } }));
+  assert.equal(out.smsSender, 'Zqw Grill');
+  assert.equal(out.smsSenderCheck, null, 'a new name is checked afresh');
+  var kept = access2.cleanSettings({ whatsappOrders: { on: true, sms: false, message: 'Line one\nLine two', reminderMinutes: 0 } }, base);
+  assert.equal(kept.whatsappOrders.message, 'Line one\nLine two', 'the message keeps its lines');
+  assert.equal(kept.whatsappOrders.sms, false);
+  assert.equal(await require('../src/services/restaurantSms.service').senderOf(company.id), null);
 });

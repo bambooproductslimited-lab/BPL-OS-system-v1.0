@@ -117,6 +117,8 @@ var DEFAULTS = {
   tips: front.DEFAULTS.tips,
   readyText: front.DEFAULTS.readyText,
   whatsappOrders: front.DEFAULTS.whatsappOrders,
+  smsSender: front.DEFAULTS.smsSender,
+  smsSenderCheck: front.DEFAULTS.smsSenderCheck,
   loyalty: front.DEFAULTS.loyalty,
   giftCards: front.DEFAULTS.giftCards,
   campaigns: front.DEFAULTS.campaigns,
@@ -380,7 +382,7 @@ function settingsOut(settings, staff, companyId, tables) {
     companyId: companyId, settings: settings, staff: staff, tables: tables || [],
     choices: { roles: ROLES, editableRoles: EDITABLE_ROLES, permissions: PERMISSIONS, managerCan: PERMISSIONS, paymentMethods: TILL_METHODS, currencies: CURRENCIES, idleMinutes: IDLE_CHOICES, fulfillments: FULFILLMENTS,
       // What the server has set up: Paystack's key (cards and Mobile Money paid by phone), texts (mNotify) and email.
-      paystack: require('../config').paystack.configured, sms: require('./sms.service').configured(), email: require('./mail.service').configured() }
+      paystack: require('../config').paystack.configured, sms: require('./sms.service').configured(), smsKey: require('./sms.service').apiKeySet(), smsCompanySender: require('./sms.service').senderId() || null, email: require('./mail.service').configured() }
   };
 }
 

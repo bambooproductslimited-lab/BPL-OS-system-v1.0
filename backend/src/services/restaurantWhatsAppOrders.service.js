@@ -14,10 +14,30 @@ var phone = require('../utils/phone');
 // who wrote to the business in the last day; anyone else needs an approved
 // template). Otherwise the message waits on the till, written, and the
 // cashier sends it with one tap (a wa.me link that opens WhatsApp with it).
+//
+// With `sms` on (the default) it goes as a text message too, from the
+// restaurant's own name (restaurantSms.service.js; migration 0242). A
+// customer who got the text has it: the till is not asked to WhatsApp it
+// as well. The till can also send a waiting one as a text.
 
 var LINK_ONLY = 'WhatsApp Business is not set up: send it from the till.';
 var fetchWa = null; // tests replace the WhatsApp sender
+var fetchSms = null; // and the text sender
 function setSenderForTests(f) { fetchWa = f; }
+function setSmsForTests(f) { fetchSms = f; }
+function rsms() { return require('./restaurantSms.service'); }
+
+// One text: { ok, error }; kept on the message.
+async function textIt(m) {
+  var error = '';
+  try {
+    if (fetchSms) await fetchSms(m.phone, rsms().plain(m.body));
+    else await rsms().send(m.company_id, { to: m.phone, message: rsms().plain(m.body), purpose: m.kind === 'order' ? 'order_sent' : 'order_reminder', refId: m.id });
+  } catch (e) { error = String(e.message || e).slice(0, 300); }
+  await pool.query('UPDATE restaurant_wa_messages SET sms_status = $2, sms_error = $3, sms_at = now() WHERE id = $1', [m.id, error ? 'failed' : 'sent', error]);
+  return { ok: !error, error: error };
+}
+function aboutIt(m) { return (m.ticket_number ? 'order #' + m.ticket_number + ' ' : 'the order ') + 'to ' + (m.name || m.phone); }
 
 function first(name) { return String(name || '').trim().split(/\s+/)[0] || 'there'; }
 function fill(message, v) {
@@ -77,9 +97,14 @@ async function sendDue(companyId) {
   var due = (await pool.query('SELECT * FROM restaurant_wa_messages WHERE ' + where + ' ORDER BY due_at LIMIT 50', args)).rows;
   var wa = require('./whatsapp.service');
   var configured = !!require('./whatsappAccess').get();
-  var out = { sent: 0, skipped: 0, toTill: 0 };
+  var out = { sent: 0, skipped: 0, toTill: 0, texted: 0 };
+  var textsOn = {};
   for (var i = 0; i < due.length; i++) {
     var m = due[i];
+    if (textsOn[m.company_id] === undefined) {
+      var wo = (await access.settingsOf(m.company_id)).whatsappOrders;
+      textsOn[m.company_id] = !!(wo && wo.sms) && (!!fetchSms || await rsms().ready(m.company_id));
+    }
     if (m.kind === 'reminder' && await allOut(m)) {
       await pool.query("UPDATE restaurant_wa_messages SET status = 'skipped', attempted_at = now(), error = 'The food was out of the kitchen by then.' WHERE id = $1", [m.id]);
       out.skipped++;
@@ -88,6 +113,15 @@ async function sendDue(companyId) {
     // Claimed once, whoever gets there first (the job or a till).
     var claimed = (await pool.query('UPDATE restaurant_wa_messages SET attempted_at = now() WHERE id = $1 AND attempted_at IS NULL RETURNING id', [m.id])).rows[0];
     if (!claimed) continue;
+    var texted = null;
+    if (textsOn[m.company_id]) {
+      texted = await textIt(m);
+      if (texted.ok) {
+        out.texted++;
+        await activity.log(pool, { companyId: m.company_id, employeeId: null, app: 'till', action: 'till.whatsapp',
+          summary: (m.kind === 'order' ? 'Texted ' : 'Texted a reminder about ') + aboutIt(m) + '.', refType: m.order_id ? 'order' : 'tab', refId: m.order_id || m.tab_id });
+      }
+    }
     var error = LINK_ONLY;
     if (configured || fetchWa) {
       try {
@@ -99,6 +133,13 @@ async function sendDue(companyId) {
         continue;
       } catch (e) { error = String(e.message || e).slice(0, 300); }
     }
+    // The text went: done, nothing for the till.
+    if (texted && texted.ok) {
+      await pool.query("UPDATE restaurant_wa_messages SET status = 'sent', channel = 'sms', sent_at = now(), error = $2 WHERE id = $1", [m.id, error]);
+      out.sent++;
+      continue;
+    }
+    if (texted) error = 'The text did not go (' + texted.error + ')';
     await pool.query('UPDATE restaurant_wa_messages SET error = $2 WHERE id = $1', [m.id, error]);
     out.toTill++;
   }
@@ -112,18 +153,29 @@ function waLink(m) { return 'https://wa.me/' + m.phone.replace(/\D/g, '') + '?te
 async function outbox(token) {
   var session = await access.need(token, 'till');
   try { await sendDue(session.posCompanyId); } catch (e) { /* listed as they are */ }
+  var texts = !!fetchSms || await rsms().ready(session.posCompanyId);
   var rows = (await pool.query(
     "SELECT * FROM restaurant_wa_messages WHERE company_id = $1 AND status = 'pending' AND attempted_at IS NOT NULL AND due_at > now() - interval '12 hours' ORDER BY due_at",
     [session.posCompanyId])).rows;
   return rows.map(function (m) {
-    return { id: m.id, kind: m.kind, name: m.name, phone: m.phone, number: m.ticket_number, dueAt: m.due_at, body: m.body, url: waLink(m), why: m.error || '' };
+    return { id: m.id, kind: m.kind, name: m.name, phone: m.phone, number: m.ticket_number, dueAt: m.due_at, body: m.body, url: waLink(m), why: m.error || '', canText: texts };
   });
 }
 
-// POST /api/pos/whatsapp/:id { done: 'sent' | 'skipped' } — the cashier
-// sent it from WhatsApp (or chose not to).
+// POST /api/pos/whatsapp/:id { done: 'sent' | 'skipped' | 'sms' } — the
+// cashier sent it from WhatsApp (or chose not to), or sends it as a text now.
 async function settle(token, id, p) {
   var session = await access.need(token, 'till');
+  if (p && p.done === 'sms') {
+    var w = (await pool.query("SELECT * FROM restaurant_wa_messages WHERE id = $1 AND company_id = $2 AND status = 'pending'", [id, session.posCompanyId])).rows[0];
+    if (!w) fail('notfound', 'That message was sent or put aside already.');
+    var t = await textIt(w);
+    if (!t.ok) fail('unavailable', 'The text did not go: ' + t.error);
+    await pool.query("UPDATE restaurant_wa_messages SET status = 'sent', channel = 'sms', sent_at = now(), sent_by = $2 WHERE id = $1 AND status = 'pending'", [w.id, session.posEmployeeId || null]);
+    await activity.log(pool, { companyId: w.company_id, employeeId: session.posEmployeeId || null, app: 'till', action: 'till.whatsapp',
+      summary: (w.kind === 'order' ? 'Texted ' : 'Texted a reminder about ') + aboutIt(w) + '.', refType: w.order_id ? 'order' : 'tab', refId: w.order_id || w.tab_id });
+    return { ok: true, channel: 'sms' };
+  }
   var status = p && p.done === 'skipped' ? 'skipped' : 'sent';
   var m = (await pool.query(
     "UPDATE restaurant_wa_messages SET status = $3, channel = CASE WHEN $3 = 'sent' THEN 'link' ELSE channel END, sent_at = CASE WHEN $3 = 'sent' THEN now() ELSE sent_at END, sent_by = $4 " +
@@ -135,4 +187,4 @@ async function settle(token, id, p) {
   return { ok: true };
 }
 
-module.exports = { queue: queue, sendDue: sendDue, outbox: outbox, settle: settle, setSenderForTests: setSenderForTests, fill: fill };
+module.exports = { queue: queue, sendDue: sendDue, outbox: outbox, settle: settle, setSenderForTests: setSenderForTests, setSmsForTests: setSmsForTests, fill: fill };

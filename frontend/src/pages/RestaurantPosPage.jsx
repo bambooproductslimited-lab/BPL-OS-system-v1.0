@@ -798,7 +798,10 @@ export default function RestaurantPosPage() {
   async function settleWa(m, done) {
     if (done === 'sent' && m.url) window.open(m.url, '_blank', 'noopener');
     setWaOut((l) => l.filter((x) => x.id !== m.id));
-    try { await posFetch('POST', '/pos/whatsapp/' + m.id, session.token, { done }); } catch { /* shown again on the next look */ }
+    try {
+      await posFetch('POST', '/pos/whatsapp/' + m.id, session.token, { done });
+      if (done === 'sms') setToast(tr('Texted to {name}.', { name: m.name || m.phone }));
+    } catch (e) { if (done === 'sms') setToast(e.message); }
     loadWa();
   }
   // A booking or a guest from the waitlist seated: their order starts at their table.
@@ -3094,7 +3097,7 @@ export default function RestaurantPosPage() {
         <div className="dialog-backdrop" onClick={() => setWaOpen(false)}>
           <div className="dialog pos-picker-dialog pos-wa-dialog" onClick={(e) => e.stopPropagation()}>
             <h2>{tr('WhatsApp to customers')}</h2>
-            <p className="dk-muted tl-small">{tr('The order when it goes to the kitchen, then a reminder. Tap Send: WhatsApp opens with the message written, press send there.')}</p>
+            <p className="dk-muted tl-small">{tr('What could not go by itself: the order when it went to the kitchen, then a reminder. Send on WhatsApp opens WhatsApp with the message written; press send there.')}</p>
             <div className="pos-wa-list">
               {waOut.map((m) => (
                 <div key={m.id} className="pos-wa-row">
@@ -3103,8 +3106,10 @@ export default function RestaurantPosPage() {
                     <span className={'pos-wa-kind is-' + m.kind}>{m.kind === 'reminder' ? tr('Reminder') : tr('Order')}{m.number ? ' #' + m.number : ''}</span>
                   </div>
                   <pre className="pos-wa-body">{m.body}</pre>
+                  {m.why && m.why.indexOf('The text did not go') === 0 && <small className="pos-wa-why">{m.why}</small>}
                   <div className="pos-wa-actions">
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => settleWa(m, 'skipped')}>{tr('Skip')}</button>
+                    {m.canText && <button type="button" className="btn btn-secondary btn-sm" onClick={() => settleWa(m, 'sms')}>{tr('Send as a text')}</button>}
                     <button type="button" className="btn btn-primary btn-sm" disabled={!m.url} onClick={() => settleWa(m, 'sent')}>{tr('Send on WhatsApp')}</button>
                   </div>
                 </div>

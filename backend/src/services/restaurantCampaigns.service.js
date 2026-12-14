@@ -108,8 +108,8 @@ async function deliver(c, g, co, way, settings) {
   var status = 'sent', error = '', to = way === 'sms' ? g.phone : g.email;
   try {
     if (way === 'sms') {
-      if (!sms().configured()) { status = 'skipped'; error = 'Texts are not set up on the server (mNotify).'; }
-      else await sms().send({ to: g.phone, message: words + ' ' + stopLine(link, 'sms'), purpose: 'marketing', refId: c.id });
+      if (!(await require('./restaurantSms.service').ready(c.company_id))) { status = 'skipped'; error = 'Texts are not set up on the server (mNotify).'; }
+      else await require('./restaurantSms.service').send(c.company_id, { to: g.phone, message: words + ' ' + stopLine(link, 'sms'), purpose: 'marketing', refId: c.id });
     } else {
       if (!mail().configured()) { status = 'skipped'; error = 'Email is not set up on the server.'; }
       else {

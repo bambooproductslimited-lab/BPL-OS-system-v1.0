@@ -134,8 +134,8 @@ async function tell(db, e, what) {
   var digits = internationalNumber(e.phone);
   var out = { what: what, words: words, sent: false, whatsapp: null };
   if (!digits) return out;
-  if (sms().configured()) {
-    try { await sms().send({ to: '+' + digits, message: words, purpose: 'event', refId: e.id }); out.sent = true; } catch (err) { out.error = err.message; }
+  if (await require('./restaurantSms.service').ready(e.company_id)) {
+    try { await require('./restaurantSms.service').send(e.company_id, { to: '+' + digits, message: words, purpose: 'event', refId: e.id }); out.sent = true; } catch (err) { out.error = err.message; }
   }
   if (!out.sent) out.whatsapp = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(words);
   await db.query('UPDATE restaurant_events SET texted = texted || $2::jsonb WHERE id = $1', [e.id, JSON.stringify([{ what: what, channel: out.sent ? 'sms' : 'whatsapp', at: new Date().toISOString() }])]);

@@ -539,10 +539,9 @@ async function readyText(companyId, ticketId) {
   var digits = require('../utils/phone').internationalNumber(t.customer_phone);
   if (!digits) return null;
   var words = fillIn(settings.message, t, t.company_name);
-  var sms = require('./sms.service');
   var out = { channel: 'whatsapp', to: '+' + digits, at: new Date().toISOString() };
-  if (sms.configured()) {
-    try { await sms.send({ to: '+' + digits, message: words, purpose: 'order_ready', refId: t.id }); out = { channel: 'sms', to: '+' + digits, at: out.at, status: 'sent' }; }
+  if (await require('./restaurantSms.service').ready(companyId)) {
+    try { await require('./restaurantSms.service').send(companyId, { to: '+' + digits, message: words, purpose: 'order_ready', refId: t.id }); out = { channel: 'sms', to: '+' + digits, at: out.at, status: 'sent' }; }
     catch (e) { out.error = String(e.message).slice(0, 200); }
   }
   if (out.channel === 'whatsapp') out.url = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(words);

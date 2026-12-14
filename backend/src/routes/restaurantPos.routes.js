@@ -46,6 +46,10 @@ router.post('/settings/open', posAuth, async function (req, res, next) {
 router.put('/settings', posAuth, async function (req, res, next) {
   try { res.json(await access.saveSettings(req.posToken, req.body, req.ip)); } catch (e) { next(e); }
 });
+// The restaurant's own name on its texts: checked with mNotify, or sent for approval.
+router.post('/settings/sms-sender', posAuth, async function (req, res, next) {
+  try { res.json(await require('../services/restaurantSms.service').senderCheck(req.posToken, req.body, req.ip)); } catch (e) { next(e); }
+});
 // Customers' VIP and IOU accounts, what happened on the till and the
 // kitchen screen, and the sales — for a manager, with their PIN in the body.
 router.post('/settings/customers', posAuth, async function (req, res, next) {

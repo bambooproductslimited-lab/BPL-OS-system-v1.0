@@ -1316,7 +1316,7 @@ async function sendReceipt(token, orderId, p, ip) {
   var by = await personName(pool, session.posEmployeeId);
   var out = { channel: channel, link: link };
   if (channel === 'sms') {
-    await require('./sms.service').send({ to: '+' + digits, message: msgText, purpose: 'receipt', refId: o.id });
+    await require('./restaurantSms.service').send(o.company_id, { to: '+' + digits, message: msgText, purpose: 'receipt', refId: o.id });
     out.sent = true;
   } else {
     out.url = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(msgText);

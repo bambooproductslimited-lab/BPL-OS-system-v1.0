@@ -225,6 +225,14 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
       take(d); setFlash(tr('Saved. The till follows the new settings straight away.')); onSaved();
     } catch (err) { fail(err); } finally { setBusy(false); }
   }
+  // The restaurant's name on its texts: where it stands with mNotify, or ask
+  // mNotify to approve it. Kept on both the saved settings and the draft.
+  async function senderCheck(ask, purpose) {
+    const check = await posFetch('POST', '/pos/settings/sms-sender', token, { managerPin: pin || undefined, ask, purpose });
+    setData((d) => ({ ...d, settings: { ...d.settings, smsSenderCheck: check } }));
+    setDraft((d) => ({ ...d, smsSenderCheck: check }));
+    return check;
+  }
   function close() {
     if (dirty && !window.confirm(tr('Close without saving your changes?'))) return;
     onClose();
@@ -437,7 +445,8 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
             {tab === 'timecards' && <TimecardsTab token={token} pin={pin} onFail={fail} />}
             {tab === 'closeday' && <CloseDayTab token={token} pin={pin} draft={draft} set={set} onFail={fail} />}
             {tab === 'service' && <ServiceSettings draft={draft} set={set} categories={data.categories} />}
-            {tab === 'guests' && <GuestSettings draft={draft} set={set} companyName={companyName} paystackReady={!!data.choices.paystack} />}
+            {tab === 'guests' && <GuestSettings draft={draft} set={set} companyName={companyName} paystackReady={!!data.choices.paystack}
+              sms={{ key: !!data.choices.smsKey, company: data.choices.smsCompanySender || '', saved: data.settings.smsSender || '', check: senderCheck }} />}
 
             {tab === 'receipts' && (
               <section className="ts-sec ts-receipt-sec">
