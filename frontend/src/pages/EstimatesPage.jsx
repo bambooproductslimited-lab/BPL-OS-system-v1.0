@@ -8,6 +8,7 @@ import DocWizard from '../components/DocWizard';
 import CustomerPicker from '../components/CustomerPicker';
 import { useLeadsToPick, withCustomer } from '../lib/contacts';
 import DocPreview from '../components/DocPreview';
+import { ALL_PAY, payMethodsOf, payShown } from '../lib/payMethods';
 import ContactButtons from '../components/ContactButtons';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
 import RowMenu from '../components/RowMenu';
@@ -102,6 +103,11 @@ export default function EstimatesPage() {
   // Its taxes by name — VAT, NHIL, GETFund — each a line on the document.
   const [docTaxComponents, setDocTaxComponents] = useState([]);
   const [paymentSchedule, setPaymentSchedule] = useState([]);
+  // The ways of paying it shows (lib/payMethods.js), those set up, and the
+  // account details for the preview (Billing settings → How clients pay).
+  const [payMethods, setPayMethods] = useState(ALL_PAY);
+  const [paySetUp, setPaySetUp] = useState(null);
+  const [bankDetails, setBankDetails] = useState(null);
   const [dialogError, setDialogError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState(null);
@@ -133,6 +139,7 @@ export default function EstimatesPage() {
     } finally {
       setLoading(false);
     }
+    api.get('/invoices/bank-details').then((r) => { setBankDetails(r.bankDetails || null); setPaySetUp(r.payMethods || null); }).catch(() => {});
     try {
       const settings = await api.get('/settings');
       if (settings.commercial && settings.commercial.currencies) setCurrencies(settings.commercial.currencies);
@@ -155,6 +162,7 @@ export default function EstimatesPage() {
     setDocTaxRate(0);
     setDocTaxComponents([]);
     setPaymentSchedule([]);
+    setPayMethods(ALL_PAY);
     setDialogOpen(true);
   }
   function openEdit(es) {
@@ -165,6 +173,7 @@ export default function EstimatesPage() {
     setDocDiscount(es.discount || { value: 0, type: 'fixed' });
     setDocTaxRate(es.taxRate || 0);
     setDocTaxComponents(es.taxComponents || []);
+    setPayMethods(payMethodsOf(es, 'estimate'));
     setPaymentSchedule((es.paymentSchedule || []).map((r) => ({ label: r.label, type: r.type, value: r.value, dueDate: r.dueDate || '' })));
     setDetail(null);
     setDialogOpen(true);
@@ -176,7 +185,7 @@ export default function EstimatesPage() {
     try {
       const payload = {
         customerId: form.customerId, items, validUntil: form.validUntil, internalNotes: form.internalNotes, clientNotes: form.clientNotes,
-        currency: form.currency || undefined, discount: docDiscount, taxRate: docTaxRate, taxComponents: docTaxComponents, paymentSchedule
+        currency: form.currency || undefined, discount: docDiscount, taxRate: docTaxRate, taxComponents: docTaxComponents, paymentSchedule, payMethods
       };
       if (editId) await api.put('/estimates/' + editId, payload);
       else await api.post('/estimates', payload);
@@ -470,6 +479,7 @@ export default function EstimatesPage() {
       {dialogOpen && (
         <DocWizard
           title={editId ? tr('Edit estimate') : tr('New estimate')} docKind="estimate"
+          bankDetails={bankDetails} paySetUp={paySetUp} payMethods={payMethods} onPayMethodsChange={setPayMethods}
           detailsSlot={
             <div className="estimates-dialog-fields">
               <div className="field">
@@ -547,6 +557,7 @@ export default function EstimatesPage() {
           termsLabel={docTr('Terms & conditions')}
           termsValue={previewEs.terms}
           paymentSchedule={formatPaymentSchedule(previewEs.paymentSchedule, previewEs.currency)}
+          bankDetails={payShown(bankDetails, payMethodsOf(previewEs, 'estimate'))}
           onClose={() => setPreviewEs(null)}
         />
       )}

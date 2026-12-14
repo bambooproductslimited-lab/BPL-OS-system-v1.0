@@ -179,7 +179,7 @@ async function documentView(documentType, documentId) {
     documentId: d.id, companyId: d.company_id || null, bankInstructions: d.bank_instructions || '',
     // The account to pay into, in a box at the foot of an invoice — on the
     // page behind the link too, where the customer most needs it.
-    bankDetails: share.document_type === 'invoice' ? await require('./commercialSettings.service').bankDetailsFor(d.company_id) : null,
+    bankDetails: await require('./commercialSettings.service').bankDetailsFor(d.company_id, d.pay_methods || null, share.document_type),
     documentType: share.document_type, docNo: docNo, title: d.title || '', status: d.status, currency: d.currency,
     dateValue: dateValue, validUntil: d.valid_until || null, dueDate: d.due_date || null,
     items: items, subtotal: Number(d.subtotal), discountTotal: Number(d.discount_total), taxTotal: Number(d.tax_total), grandTotal: Number(d.grand_total),

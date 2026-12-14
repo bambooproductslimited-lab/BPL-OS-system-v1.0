@@ -428,7 +428,7 @@ async function documentPdf(documentType, documentId) {
   section(doc, 'Notes', v.notes);
   section(doc, 'Terms', v.terms);
   answered(doc, v.answer);
-  if (isInvoice) bankBox(doc, v.bankDetails);
+  bankBox(doc, v.bankDetails);
   footer(doc, lh.name + ' · ' + docLabel);
   doc.end();
   return {

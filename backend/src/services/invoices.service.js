@@ -4,6 +4,7 @@ var { fail } = require('../utils/errors');
 var { V } = require('../utils/validate');
 var { audit } = require('../utils/audit');
 var { buildLineItems, computeDocTotals, nextDocNumber, addDays, todayISO, insertLineItems, loadLineItems, resolveCurrency, buildPaymentSchedule, bplScopeClause, docTaxOf } = require('../utils/documents');
+var documents = require('../utils/documents');
 
 // Every payment recorded against an invoice, oldest first — the receipt
 // history that belongs on the document itself. A customer holding an invoice
@@ -50,6 +51,7 @@ async function rowToInvoice(db, r, extra) {
     poReference: r.po_reference, bankInstructions: r.bank_instructions, status: r.status, issuedAt: r.issued_at, dueDate: r.due_date, paidAt: r.paid_at,
     viewedAt: r.viewed_at || null, seriesId: r.series_id || null, seriesPeriod: r.series_period || null,
     notes: r.notes, terms: r.terms, discount: { value: Number(r.discount_value), type: r.discount_type }, taxRate: Number(r.tax_rate), taxComponents: r.tax_components || [], paymentSchedule: r.payment_schedule || [],
+    payMethods: r.pay_methods || null,
     payments: payments, paymentHistory: history
   }, extra || {}, { payments: payments, paymentHistory: history });
 }
@@ -164,6 +166,8 @@ async function createFromQuotation(ctx, quotationId, poReference) {
       [invoiceNo, q.id, q.customer_id, q.subtotal, q.discount_total, q.tax_total, q.grand_total, todayISO(), addDays(todayISO(), commercial.templates.invoiceDueDays), (poReference || '').trim(), (commercial.paymentDetails.instructions || ''), q.currency, q.notes, q.terms, q.discount_value, q.discount_type, q.tax_rate, JSON.stringify(q.payment_schedule || []), JSON.stringify(q.tax_components || [])]
     );
     var i = res.rows[0];
+    // The quotation's ways of paying, else what the request chose.
+    await documents.savePayMethods(client, 'invoices', i.id, q.pay_methods ? { payMethods: q.pay_methods } : {});
     await insertLineItems(client, 'invoice', i.id, items);
     // What it sells leaves stock now (inventorySales.service.js).
     await inventorySales.takeForInvoice(client, ctx, i);
@@ -215,6 +219,7 @@ async function createManual(ctx, p, opts) {
         opts.seriesId || null, opts.seriesPeriod || null, JSON.stringify(tax.components)]
     );
     var i = res.rows[0];
+    await documents.savePayMethods(client, 'invoices', i.id, p);
     await insertLineItems(client, 'invoice', i.id, items);
     // What it sells leaves stock now (inventorySales.service.js).
     await inventorySales.takeForInvoice(client, ctx, i);
@@ -317,6 +322,10 @@ async function update(ctx, id, p) {
 
   var res = await pool.query('UPDATE invoices SET due_date = $1, po_reference = $2, notes = $3, terms = $4, payment_schedule = $5 WHERE id = $6 RETURNING *', [dueDate, poReference, notes, terms, JSON.stringify(paymentSchedule), id]);
   var i = res.rows[0];
+  if (documents.payMethodsOf(p) !== undefined) {
+    await documents.savePayMethods(pool, 'invoices', i.id, p);
+    i = (await pool.query('SELECT * FROM invoices WHERE id = $1', [i.id])).rows[0];
+  }
   await audit(pool, ctx, 'invoice.update', 'invoice', i.id, 'Updated ' + i.invoice_no + '.');
   return rowToInvoice(pool, i);
 }
@@ -509,8 +518,9 @@ async function markPaid(ctx, id) {
 // The bank account box at the foot of Bamboo Products' invoices, for the
 // invoice preview and the new-invoice preview (commercialSettings.bankDetailsFor).
 async function bankDetails(ctx) {
-  if (!ctx.can('invoice.read')) fail('forbidden', 'Your role does not allow this action (invoice.read).');
-  return { bankDetails: await require('./commercialSettings.service').bankDetailsFor(null) };
+  if (!ctx.can('invoice.read') && !ctx.can('quotation.manage')) fail('forbidden', 'Your role does not allow this action (invoice.read).');
+  var cs = require('./commercialSettings.service');
+  return { bankDetails: await cs.bankDetailsFor(null), payMethods: await cs.payMethodsSetUp() };
 }
 
 module.exports = {

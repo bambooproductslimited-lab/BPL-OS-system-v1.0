@@ -253,7 +253,7 @@ export default function SharePage() {
             <p className="doc-preview-terms-body">{doc.terms}</p>
           </div>
         )}
-        {isInvoice && <InvoiceBankBox details={doc.bankDetails} />}
+        <InvoiceBankBox details={doc.bankDetails} />
         {doc.answer && doc.answer.action === 'approved' && (
           <div className="doc-preview-notes share-approved">
             <div className="doc-preview-notes-label">{docTr('Approved online')}</div>

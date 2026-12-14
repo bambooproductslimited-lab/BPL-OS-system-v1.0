@@ -19872,4 +19872,5 @@ export default {
   "mNotify refused it: texts are not going": "mNotify l'a refusé : les SMS ne partent pas",
   "Not yet asked for on mNotify": "Pas encore demandé sur mNotify",
   "mNotify did not say": "mNotify n'a rien indiqué",
+  "Ways to pay shown on it": "Moyens de paiement affichés",
 };

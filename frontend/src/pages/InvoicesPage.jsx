@@ -8,6 +8,8 @@ import DocWizard from '../components/DocWizard';
 import CustomerPicker from '../components/CustomerPicker';
 import { useLeadsToPick, withCustomer } from '../lib/contacts';
 import DocPreview from '../components/DocPreview';
+import PayMethodsSwitch from '../components/PayMethodsSwitch';
+import { ALL_PAY, payMethodsOf, payShown } from '../lib/payMethods';
 import ContactButtons from '../components/ContactButtons';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
 import RowMenu from '../components/RowMenu';
@@ -118,6 +120,9 @@ export default function InvoicesPage() {
   // Its taxes by name — VAT, NHIL, GETFund — each a line on the document.
   const [docTaxComponents, setDocTaxComponents] = useState([]);
   const [paymentSchedule, setPaymentSchedule] = useState([]);
+  // The ways of paying it shows (lib/payMethods.js), and those set up.
+  const [payMethods, setPayMethods] = useState(ALL_PAY);
+  const [paySetUp, setPaySetUp] = useState(null);
   const [dialogError, setDialogError] = useState(null);
   // The customer whose credit limit this invoice goes over, once told:
   // pressing Create again raises it anyway (statements.service.js).
@@ -177,7 +182,7 @@ export default function InvoicesPage() {
     } finally {
       setLoading(false);
     }
-    api.get('/invoices/bank-details').then((r) => setBankDetails(r.bankDetails || null)).catch(() => setBankDetails(null));
+    api.get('/invoices/bank-details').then((r) => { setBankDetails(r.bankDetails || null); setPaySetUp(r.payMethods || null); }).catch(() => setBankDetails(null));
     try {
       const settings = await api.get('/settings');
       if (settings.commercial && settings.commercial.currencies) setCurrencies(settings.commercial.currencies);
@@ -203,6 +208,7 @@ export default function InvoicesPage() {
     setDocTaxRate(0);
     setDocTaxComponents([]);
     setPaymentSchedule([]);
+    setPayMethods(ALL_PAY);
     setOverCreditFor(null);
     setDialogOpen(true);
   }
@@ -212,7 +218,7 @@ export default function InvoicesPage() {
     try {
       const made = await api.post('/invoices', {
         customerId: form.customerId, items, dueDate: form.dueDate, poReference: form.poReference, notes: form.notes,
-        currency: form.currency || undefined, discount: docDiscount, taxRate: docTaxRate, taxComponents: docTaxComponents, paymentSchedule,
+        currency: form.currency || undefined, discount: docDiscount, taxRate: docTaxRate, taxComponents: docTaxComponents, paymentSchedule, payMethods,
         overCreditOk: overCreditFor === form.customerId || undefined
       });
       // Say what left stock with it (backend inventorySales.service.js).
@@ -299,7 +305,7 @@ export default function InvoicesPage() {
   function openEdit(inv) {
     setEditError(null);
     setEditTarget(inv);
-    setEditForm({ dueDate: inv.dueDate || '', poReference: inv.poReference || '' });
+    setEditForm({ dueDate: inv.dueDate || '', poReference: inv.poReference || '', payMethods: payMethodsOf(inv, 'invoice') });
   }
   async function submitEdit(e) {
     e.preventDefault();
@@ -628,6 +634,7 @@ export default function InvoicesPage() {
       {dialogOpen && (
         <DocWizard
           title={tr('New invoice')} docKind="invoice" bankDetails={bankDetails}
+          paySetUp={paySetUp} payMethods={payMethods} onPayMethodsChange={setPayMethods}
           detailsSlot={
             <div className="invoices-dialog-fields">
               <div className="field">
@@ -743,6 +750,7 @@ export default function InvoicesPage() {
                 <input id="ivedit-po" className="input" value={editForm.poReference} onChange={(e) => setEditForm({ ...editForm, poReference: e.target.value })} />
               </div>
             </div>
+            <PayMethodsSwitch setUp={paySetUp} value={editForm.payMethods} onChange={(v) => setEditForm({ ...editForm, payMethods: v })} />
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setEditTarget(null)}>{tr('Cancel')}</button>
               <button type="submit" className="btn btn-primary" disabled={editSaving}>{tr('Save changes')}</button>
@@ -792,7 +800,7 @@ export default function InvoicesPage() {
           notesLabel={docTr('Payment instructions')}
           notesValue={previewInv.bankInstructions}
           paymentSchedule={formatPaymentSchedule(previewInv.paymentSchedule, previewInv.currency)}
-          bankDetails={bankDetails}
+          bankDetails={payShown(bankDetails, payMethodsOf(previewInv, 'invoice'))}
           onClose={() => setPreviewInv(null)}
         />
       )}

@@ -69,7 +69,13 @@ async function save(ctx, p) {
 // Only what is filled in; null when there is no account number or mobile
 // money number to pay to.
 var BANK_FIELDS = ['accountName', 'accountType', 'accountNumber', 'bankName', 'branch', 'bankAddress', 'swift', 'sortCode', 'momoProvider', 'momoName', 'momoNumber', 'momoBranch'];
-async function bankDetailsFor(companyId) {
+// methods: the document's own choice ({ bank, momo }, migration 0243);
+// null: as before, everything for an invoice (kind 'invoice' or none) and
+// nothing for a quotation or an estimate.
+var BANK_ONLY = ['accountName', 'accountType', 'accountNumber', 'bankName', 'branch', 'bankAddress', 'swift', 'sortCode'];
+var MOMO_ONLY = ['momoProvider', 'momoName', 'momoNumber', 'momoBranch'];
+async function bankDetailsFor(companyId, methods, kind) {
+  if (!methods && kind && kind !== 'invoice') return null;
   if (companyId) {
     var co = (await pool.query('SELECT code FROM companies WHERE id = $1', [companyId])).rows[0];
     if (co && co.code !== 'BPL') return null;
@@ -78,7 +84,15 @@ async function bankDetailsFor(companyId) {
   var pd = ((row && row.commercial) || {}).paymentDetails || {};
   var out = {};
   BANK_FIELDS.forEach(function (k) { var v = String(pd[k] == null ? '' : pd[k]).trim(); if (v) out[k] = v; });
+  if (methods && methods.bank === false) BANK_ONLY.forEach(function (k) { delete out[k]; });
+  if (methods && methods.momo === false) MOMO_ONLY.forEach(function (k) { delete out[k]; });
   return out.accountNumber || out.momoNumber ? out : null;
+}
+
+// Which ways of paying are set up, for the document editors' switches.
+async function payMethodsSetUp() {
+  var all = await bankDetailsFor(null, null, 'invoice');
+  return { bank: !!(all && all.accountNumber), momo: !!(all && all.momoNumber), bankName: (all && all.bankName) || '', momoProvider: (all && all.momoProvider) || '' };
 }
 
 // The taxes set up here, for whoever makes quotations, estimates and
@@ -129,4 +143,4 @@ async function removeTaxRate(ctx, id) {
   return true;
 }
 
-module.exports = { get: get, save: save, taxRates: taxRates, addTaxRate: addTaxRate, removeTaxRate: removeTaxRate, bankDetailsFor: bankDetailsFor };
+module.exports = { get: get, save: save, taxRates: taxRates, addTaxRate: addTaxRate, removeTaxRate: removeTaxRate, bankDetailsFor: bankDetailsFor, payMethodsSetUp: payMethodsSetUp };

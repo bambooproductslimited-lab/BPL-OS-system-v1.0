@@ -230,7 +230,24 @@ async function loadLineItems(db, documentType, documentId) {
   });
 }
 
+// The ways of paying a document shows (migration 0243; Billing settings →
+// How clients pay): { bank, momo } from a request, or undefined when it
+// says nothing (the document keeps what it had).
+function payMethodsOf(p) {
+  if (!p || p.payMethods === undefined) return undefined;
+  if (p.payMethods === null) return null;
+  var m = p.payMethods || {};
+  return { bank: m.bank !== false, momo: m.momo !== false };
+}
+async function savePayMethods(db, table, id, p) {
+  var m = payMethodsOf(p);
+  if (m === undefined) return;
+  if (['invoices', 'quotations', 'estimates'].indexOf(table) < 0) throw new Error('No ways of paying on ' + table);
+  await db.query('UPDATE ' + table + ' SET pay_methods = $2 WHERE id = $1', [id, m ? JSON.stringify(m) : null]);
+}
+
 module.exports = {
+  payMethodsOf: payMethodsOf, savePayMethods: savePayMethods,
   buildLineItems: buildLineItems, computeDocTotals: computeDocTotals, nextDocNumber: nextDocNumber, addDays: addDays,
   todayISO: todayISO, insertLineItems: insertLineItems, loadLineItems: loadLineItems, resolveCurrency: resolveCurrency,
   buildPaymentSchedule: buildPaymentSchedule, roundMoney: roundMoney, bplScopeClause: bplScopeClause,

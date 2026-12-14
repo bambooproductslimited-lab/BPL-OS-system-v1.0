@@ -3,6 +3,7 @@ var { fail } = require('../utils/errors');
 var { V } = require('../utils/validate');
 var { audit } = require('../utils/audit');
 var { buildLineItems, computeDocTotals, nextDocNumber, addDays, todayISO, insertLineItems, loadLineItems, resolveCurrency, buildPaymentSchedule, bplScopeClause, docTaxOf } = require('../utils/documents');
+var documents = require('../utils/documents');
 
 async function rowToEstimate(db, r, extra) {
   var items = await loadLineItems(db, 'estimate', r.id);
@@ -13,7 +14,8 @@ async function rowToEstimate(db, r, extra) {
     internalNotes: r.internal_notes, clientNotes: r.client_notes, terms: r.terms,
     clientAnswer: r.client_answer || null, clientAnsweredAt: r.client_answered_at || null, viewedAt: r.viewed_at || null,
     source: r.source || 'manual', squareNo: r.external_id && r.external_id.indexOf('square-estimate:') === 0 ? r.external_id.slice(16) : null,
-    discount: { value: Number(r.discount_value), type: r.discount_type }, taxRate: Number(r.tax_rate), taxComponents: r.tax_components || [], paymentSchedule: r.payment_schedule || []
+    discount: { value: Number(r.discount_value), type: r.discount_type }, taxRate: Number(r.tax_rate), taxComponents: r.tax_components || [], paymentSchedule: r.payment_schedule || [],
+    payMethods: r.pay_methods || null
   }, extra || {});
 }
 
@@ -70,6 +72,7 @@ async function create(ctx, p) {
       [estimateNo, cust.id, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal, ctx.employee.id, validUntil, (p.internalNotes || '').trim(), (p.clientNotes || '').trim(), p.terms || commercial.templates.termsAndConditions, currency, docDiscountValue, docDiscountType, docTaxRate, JSON.stringify(paymentSchedule), JSON.stringify(tax.components)]
     );
     var es = res.rows[0];
+    await documents.savePayMethods(client, 'estimates', es.id, p);
     await insertLineItems(client, 'estimate', es.id, items);
     await audit(client, ctx, 'estimate.create', 'estimate', es.id, 'Created ' + es.estimate_no + ' for ' + cust.name + ' (' + currency + ' ' + totals.grandTotal.toLocaleString() + ').');
     return es.id;
@@ -147,6 +150,7 @@ async function update(ctx, id, p) {
       'UPDATE estimates SET customer_id = $1, subtotal = $2, discount_total = $3, tax_total = $4, grand_total = $5, valid_until = $6, internal_notes = $7, client_notes = $8, currency = $9, discount_value = $10, discount_type = $11, tax_rate = $12, payment_schedule = $13, tax_components = $15 WHERE id = $14',
       [p.customerId, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal, validUntil, (p.internalNotes || '').trim(), (p.clientNotes || '').trim(), currency, docDiscountValue, docDiscountType, docTaxRate, JSON.stringify(paymentSchedule), id, JSON.stringify(tax.components)]
     );
+    await documents.savePayMethods(client, 'estimates', id, p);
     await client.query('DELETE FROM document_line_items WHERE document_type = $1 AND document_id = $2', ['estimate', id]);
     await insertLineItems(client, 'estimate', id, items);
     await audit(client, ctx, 'estimate.update', 'estimate', id, 'Updated ' + existing.estimate_no + '.');
@@ -192,6 +196,7 @@ async function convertToQuotation(ctx, id) {
       [quoteNo, es.customer_id, 'Quotation for ' + (custRes.rows[0] ? custRes.rows[0].name : ''), es.subtotal, es.discount_total, es.tax_total, es.grand_total, ctx.employee.id, es.valid_until, es.client_notes, es.terms, es.id, es.currency, es.discount_value, es.discount_type, es.tax_rate, JSON.stringify(es.payment_schedule || []), JSON.stringify(es.tax_components || [])]
     );
     var q = insertRes.rows[0];
+    if (es.pay_methods) await documents.savePayMethods(client, 'quotations', q.id, { payMethods: es.pay_methods });
     await insertLineItems(client, 'quotation', q.id, items);
     await client.query("UPDATE estimates SET status = 'converted' WHERE id = $1", [es.id]);
     await audit(client, ctx, 'estimate.convert', 'estimate', es.id, 'Converted ' + es.estimate_no + ' to quotation ' + q.quote_no + '.');

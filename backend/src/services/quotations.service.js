@@ -3,6 +3,7 @@ var { fail } = require('../utils/errors');
 var { V } = require('../utils/validate');
 var { audit } = require('../utils/audit');
 var { buildLineItems, computeDocTotals, nextDocNumber, addDays, todayISO, insertLineItems, loadLineItems, resolveCurrency, buildPaymentSchedule, bplScopeClause, docTaxOf } = require('../utils/documents');
+var documents = require('../utils/documents');
 
 // Options (migration 0193; Square's estimate packages): a quotation may
 // offer two or three options (Standard, Premium…), each made of the lines
@@ -71,7 +72,7 @@ async function rowToQuotation(db, r, extra) {
     sentAt: r.sent_at || null, answeredAt: r.answered_at || null,
     clientAnswer: r.client_answer || null, clientAnsweredAt: r.client_answered_at || null, viewedAt: r.viewed_at || null,
     discount: { value: Number(r.discount_value), type: r.discount_type }, taxRate: Number(r.tax_rate), taxComponents: r.tax_components || [], paymentSchedule: r.payment_schedule || [],
-    options: optionsOut(r, items), optionChosen: r.option_chosen || null
+    options: optionsOut(r, items), optionChosen: r.option_chosen || null, payMethods: r.pay_methods || null
   }, extra || {});
 }
 
@@ -136,6 +137,7 @@ async function create(ctx, p) {
       [quoteNo, cust.id, title, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal, ctx.employee.id, validUntil, (p.notes || '').trim(), p.terms || commercial.templates.termsAndConditions, currency, docDiscountValue, docDiscountType, docTaxRate, JSON.stringify(paymentSchedule), JSON.stringify(options), JSON.stringify(tax.components)]
     );
     var q = res.rows[0];
+    await documents.savePayMethods(client, 'quotations', q.id, p);
     await insertLineItems(client, 'quotation', q.id, items);
     await audit(client, ctx, 'quotation.create', 'quotation', q.id, 'Created ' + q.quote_no + ' for ' + cust.name + ' (' + currency + ' ' + totals.grandTotal.toLocaleString() + ').');
     return q.id;
@@ -219,6 +221,7 @@ async function update(ctx, id, p) {
       'UPDATE quotations SET customer_id = $1, title = $2, subtotal = $3, discount_total = $4, tax_total = $5, grand_total = $6, valid_until = $7, notes = $8, currency = $9, discount_value = $10, discount_type = $11, tax_rate = $12, payment_schedule = $13, options = $15, option_chosen = NULL, tax_components = $16 WHERE id = $14',
       [cust.id, title, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal, validUntil, (p.notes || '').trim(), currency, docDiscountValue, docDiscountType, docTaxRate, JSON.stringify(paymentSchedule), id, JSON.stringify(options), JSON.stringify(tax.components)]
     );
+    await documents.savePayMethods(client, 'quotations', id, p);
     await client.query('DELETE FROM document_line_items WHERE document_type = $1 AND document_id = $2', ['quotation', id]);
     await insertLineItems(client, 'quotation', id, items);
     await audit(client, ctx, 'quotation.update', 'quotation', id, 'Updated ' + existing.quote_no + '.');

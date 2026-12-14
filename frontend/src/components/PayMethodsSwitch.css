@@ -1,0 +1,9 @@
+.paysw { border: 1px solid var(--color-border); border-radius: 12px; padding: 10px 12px; margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+.paysw-head { font-weight: 600; font-size: 13px; color: var(--color-text-muted); margin-bottom: 2px; }
+.paysw-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px; background: transparent; border: 0; font: inherit; color: var(--color-text); text-align: left; cursor: pointer; }
+.paysw-text { display: flex; flex-direction: column; }
+.paysw-text small { color: var(--color-text-muted); font-size: 12px; }
+.paysw-switch { flex: none; width: 40px; height: 24px; border-radius: 999px; background: var(--color-divider); position: relative; transition: background .15s ease; }
+.paysw-switch i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s ease; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.paysw-switch.is-on { background: var(--color-accent); }
+.paysw-switch.is-on i { transform: translateX(16px); }

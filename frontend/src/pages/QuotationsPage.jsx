@@ -8,6 +8,7 @@ import DocWizard from '../components/DocWizard';
 import CustomerPicker from '../components/CustomerPicker';
 import { useLeadsToPick, withCustomer } from '../lib/contacts';
 import DocPreview from '../components/DocPreview';
+import { ALL_PAY, payMethodsOf, payShown } from '../lib/payMethods';
 import ContactButtons from '../components/ContactButtons';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
 import RowMenu from '../components/RowMenu';
@@ -112,6 +113,11 @@ export default function QuotationsPage() {
   // Its taxes by name — VAT, NHIL, GETFund — each a line on the document.
   const [docTaxComponents, setDocTaxComponents] = useState([]);
   const [paymentSchedule, setPaymentSchedule] = useState([]);
+  // The ways of paying it shows (lib/payMethods.js), those set up, and the
+  // account details for the preview (Billing settings → How clients pay).
+  const [payMethods, setPayMethods] = useState(ALL_PAY);
+  const [paySetUp, setPaySetUp] = useState(null);
+  const [bankDetails, setBankDetails] = useState(null);
   const [options, setOptions] = useState([]); // two or three for the customer to pick from, or none
   const [dialogError, setDialogError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -144,6 +150,7 @@ export default function QuotationsPage() {
     // (a role without employee.read, which /settings requires since it also
     // carries integration keys) rather than blocking the page over a field
     // that only matters inside the dialog.
+    api.get('/invoices/bank-details').then((r) => { setBankDetails(r.bankDetails || null); setPaySetUp(r.payMethods || null); }).catch(() => {});
     try {
       const settings = await api.get('/settings');
       if (settings.commercial && settings.commercial.currencies) setCurrencies(settings.commercial.currencies);
@@ -170,6 +177,7 @@ export default function QuotationsPage() {
     setDocTaxRate(0);
     setDocTaxComponents([]);
     setPaymentSchedule([]);
+    setPayMethods(ALL_PAY);
     setOptions([]);
     setDialogOpen(true);
   }
@@ -184,6 +192,7 @@ export default function QuotationsPage() {
     setDocDiscount(q.discount || { value: 0, type: 'fixed' });
     setDocTaxRate(q.taxRate || 0);
     setDocTaxComponents(q.taxComponents || []);
+    setPayMethods(payMethodsOf(q, 'quotation'));
     setPaymentSchedule((q.paymentSchedule || []).map((r) => ({ label: r.label, type: r.type, value: r.value, dueDate: r.dueDate || '' })));
     closeDetail();
     setDialogOpen(true);
@@ -195,7 +204,7 @@ export default function QuotationsPage() {
     try {
       const payload = {
         customerId: form.customerId, title: form.title, items, validUntil: form.validUntil, notes: form.notes,
-        currency: form.currency || undefined, discount: docDiscount, taxRate: docTaxRate, taxComponents: docTaxComponents, paymentSchedule, options
+        currency: form.currency || undefined, discount: docDiscount, taxRate: docTaxRate, taxComponents: docTaxComponents, paymentSchedule, options, payMethods
       };
       if (editId) await api.put('/quotations/' + editId, payload);
       else await api.post('/quotations', payload);
@@ -514,6 +523,7 @@ export default function QuotationsPage() {
       {dialogOpen && (
         <DocWizard
           title={editId ? tr('Edit quotation') : tr('New quotation')} docKind="quotation"
+          bankDetails={bankDetails} paySetUp={paySetUp} payMethods={payMethods} onPayMethodsChange={setPayMethods}
           detailsSlot={
             <div className="quotations-dialog-fields">
               <div className="field">
@@ -579,6 +589,7 @@ export default function QuotationsPage() {
           termsLabel={docTr('Terms & conditions')}
           termsValue={previewQ.terms}
           paymentSchedule={formatPaymentSchedule(previewQ.paymentSchedule, previewQ.currency)}
+          bankDetails={payShown(bankDetails, payMethodsOf(previewQ, 'quotation'))}
           onClose={() => setPreviewQ(null)}
         />
       )}

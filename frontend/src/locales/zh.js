@@ -19872,4 +19872,5 @@ export default {
   "mNotify refused it: texts are not going": "mNotify 拒绝了：短信无法发出",
   "Not yet asked for on mNotify": "尚未向 mNotify 申请",
   "mNotify did not say": "mNotify 未答复",
+  "Ways to pay shown on it": "显示的付款方式",
 };

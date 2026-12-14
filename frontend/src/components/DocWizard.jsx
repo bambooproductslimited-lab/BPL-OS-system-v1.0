@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import DocItemsEditor from './DocItemsEditor';
 import DocPreview from './DocPreview';
+import PayMethodsSwitch from './PayMethodsSwitch';
+import { payShown } from '../lib/payMethods';
 import { money } from '../lib/currency';
 import { adjustmentRows, taxBreakdown, taxLabel } from '../lib/docItems';
 import { groupPackageItems } from '../lib/packages';
@@ -28,7 +30,7 @@ export default function DocWizard({
   items, onItemsChange, catalogOptions, stockProducts, currency,
   docDiscount, onDocDiscountChange, docTaxRate, onDocTaxRateChange, docTaxComponents, onDocTaxComponentsChange,
   paymentSchedule, onPaymentScheduleChange, options, onOptionsChange,
-  recapBlocks, submitLabel, saving, error, onSubmit, onClose, bankDetails
+  recapBlocks, submitLabel, saving, error, onSubmit, onClose, bankDetails, paySetUp, payMethods, onPayMethodsChange
 }) {
   const [step, setStep] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -130,6 +132,7 @@ export default function DocWizard({
                 ))}
               </div>
             )}
+            {onPayMethodsChange && <PayMethodsSwitch setUp={paySetUp} value={payMethods} onChange={onPayMethodsChange} />}
             <p className="docwizard-recap-hint">{tr('You can generate a share link or send this by WhatsApp once it\'s created — open it from the list and click Preview.')}</p>
           </div>
         )}
@@ -169,7 +172,7 @@ export default function DocWizard({
         notesLabel={messageLabel || docTr('Message to customer')}
         notesValue={message}
         paymentSchedule={previewSchedule}
-        bankDetails={bankDetails}
+        bankDetails={payMethods ? payShown(bankDetails, payMethods) : bankDetails}
         onClose={() => setPreviewOpen(false)}
       />
     )}
