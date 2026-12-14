@@ -419,7 +419,7 @@ export default function InvoicesPage() {
       canManage && isOwing(inv) && { label: tr('Record payment'), onClick: () => openPay(inv) },
       canManage && isOwing(inv) && inv.customerPhone && { label: tr('Remind on WhatsApp'), onClick: () => remind(inv) },
       canRevive(inv) && { label: '♻️ ' + tr('Revive'), onClick: () => setReviving(inv) },
-      canManage && inv.status !== 'void' && { label: tr('Change due date or PO'), onClick: () => openEdit(inv) },
+      canManage && inv.status !== 'void' && { label: '✏️ ' + tr('Edit'), onClick: () => openEdit(inv) },
       canCredit(inv) && { label: tr('Credit note'), onClick: () => setCreditTarget(inv) },
       canManage && inv.status !== 'void' && { label: tr('Cancel invoice'), onClick: () => setCancelTarget(inv), danger: true },
       canDelete(inv) && { label: tr('Delete'), onClick: () => setDeleteTarget(inv), danger: true }
@@ -619,7 +619,7 @@ export default function InvoicesPage() {
               {canDelete(cur) && <button type="button" className="btn btn-secondary" onClick={() => setDeleteTarget(cur)}>{tr('Delete')}</button>}
               {canManage && cur.status !== 'void' && <button type="button" className="btn btn-secondary iv-cancel" onClick={() => setCancelTarget(cur)}>{tr('Cancel invoice')}</button>}
               {canRevive(cur) && <button type="button" className="btn btn-secondary" onClick={() => setReviving(cur)}>♻️ {tr('Revive')}</button>}
-              {canManage && cur.status !== 'void' && <button type="button" className="btn btn-secondary" onClick={() => openEdit(cur)}>{tr('Change due date or PO')}</button>}
+              {canManage && cur.status !== 'void' && <button type="button" className="btn btn-secondary" onClick={() => openEdit(cur)}>✏️ {tr('Edit')}</button>}
               {canCredit(cur) && <button type="button" className="btn btn-secondary" onClick={() => setCreditTarget(cur)}>{tr('Credit note')}</button>}
               {canManage && cur.status !== 'void' && !cur.seriesId && <button type="button" className="btn btn-secondary" onClick={() => setRepeatTarget(cur)}>🔁 {tr('Repeat')}</button>}
               {cur.seriesId && <button type="button" className="btn btn-secondary" onClick={() => setSeriesOpen(true)}>🔁 {tr('Repeating')}</button>}
@@ -737,7 +737,8 @@ export default function InvoicesPage() {
       {editTarget && (
         <div className="dialog-backdrop" onClick={() => !editSaving && setEditTarget(null)}>
           <form className="dialog tl-dialog" onClick={(e) => e.stopPropagation()} onSubmit={submitEdit}>
-            <h2>{tr('Change due date or PO')}</h2>
+            <h2>{tr('Edit invoice')}</h2>
+            <p className="dk-muted tl-small">{tr('Due date, PO reference and the ways to pay shown on it.')}</p>
             <p className="dk-muted tl-small">{editTarget.invoiceNo} · {editTarget.customerName}</p>
             {editError && <div className="error-banner">{editError}</div>}
             <div className="tl-form">

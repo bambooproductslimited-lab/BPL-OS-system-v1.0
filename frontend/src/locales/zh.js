@@ -4601,7 +4601,6 @@ export default {
   "Change days or pay": "修改天数或工资",
   "Change days worked": "修改出勤天数",
   "Change due": "找零",
-  "Change due date or PO": "更改到期日或采购单号",
   "Change email": "更改邮箱",
   "Change employee IDs": "更改员工工号",
   "Change favourites": "修改常用菜",
@@ -19873,4 +19872,6 @@ export default {
   "Not yet asked for on mNotify": "尚未向 mNotify 申请",
   "mNotify did not say": "mNotify 未答复",
   "Ways to pay shown on it": "显示的付款方式",
+  "Edit invoice": "编辑发票",
+  "Due date, PO reference and the ways to pay shown on it.": "到期日、采购单号以及显示的付款方式。",
 };

@@ -4601,7 +4601,6 @@ export default {
   "Change days or pay": "Modifier les jours ou la paie",
   "Change days worked": "Modifier les jours travaillés",
   "Change due": "Monnaie à rendre",
-  "Change due date or PO": "Modifier l'échéance ou le bon de commande",
   "Change email": "Changer l'e-mail",
   "Change employee IDs": "Modifier les identifiants d'employé",
   "Change favourites": "Modifier les favoris",
@@ -19873,4 +19872,6 @@ export default {
   "Not yet asked for on mNotify": "Pas encore demandé sur mNotify",
   "mNotify did not say": "mNotify n'a rien indiqué",
   "Ways to pay shown on it": "Moyens de paiement affichés",
+  "Edit invoice": "Modifier la facture",
+  "Due date, PO reference and the ways to pay shown on it.": "Échéance, référence du bon de commande et moyens de paiement affichés.",
 };
