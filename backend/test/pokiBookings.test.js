@@ -570,3 +570,20 @@ test('a booking\'s rent can be in another enabled currency from its unit; it sta
   assert.equal(refused.status, 409);
   assert.match(JSON.stringify(refused.body), /stays in USD/);
 });
+
+test('a one-off Poki invoice is in the currency chosen, else its booking\'s', async function () {
+  var f = await fixtures('P22', 900, 0);
+  var made = await call('POST', '/api/poki/bookings', bookingBody(f, { startDate: '2035-11-01', durationMonths: 1, monthlyRate: 300, currency: 'USD' }));
+  assert.equal(made.status, 201);
+  var line = [{ description: 'Cleaning ' + MARK, qty: 1, unit: 'each', unitPrice: 50 }];
+  var byBooking = await call('POST', '/api/poki/invoices', { tenantId: f.tenantId, bookingId: made.body.id, docKind: 'other', items: line, notes: MARK });
+  assert.equal(byBooking.status, 201, JSON.stringify(byBooking.body));
+  var chosen = await call('POST', '/api/poki/invoices', { tenantId: f.tenantId, bookingId: made.body.id, docKind: 'other', currency: 'GHS', items: line, notes: MARK });
+  assert.equal(chosen.status, 201);
+  var bad = await call('POST', '/api/poki/invoices', { tenantId: f.tenantId, bookingId: made.body.id, docKind: 'other', currency: 'ABC', items: line, notes: MARK });
+  assert.equal(bad.status, 400);
+  var cur = (await pool.query('SELECT invoice_no, currency FROM invoices WHERE invoice_no = ANY($1)', [[byBooking.body.invoiceNo, chosen.body.invoiceNo]])).rows;
+  var by = {}; cur.forEach(function (r) { by[r.invoice_no] = r.currency; });
+  assert.equal(by[byBooking.body.invoiceNo], 'USD', 'none chosen: the booking\'s currency');
+  assert.equal(by[chosen.body.invoiceNo], 'GHS', 'chosen on the form');
+});

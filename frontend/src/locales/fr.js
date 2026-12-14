@@ -19828,4 +19828,7 @@ export default {
   "No exchange rate between {from} and {to} on this unit: type the rent and deposit in {to}.": "Pas de taux de change entre {from} et {to} pour ce logement : saisissez le loyer et la caution en {to}.",
   "The unit is priced at {amount} a month; this booking is charged in {cur}.": "Le logement est à {amount} par mois ; cette réservation est facturée en {cur}.",
   "Money is paid on this booking, so it stays in {cur}.": "De l’argent a été payé sur cette réservation : elle reste en {cur}.",
+  "Every amount on this invoice is in {cur}.": "Tous les montants de cette facture sont en {cur}.",
+  "Price ({cur})": "Prix ({cur})",
+  "The booking is in {cur}; this invoice will be in {cur2}.": "La réservation est en {cur} ; cette facture sera en {cur2}.",
 };

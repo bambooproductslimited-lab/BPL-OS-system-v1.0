@@ -225,17 +225,21 @@ async function create(ctx, p) {
 
   // Attaching the booking is what makes the charge show up in that tenancy's
   // arrears rather than floating free of the unit it relates to.
-  var bookingId = null;
+  var bookingId = null, bookingCurrency = null;
   if (p.bookingId) {
     var booking = await pool.query(
-      'SELECT l.id FROM poki_bookings l JOIN poki_units u ON u.id = l.unit_id ' +
+      'SELECT l.id, l.currency FROM poki_bookings l JOIN poki_units u ON u.id = l.unit_id ' +
       'JOIN poki_properties pr ON pr.id = u.property_id ' +
       'WHERE l.id = $1 AND l.tenant_id = $2 AND pr.company_id = $3',
       [p.bookingId, p.tenantId, companyId]
     );
     if (!booking.rows[0]) fail('invalid', 'That booking does not belong to this tenant.');
     bookingId = booking.rows[0].id;
+    bookingCurrency = booking.rows[0].currency;
   }
+  // The currency chosen on the form; else the booking's, else the tenant's
+  // own — and only one enabled in Company settings.
+  var currency = await poki.bookingCurrency(p.currency, bookingCurrency || tenant.rows[0].preferred_currency);
 
   var items = buildLineItems(p.items);
   var issuedAt = V.date(p.issuedAt || todayISO(), 'Issue date');
@@ -250,7 +254,7 @@ async function create(ctx, p) {
     var created = await billing.insertPokiInvoice(client, {
       customerId: tenant.rows[0].customer_id, companyId: companyId, docKind: docKind,
       bookingId: bookingId, items: items, issuedAt: issuedAt, dueDate: dueDate,
-      currency: (p.currency || tenant.rows[0].preferred_currency || 'GHS').toUpperCase(),
+      currency: currency,
       instructions: instructions, notes: (p.notes || '').trim(), terms: (p.terms || '').trim()
     });
     await audit(client, ctx, 'poki.invoice.create', 'invoice', created.id,

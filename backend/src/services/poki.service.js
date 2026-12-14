@@ -1715,7 +1715,7 @@ module.exports = {
   listUnits: listUnits, createUnit: createUnit, updateUnit: updateUnit, removeUnit: removeUnit,
   listTenants: listTenants, createTenant: createTenant, updateTenant: updateTenant, removeTenant: removeTenant,
   listBookings: listBookings, getBooking: getBooking, createBooking: createBooking, updateBooking: updateBooking,
-  quoteBooking: quoteBooking, currencies: currencies,
+  quoteBooking: quoteBooking, currencies: currencies, bookingCurrency: bookingCurrency,
   activateBooking: activateBooking, reopenBooking: reopenBooking, endBooking: endBooking, renewBooking: renewBooking,
   recordDeposit: recordDeposit, refundDeposit: refundDeposit,
   overview: overview, rentRoll: rentRoll, autoExpireBookings: autoExpireBookings

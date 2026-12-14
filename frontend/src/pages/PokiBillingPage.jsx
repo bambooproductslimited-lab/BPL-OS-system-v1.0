@@ -182,6 +182,7 @@ export default function PokiBillingPage() {
   const [payFor, setPayFor] = useState(null);
   const [payForm, setPayForm] = useState({ amount: '', method: 'bank_transfer', reference: '', notes: '' });
   const [newInv, setNewInv] = useState(null);
+  const [invCurrencies, setInvCurrencies] = useState(null); // enabled currencies (GET /poki/currencies), loaded with the New invoice window
   const [invError, setInvError] = useState(null);
 
   const [selected, setSelected] = useState({});
@@ -321,9 +322,15 @@ export default function PokiBillingPage() {
   function openNewInvoice() {
     setInvError(null);
     setNewInv({
-      tenantId: '', bookingId: '', docKind: 'other', dueDate: '',
+      tenantId: '', bookingId: '', docKind: 'other', dueDate: '', currency: 'GHS', currencyPicked: false,
       notes: '', items: [{ description: '', qty: 1, unitPrice: '' }]
     });
+    if (!invCurrencies) api.get('/poki/currencies').then((r) => setInvCurrencies(r.currencies || ['GHS'])).catch(() => setInvCurrencies(['GHS', 'USD']));
+  }
+  // A booking chosen: the invoice takes its currency, unless one was picked by hand.
+  function pickInvBooking(id) {
+    const b = bookings.find((x) => x.id === id);
+    setNewInv((f) => ({ ...f, bookingId: id, currency: !f.currencyPicked && b ? b.currency : f.currency }));
   }
 
   async function submitNewInvoice(e) {
@@ -331,8 +338,10 @@ export default function PokiBillingPage() {
     setBusy(true);
     setInvError(null);
     try {
+      const body = { ...newInv };
+      delete body.currencyPicked;
       const res = await api.post('/poki/invoices', {
-        ...newInv,
+        ...body,
         bookingId: newInv.bookingId || undefined,
         dueDate: newInv.dueDate || undefined,
         items: newInv.items.filter((i) => String(i.description).trim())
@@ -1171,7 +1180,7 @@ export default function PokiBillingPage() {
             <div className="field poki-dialog-span">
               <label htmlFor="pn-booking">{tr('Against booking (optional)')}</label>
               <select id="pn-booking" className="input" value={newInv.bookingId}
-                onChange={(e) => setNewInv({ ...newInv, bookingId: e.target.value })}>
+                onChange={(e) => pickInvBooking(e.target.value)}>
                 <option value="">{tr('Not tied to a booking')}</option>
                 {bookings.filter((l) => !newInv.tenantId || l.tenantId === newInv.tenantId).map((l) => (
                   <option key={l.id} value={l.id}>{l.bookingNo} · {l.propertyName} · {l.unitCode}</option>
@@ -1179,12 +1188,25 @@ export default function PokiBillingPage() {
               </select>
               <p className="poki-dialog-hint">{tr('Attaching the booking makes the charge show in that tenancy’s arrears.')}</p>
             </div>
+            <div className="field">
+              <label htmlFor="pn-currency">{tr('Currency')}</label>
+              <select id="pn-currency" className="input" value={newInv.currency}
+                onChange={(e) => setNewInv({ ...newInv, currency: e.target.value, currencyPicked: true })}>
+                {Array.from(new Set((invCurrencies || ['GHS', 'USD']).concat([newInv.currency]))).map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              {(() => {
+                const b = bookings.find((x) => x.id === newInv.bookingId);
+                return b && b.currency !== newInv.currency
+                  ? <p className="poki-dialog-hint">{tr('The booking is in {cur}; this invoice will be in {cur2}.', { cur: b.currency, cur2: newInv.currency })}</p>
+                  : <p className="poki-dialog-hint">{tr('Every amount on this invoice is in {cur}.', { cur: newInv.currency })}</p>;
+              })()}
+            </div>
 
             <div className="poki-dialog-span">
               <div className="poki-lines-head">
                 <span>{tr('Lines')}</span>
                 <span className="poki-muted">
-                  {tr('Total')} {money(newInv.items.reduce((sum, it) => sum + (Number(it.qty) || 0) * (Number(it.unitPrice) || 0), 0), 'GHS')}
+                  {tr('Total')} {money(newInv.items.reduce((sum, it) => sum + (Number(it.qty) || 0) * (Number(it.unitPrice) || 0), 0), newInv.currency)}
                 </span>
               </div>
               {newInv.items.map((it, idx) => (
@@ -1198,10 +1220,10 @@ export default function PokiBillingPage() {
                   <input className="input" placeholder={tr('Unit')} value={it.unit || ''}
                     aria-label={tr('Line {n} unit', { n: idx + 1 })}
                     onChange={(e) => setNewInv({ ...newInv, items: newInv.items.map((x, j) => (j === idx ? { ...x, unit: e.target.value } : x)) })} />
-                  <input className="input" type="number" step="0.01" placeholder={tr('Price')} value={it.unitPrice}
+                  <input className="input" type="number" step="0.01" placeholder={tr('Price ({cur})', { cur: newInv.currency })} value={it.unitPrice}
                     aria-label={tr('Line {n} price', { n: idx + 1 })}
                     onChange={(e) => setNewInv({ ...newInv, items: newInv.items.map((x, j) => (j === idx ? { ...x, unitPrice: e.target.value } : x)) })} />
-                  <span className="poki-line-total">{money((Number(it.qty) || 0) * (Number(it.unitPrice) || 0), 'GHS')}</span>
+                  <span className="poki-line-total">{money((Number(it.qty) || 0) * (Number(it.unitPrice) || 0), newInv.currency)}</span>
                   <button type="button" className="btn btn-secondary poki-row-btn" aria-label={tr('Remove line {n}', { n: idx + 1 })}
                     onClick={() => setNewInv({ ...newInv, items: newInv.items.length > 1 ? newInv.items.filter((_, j) => j !== idx) : newInv.items })}>×</button>
                 </div>

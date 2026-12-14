@@ -19828,4 +19828,7 @@ export default {
   "No exchange rate between {from} and {to} on this unit: type the rent and deposit in {to}.": "此单元没有 {from} 与 {to} 的汇率：请以 {to} 输入房租和押金。",
   "The unit is priced at {amount} a month; this booking is charged in {cur}.": "该单元定价为每月 {amount}；此预订以 {cur} 收费。",
   "Money is paid on this booking, so it stays in {cur}.": "此预订已有付款，因此保持为 {cur}。",
+  "Every amount on this invoice is in {cur}.": "此发票上的所有金额均以 {cur} 计。",
+  "Price ({cur})": "单价（{cur}）",
+  "The booking is in {cur}; this invoice will be in {cur2}.": "该预订以 {cur} 计；此发票将以 {cur2} 计。",
 };
