@@ -798,8 +798,10 @@ export default function InvoicesPage() {
           amountPaid={money(previewInv.amountPaid, previewInv.currency)}
           totalLabel={docTr('Total Due')}
           total={money(previewInv.balanceDue, previewInv.currency)}
-          notesLabel={docTr('Payment instructions')}
-          notesValue={previewInv.bankInstructions}
+          notesLabel={previewInv.notes ? docTr('Notes') : docTr('Payment instructions')}
+          notesValue={[previewInv.bankInstructions, previewInv.notes].filter(Boolean).join('\n\n')}
+          termsLabel={docTr('Terms & conditions')}
+          termsValue={previewInv.terms}
           paymentSchedule={formatPaymentSchedule(previewInv.paymentSchedule, previewInv.currency)}
           bankDetails={payShown(bankDetails, payMethodsOf(previewInv, 'invoice'))}
           onClose={() => setPreviewInv(null)}
