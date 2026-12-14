@@ -19831,4 +19831,6 @@ export default {
   "Every amount on this invoice is in {cur}.": "此发票上的所有金额均以 {cur} 计。",
   "Price ({cur})": "单价（{cur}）",
   "The booking is in {cur}; this invoice will be in {cur2}.": "该预订以 {cur} 计；此发票将以 {cur2} 计。",
+  "Delete {invoiceNo}? It is cancelled: deleting takes it off the list for good, and the audit log keeps its number and amount.": "删除 {invoiceNo}？它已作废：删除后将从列表中永久移除，审计日志会保留其编号和金额。",
+  "{invoiceNo} is cancelled. Deleting takes it off the list for good; the audit log keeps its number and amount. This cannot be undone.": "{invoiceNo} 已作废。删除后将从列表中永久移除；审计日志会保留其编号和金额。此操作无法撤销。",
 };

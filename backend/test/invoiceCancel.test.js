@@ -153,3 +153,29 @@ test('the invoice says which payments came in online, so the screen offers only 
   await invoices.recordPayment(admin, cash.id, { amount: 50, method: 'cash' });
   assert.deepEqual((await invoices.list(admin)).find(function (x) { return x.id === cash.id; }).payments.map(function (x) { return x.online; }), [false]);
 });
+
+test('a cancelled invoice can be deleted, unless money that came in stays on it', async function () {
+  // Unpaid, cancelled: deleted for good, the number kept in the audit log.
+  var a = await invoiceOf(300);
+  await invoices.voidInvoice(admin, a.id);
+  assert.equal(await invoices.remove(admin, a.id), true);
+  assert.equal(await row(a.id), undefined);
+  var log = (await pool.query("SELECT summary FROM audit_logs WHERE entity_id = $1 AND action = 'invoice.delete'", [a.id])).rows[0].summary;
+  assert.match(log, /Deleted cancelled invoice .* \(GHS 300\.00\)/);
+
+  // Paid, then cancelled as never received (the payment taken off): deleted too.
+  var b = await invoiceOf(500);
+  await invoices.recordPayment(admin, b.id, { amount: 500, method: 'cash' });
+  await assert.rejects(invoices.remove(admin, b.id), /Cancel \(void\) it first/);
+  await invoices.voidInvoice(admin, b.id, 'typed in twice', { way: 'remove' });
+  assert.equal(await invoices.remove(admin, b.id), true);
+  assert.equal(await row(b.id), undefined);
+
+  // Paid, then cancelled and refunded: the money came in and went out, so it stays.
+  var c = await invoiceOf(700);
+  await invoices.recordPayment(admin, c.id, { amount: 700, method: 'cash' });
+  await invoices.voidInvoice(admin, c.id, 'order called off', { way: 'refund', method: 'cash' });
+  await assert.rejects(invoices.remove(admin, c.id), /refunded, so it stays on record/);
+  assert.equal((await row(c.id)).status, 'void');
+  assert.deepEqual(await moneyOn(c.id), { payments: 2, net: 0, refunds: 1, receipts: 1 });
+});

@@ -347,18 +347,63 @@ async function revive(ctx, id, p) {
   });
 }
 
+// What keeps an invoice on record, whatever its state: money that really
+// came in on it (a payment not taken off, a refund of one, one paid online)
+// stays in the cash book, so the invoice it was paid on stays too; and a
+// sales rep's commission already paid on it. A payment reversed as recorded
+// by mistake never came in, and does not keep it. Fails with what to do.
+async function assertDeletable(client, inv) {
+  var money = (await client.query(
+    "SELECT EXISTS (SELECT 1 FROM payments WHERE invoice_id = $1 AND source = 'refund') AS refunded, " +
+    "       EXISTS (SELECT 1 FROM payments WHERE invoice_id = $1 AND source NOT IN ('refund', 'reversal') AND reversed_at IS NULL AND amount > 0) AS paid, " +
+    "       EXISTS (SELECT 1 FROM invoice_online_payments WHERE invoice_id = $1 AND status = 'success') AS online, " +
+    "       EXISTS (SELECT 1 FROM crm_deals WHERE invoice_id = $1 AND (paid_on IS NOT NULL OR status = 'paid')) AS commission",
+    [inv.id])).rows[0];
+  if (money.refunded) fail('conflict', 'Money was paid on ' + inv.invoice_no + ' and refunded, so it stays on record for the cash book. It is cancelled and owes nothing.');
+  if (money.online) fail('conflict', 'Money came in online on ' + inv.invoice_no + ', so it stays on record for the cash book.');
+  if (money.paid) {
+    fail('conflict', inv.status === 'void'
+      ? 'A payment is recorded on ' + inv.invoice_no + ', so it stays on record for the cash book.'
+      : 'A payment is recorded on ' + inv.invoice_no + '. Cancel (void) it first and say what happens to the money: if it never came in, it can be deleted after.');
+  }
+  if (money.commission) fail('conflict', 'A sales commission on ' + inv.invoice_no + ' has been paid, so it stays on record.');
+}
+
+// Takes an invoice off for good: what it took from stock goes back, what it
+// billed goes back to not billed (Poki meter readings, recurring periods, a
+// share of a shared bill, an empty unit's period), its links, lines, credit
+// notes, reversed payments, unpaid CRM deal and reminders go with it. The
+// number is not used again; the audit log keeps what it was.
+async function purge(client, ctx, inv, summary) {
+  await inventorySales.giveBack(client, ctx, inv, 'deleted');
+  var released = {
+    readings: (await client.query('UPDATE poki_meter_readings SET invoice_id = NULL WHERE invoice_id = $1', [inv.id])).rowCount,
+    periods: await require('./pokiRecurring.service').release(client, inv.id),
+    shared: inv.poki_master_bill_id ? (await client.query('UPDATE poki_master_bills SET billed_at = NULL WHERE id = $1', [inv.poki_master_bill_id])).rowCount : 0,
+    emptyUnit: (await client.query('DELETE FROM poki_empty_unit_charges WHERE invoice_id = $1', [inv.id])).rowCount
+  };
+  await client.query("DELETE FROM document_shares WHERE document_type = 'invoice' AND document_id = $1", [inv.id]);
+  await client.query("DELETE FROM document_line_items WHERE document_type = 'invoice' AND document_id = $1", [inv.id]);
+  await client.query('DELETE FROM invoices WHERE id = $1', [inv.id]);
+  await audit(client, ctx, inv.company_id && inv.doc_kind !== 'sale' ? 'poki.invoice.delete' : 'invoice.delete', 'invoice', inv.id, summary);
+  return released;
+}
+function amountText(inv) { return inv.currency + ' ' + Number(inv.grand_total).toFixed(2); }
+
 // kernel.js: handlers['invoices.delete']
+// An unpaid invoice raised by mistake, or one cancelled (void) that kept no
+// money on record (assertDeletable): deleted for good.
 async function remove(ctx, id) {
   if (!ctx.can('invoice.manage')) fail('forbidden', 'Your role does not allow this action (invoice.manage).');
   var res = await pool.query('SELECT * FROM invoices WHERE id = $1', [id]);
   var i = res.rows[0];
   if (!i) fail('notfound', 'Invoice not found.');
-  if (Number(i.amount_paid) > 0) fail('conflict', 'Cannot delete an invoice that has payments recorded. Remove the payments first.');
+  if (i.status !== 'void' && Number(i.amount_paid) > 0) fail('conflict', 'Cannot delete an invoice that has payments recorded. Cancel (void) it first and say what happens to the money.');
   await withTransaction(async function (client) {
-    // What it took from stock goes back first.
-    await inventorySales.giveBack(client, ctx, i, 'deleted');
-    await client.query('DELETE FROM invoices WHERE id = $1', [id]);
-    await audit(client, ctx, 'invoice.delete', 'invoice', id, 'Deleted invoice ' + i.invoice_no + '.');
+    var cur = (await client.query('SELECT * FROM invoices WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    if (!cur) fail('notfound', 'Invoice not found.');
+    await assertDeletable(client, cur);
+    await purge(client, ctx, cur, 'Deleted ' + (cur.status === 'void' ? 'cancelled ' : '') + 'invoice ' + cur.invoice_no + ' (' + amountText(cur) + ').');
   });
   return true;
 }
@@ -470,6 +515,6 @@ async function bankDetails(ctx) {
 
 module.exports = {
   bankDetails: bankDetails, list: list, createFromOrder: createFromOrder, createFromQuotation: createFromQuotation, createManual: createManual,
-  recordPayment: recordPayment, update: update, remove: remove, voidInvoice: voidInvoice, markPaid: markPaid, revive: revive,
+  recordPayment: recordPayment, update: update, remove: remove, voidInvoice: voidInvoice, assertDeletable: assertDeletable, purge: purge, markPaid: markPaid, revive: revive,
   rowToInvoice: rowToInvoice, rowToPayment: rowToPayment, rowToReceipt: rowToReceipt
 };

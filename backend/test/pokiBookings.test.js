@@ -587,3 +587,19 @@ test('a one-off Poki invoice is in the currency chosen, else its booking\'s', as
   assert.equal(by[byBooking.body.invoiceNo], 'USD', 'none chosen: the booking\'s currency');
   assert.equal(by[chosen.body.invoiceNo], 'GHS', 'chosen on the form');
 });
+
+test('a cancelled rent invoice can be deleted; a live one follows its booking', async function () {
+  var f = await fixtures('P23', 800, 0);
+  var made = await call('POST', '/api/poki/bookings', bookingBody(f, { startDate: '2036-01-01', durationMonths: 1 }));
+  assert.equal(made.status, 201);
+  var rent = (await pool.query("SELECT id, invoice_no FROM invoices WHERE poki_booking_id = $1 AND doc_kind = 'rent'", [made.body.id])).rows[0];
+  var live = await call('DELETE', '/api/poki/invoices/' + rent.id);
+  assert.equal(live.status, 409);
+  assert.match(JSON.stringify(live.body), /void it first/);
+  var voided = await call('POST', '/api/poki/invoices/' + rent.id + '/void', { reason: MARK + ' wrong tenant' });
+  assert.equal(voided.status, 200, JSON.stringify(voided.body));
+  var gone = await call('DELETE', '/api/poki/invoices/' + rent.id);
+  assert.equal(gone.status, 200, JSON.stringify(gone.body));
+  assert.equal(gone.body.invoiceNo, rent.invoice_no);
+  assert.equal((await pool.query('SELECT 1 FROM invoices WHERE id = $1', [rent.id])).rows.length, 0);
+});

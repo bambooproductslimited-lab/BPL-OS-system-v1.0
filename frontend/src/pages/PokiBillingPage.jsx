@@ -391,7 +391,9 @@ export default function PokiBillingPage() {
   // A reading entered by mistake (not billed yet).
   // A bill raised by mistake, deleted: what it billed goes back to not billed.
   async function deleteInvoice(inv) {
-    if (!window.confirm(tr('Delete {invoiceNo}? Use this for a bill raised by mistake: it is taken off for good, and whatever it billed (meter readings, a service charge period, a share of a shared bill) goes back to not billed, to bill again correctly.', { invoiceNo: inv.invoiceNo }))) return;
+    if (!window.confirm(inv.status === 'void'
+      ? tr('Delete {invoiceNo}? It is cancelled: deleting takes it off the list for good, and the audit log keeps its number and amount.', { invoiceNo: inv.invoiceNo })
+      : tr('Delete {invoiceNo}? Use this for a bill raised by mistake: it is taken off for good, and whatever it billed (meter readings, a service charge period, a share of a shared bill) goes back to not billed, to bill again correctly.', { invoiceNo: inv.invoiceNo }))) return;
     setBusy(true);
     try {
       const r = await api.del('/poki/invoices/' + inv.id);
@@ -632,7 +634,8 @@ export default function PokiBillingPage() {
                       {g.items.map((i) => {
                 const st = invState(i);
                 const t = tenantByCustomer.get(i.customerId);
-                const canDelete = canManage && DELETABLE.includes(i.docKind) && !i.paymentRows && !(i.creditTotal > 0);
+                // A bill raised by mistake, or any cancelled (void) invoice; one money came in on stays (the server says why).
+                const canDelete = canManage && ((DELETABLE.includes(i.docKind) && !i.paymentRows && !(i.creditTotal > 0) && i.status !== 'void') || i.status === 'void');
                 return (
                   <li key={i.id} className={'rs-row' + (i.status === 'void' ? ' is-void' : '') + (st.tone === 'bad' ? ' is-short' : '')}>
                     <button type="button" className="rs-row-open" onClick={() => openPreview(i)}>
@@ -653,7 +656,7 @@ export default function PokiBillingPage() {
                         { label: tr('Edit'), onClick: () => setEditId(i.id), hidden: !(canManage && i.status !== 'void' && EDITABLE.includes(i.docKind)) },
                         { label: tr('Credit note'), onClick: () => setCreditFor(i), hidden: !(canManage && i.status !== 'void' && (i.grandTotal - (i.creditTotal || 0) > 0.005 || i.amountPaid > i.grandTotal - (i.creditTotal || 0) + 0.005)) },
                         { label: tr('Void'), onClick: () => voidInvoice(i), disabled: busy, danger: true, hidden: !(canManage && i.status !== 'void' && Number(i.amountPaid) === 0) },
-                        { label: tr('Delete (raised by mistake)'), onClick: () => deleteInvoice(i), disabled: busy, danger: true, hidden: !canDelete }
+                        { label: i.status === 'void' ? tr('Delete') : tr('Delete (raised by mistake)'), onClick: () => deleteInvoice(i), disabled: busy, danger: true, hidden: !canDelete }
                       ]} />
                     </span>
                   </li>

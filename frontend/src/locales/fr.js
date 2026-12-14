@@ -19831,4 +19831,6 @@ export default {
   "Every amount on this invoice is in {cur}.": "Tous les montants de cette facture sont en {cur}.",
   "Price ({cur})": "Prix ({cur})",
   "The booking is in {cur}; this invoice will be in {cur2}.": "La réservation est en {cur} ; cette facture sera en {cur2}.",
+  "Delete {invoiceNo}? It is cancelled: deleting takes it off the list for good, and the audit log keeps its number and amount.": "Supprimer {invoiceNo} ? Elle est annulée : la supprimer la retire définitivement de la liste, et le journal d’audit garde son numéro et son montant.",
+  "{invoiceNo} is cancelled. Deleting takes it off the list for good; the audit log keeps its number and amount. This cannot be undone.": "{invoiceNo} est annulée. La supprimer la retire définitivement de la liste ; le journal d’audit garde son numéro et son montant. C’est irréversible.",
 };

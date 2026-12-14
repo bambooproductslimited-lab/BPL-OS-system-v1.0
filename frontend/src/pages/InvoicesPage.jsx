@@ -147,6 +147,8 @@ export default function InvoicesPage() {
   const [editSaving, setEditSaving] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState(null);
+
+  const [deleteError, setDeleteError] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [previewInv, setPreviewInv] = useState(null);
   // The bank account at the foot of every invoice (InvoiceBankBox), from
@@ -259,6 +261,7 @@ export default function InvoicesPage() {
   }
   async function confirmDelete() {
     setDeleting(true);
+    setDeleteError(null);
     try {
       await api.del('/invoices/' + deleteTarget.id);
       setToast(tr('{invoiceNo} deleted.', { invoiceNo: deleteTarget.invoiceNo }));
@@ -266,7 +269,7 @@ export default function InvoicesPage() {
       closeDetail();
       await load();
     } catch (err) {
-      setError(err.message);
+      setDeleteError(err.message);
     } finally {
       setDeleting(false);
     }
@@ -394,7 +397,9 @@ export default function InvoicesPage() {
     const due = !inv.dueDate ? tr('No due date') : d === 0 ? tr('Due today') : d <= WEEK ? tr('Due in {n} days', { n: d }) : tr('Due {date}', { date: fmtDate(inv.dueDate) });
     return { tone: inv.status === 'partially_paid' ? 'warn' : d <= WEEK ? 'warn' : 'info', text: inv.status === 'partially_paid' ? tr('Part-paid') + ' · ' + due : due };
   }
-  const canDelete = (inv) => canManage && inv.status === 'unpaid' && !(inv.amountPaid > 0);
+  // Unpaid and raised by mistake, or cancelled (void): deleted for good. A
+  // cancelled one money came in on (refunded) stays; the server says so.
+  const canDelete = (inv) => canManage && ((inv.status === 'unpaid' && !(inv.amountPaid > 0)) || inv.status === 'void');
   // Shared by the row menu and the window so the two cannot drift.
   // Something left to take back, or money paid over what is owed.
   const canCredit = (inv) => canManage && inv.status !== 'void' &&
@@ -750,9 +755,12 @@ export default function InvoicesPage() {
         <div className="dialog-backdrop" onClick={() => setDeleteTarget(null)}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
             <h2>{tr('Delete {invoiceNo}', { invoiceNo: deleteTarget.invoiceNo })}</h2>
-            <p className="dialog-body">{tr('This cannot be undone.')}</p>
+            <p className="dialog-body">{deleteTarget.status === 'void'
+              ? tr('{invoiceNo} is cancelled. Deleting takes it off the list for good; the audit log keeps its number and amount. This cannot be undone.', { invoiceNo: deleteTarget.invoiceNo })
+              : tr('This cannot be undone.')}</p>
+            {deleteError && <div className="error-banner" role="alert">{deleteError}</div>}
             <div className="dialog-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setDeleteTarget(null)}>{tr('Cancel')}</button>
+              <button type="button" className="btn btn-secondary" onClick={() => { setDeleteTarget(null); setDeleteError(null); }}>{tr('Cancel')}</button>
               <button type="button" className="btn btn-primary" disabled={deleting} onClick={confirmDelete}>{deleting ? tr('Deleting…') : tr('Delete')}</button>
             </div>
           </div>
