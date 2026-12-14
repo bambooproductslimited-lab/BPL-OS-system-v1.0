@@ -534,3 +534,39 @@ test('a booking\'s rent and deposit are kept apart from its CAM, utility and oth
   // Clean up the bills made here (the teardown finds the booking's own).
   await pool.query("DELETE FROM document_line_items WHERE document_type = 'invoice' AND document_id = ANY($1)", [[cam.id, util.id]]);
 });
+
+test('a booking\'s rent can be in another enabled currency from its unit; it stays in it once paid', async function () {
+  var f = await fixtures('P21', 5000, 0); // the unit is priced in GHS
+  var cur = await call('GET', '/api/poki/currencies');
+  assert.equal(cur.status, 200);
+  assert.ok(cur.body.currencies.indexOf('USD') >= 0 && cur.body.currencies.indexOf('GHS') >= 0);
+
+  var q = await call('POST', '/api/poki/bookings/quote', { unitId: f.unitId, startDate: '2035-09-01', durationMonths: 2, monthlyRate: 400, currency: 'usd' });
+  assert.equal(q.status, 200);
+  assert.deepEqual([q.body.currency, q.body.rentTotal, q.body.unitCurrency, q.body.unitRent], ['USD', 800, 'GHS', 5000]);
+  var bad = await call('POST', '/api/poki/bookings', bookingBody(f, { startDate: '2035-09-01', durationMonths: 2, monthlyRate: 400, currency: 'XYZ' }));
+  assert.equal(bad.status, 400);
+  assert.match(JSON.stringify(bad.body), /not an enabled currency/);
+
+  var made = await call('POST', '/api/poki/bookings', bookingBody(f, { startDate: '2035-09-01', durationMonths: 2, monthlyRate: 400, currency: 'USD' }));
+  assert.equal(made.status, 201);
+  assert.equal(made.body.currency, 'USD');
+  var inv = (await pool.query("SELECT id, currency, grand_total FROM invoices WHERE poki_booking_id = $1 AND doc_kind = 'rent'", [made.body.id])).rows[0];
+  assert.deepEqual([inv.currency, Number(inv.grand_total)], ['USD', 800]);
+
+  // Changed to cedis before anything is paid: the booking and its invoice follow.
+  var ghs = await call('PATCH', '/api/poki/bookings/' + made.body.id, { currency: 'GHS', monthlyRate: 5000 });
+  assert.equal(ghs.status, 200, JSON.stringify(ghs.body));
+  inv = (await pool.query('SELECT id, currency, grand_total FROM invoices WHERE id = $1', [inv.id])).rows[0];
+  assert.deepEqual([inv.currency, Number(inv.grand_total)], ['GHS', 10000]);
+  // Only the currency changed (same figures): the invoice still follows.
+  var back = await call('PATCH', '/api/poki/bookings/' + made.body.id, { currency: 'USD' });
+  assert.equal(back.status, 200);
+  assert.equal((await pool.query('SELECT currency FROM invoices WHERE id = $1', [inv.id])).rows[0].currency, 'USD');
+
+  // Once paid, it stays in its currency.
+  await call('POST', '/api/poki/invoices/' + inv.id + '/payments', { amount: 100, method: 'cash', reference: MARK + '-FX' });
+  var refused = await call('PATCH', '/api/poki/bookings/' + made.body.id, { currency: 'GHS' });
+  assert.equal(refused.status, 409);
+  assert.match(JSON.stringify(refused.body), /stays in USD/);
+});

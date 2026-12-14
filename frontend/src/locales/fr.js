@@ -19824,4 +19824,8 @@ export default {
   "{amount} rent still to pay": "{amount} de loyer à payer",
   "{n} tenants owe service charge, utilities or repairs, apart from the rent: {amount} in all.": "{n} locataires doivent des charges, services publics ou réparations, en plus du loyer : {amount} au total.",
   "{tenant} owes {amount} of service charge, utilities or repairs, apart from the rent.": "{tenant} doit {amount} de charges, services publics ou réparations, en plus du loyer.",
+  "Converted from {from} at {rate} cedis to 1 {cur}. Check the figures before saving.": "Converti depuis {from} à {rate} cedis pour 1 {cur}. Vérifiez les montants avant d’enregistrer.",
+  "No exchange rate between {from} and {to} on this unit: type the rent and deposit in {to}.": "Pas de taux de change entre {from} et {to} pour ce logement : saisissez le loyer et la caution en {to}.",
+  "The unit is priced at {amount} a month; this booking is charged in {cur}.": "Le logement est à {amount} par mois ; cette réservation est facturée en {cur}.",
+  "Money is paid on this booking, so it stays in {cur}.": "De l’argent a été payé sur cette réservation : elle reste en {cur}.",
 };

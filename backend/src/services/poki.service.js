@@ -701,6 +701,27 @@ async function getBooking(ctx, id) {
   return rowToBooking(res.rows[0]);
 }
 
+// A booking's currency: the one asked for, else the unit's, and only one
+// enabled in Company settings (the same list every invoice draws from).
+// A booking may be in another currency from its unit (a unit priced in
+// dollars let in cedis): its rent is typed in the booking's own currency.
+async function enabledCurrencies() {
+  var row = (await pool.query('SELECT commercial FROM settings WHERE id = 1')).rows[0];
+  var list = row && row.commercial && Array.isArray(row.commercial.currencies) ? row.commercial.currencies : [];
+  return list.length ? list : ['GHS'];
+}
+async function bookingCurrency(asked, fallback) {
+  var code = String(asked || fallback || 'GHS').trim().toUpperCase();
+  var allowed = await enabledCurrencies();
+  if (allowed.indexOf(code) < 0) fail('invalid', code + ' is not an enabled currency. Choose ' + allowed.join(', ') + ', or add it in Company settings first.');
+  return code;
+}
+// GET /poki/currencies — what a booking's rent may be in.
+async function currencies(ctx) {
+  canRead(ctx);
+  return { currencies: await enabledCurrencies() };
+}
+
 async function createBooking(ctx, p) {
   canManage(ctx);
   var unit = await pool.query(
@@ -721,6 +742,7 @@ async function createBooking(ctx, p) {
   var priced = priceBooking(monthlyRate, dailyRate, duration.months, duration.days);
   var status = V.oneOf(p.status || 'draft', ['draft', 'active'], 'Status');
   var depositAmount = num(p.depositAmount);
+  var currency = await bookingCurrency(p.currency, unit.rows[0].currency);
 
   var bookingId = await withTransaction(async function (client) {
     await assertUnitFree(client, p.unitId, startDate, endDate, null);
@@ -733,7 +755,7 @@ async function createBooking(ctx, p) {
       [
         bookingNo, p.unitId, p.tenantId, startDate, endDate,
         duration.months, duration.days, monthlyRate, dailyRate, priced.rentTotal,
-        (p.currency || unit.rows[0].currency || 'GHS').toUpperCase(),
+        currency,
         depositAmount,
         // Deposit is only "held" once actually collected, which the deposit
         // endpoint records — creating a booking just states what is due.
@@ -885,7 +907,8 @@ async function syncBookingInvoice(client, before, after, unit, apply, allowOverp
   var to = totals.grandTotal;
   var samePeriod = String(main.period_start || '').slice(0, 10) === String(after.start_date).slice(0, 10) &&
     String(main.period_end || '').slice(0, 10) === String(after.end_date).slice(0, 10);
-  if (Math.abs(to - from) < 0.005 && samePeriod) return Object.assign(base, { action: 'none', to: to });
+  var sameCurrency = String(main.currency || '').toUpperCase() === String(after.currency || '').toUpperCase();
+  if (Math.abs(to - from) < 0.005 && samePeriod && sameCurrency) return Object.assign(base, { action: 'none', to: to });
   // Any credit note already on it still counts against what is owed.
   var overpaid = money(paid - (to - credited));
   if (overpaid > 0.005 && !(apply && allowOverpaid)) return Object.assign(base, { action: 'overpaid', to: to, overpaid: overpaid });
@@ -935,6 +958,17 @@ async function updateBooking(ctx, id, p) {
   var monthlyRate = money(p.monthlyRate !== undefined ? num(p.monthlyRate) : Number(cur.monthly_rate));
   var dailyRate = dayRate(monthlyRate, p.dailyRate !== undefined && p.dailyRate !== '' ? num(p.dailyRate) : Number(cur.daily_rate));
   var priced = priceBooking(monthlyRate, dailyRate, duration.months, duration.days);
+  var currency = p.currency !== undefined && p.currency ? await bookingCurrency(p.currency) : cur.currency;
+  // Another currency once money is in: the bill would mix the two. Refund
+  // or reverse what was paid first, or end it and make a new booking.
+  if (currency !== cur.currency) {
+    var moneyIn = (await pool.query(
+      "SELECT coalesce(sum(amount_paid + coalesce(credit_total, 0)), 0) AS n FROM invoices WHERE poki_booking_id = $1 AND doc_kind IN ('rent', 'deposit') AND status <> 'void'", [id])).rows[0].n;
+    if (Number(moneyIn) > 0 || Number(cur.deposit_held) > 0) {
+      fail('conflict', 'This booking has money paid in ' + cur.currency + ', so it stays in ' + cur.currency + '. To charge it in ' + currency +
+        ', reverse or refund what was paid first, or end it and make a new booking in ' + currency + '.');
+    }
+  }
 
   var change = null;
   var res = await withTransaction(async function (client) {
@@ -947,7 +981,7 @@ async function updateBooking(ctx, id, p) {
       [
         startDate, endDate, duration.months, duration.days,
         monthlyRate, dailyRate, priced.rentTotal,
-        p.currency !== undefined ? (p.currency || 'GHS').toUpperCase() : cur.currency,
+        currency,
         p.depositAmount !== undefined ? num(p.depositAmount) : cur.deposit_amount,
         p.escalationPercent !== undefined ? num(p.escalationPercent) : cur.escalation_percent,
         p.signedOn !== undefined ? (p.signedOn || null) : cur.signed_on,
@@ -1040,7 +1074,9 @@ async function quoteBooking(ctx, p) {
     monthsAmount: priced.monthsAmount, daysAmount: priced.daysAmount,
     rentTotal: priced.rentTotal, depositAmount: deposit,
     total: money(priced.rentTotal + deposit),
-    currency: (p.currency || unit.rows[0].currency || 'GHS').toUpperCase(),
+    currency: await bookingCurrency(p.currency, unit.rows[0].currency),
+    // The unit's own price, for the form to show beside a rent in another currency.
+    unitRent: Number(unit.rows[0].base_rent), unitCurrency: unit.rows[0].currency || 'GHS', unitFxRate: Number(unit.rows[0].fx_rate) || 1,
     available: !clash.rows[0],
     clashesWith: clash.rows[0] ? {
       bookingNo: clash.rows[0].booking_no,
@@ -1679,7 +1715,7 @@ module.exports = {
   listUnits: listUnits, createUnit: createUnit, updateUnit: updateUnit, removeUnit: removeUnit,
   listTenants: listTenants, createTenant: createTenant, updateTenant: updateTenant, removeTenant: removeTenant,
   listBookings: listBookings, getBooking: getBooking, createBooking: createBooking, updateBooking: updateBooking,
-  quoteBooking: quoteBooking,
+  quoteBooking: quoteBooking, currencies: currencies,
   activateBooking: activateBooking, reopenBooking: reopenBooking, endBooking: endBooking, renewBooking: renewBooking,
   recordDeposit: recordDeposit, refundDeposit: refundDeposit,
   overview: overview, rentRoll: rentRoll, autoExpireBookings: autoExpireBookings

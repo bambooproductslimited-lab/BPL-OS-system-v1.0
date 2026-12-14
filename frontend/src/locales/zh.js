@@ -19824,4 +19824,8 @@ export default {
   "{amount} rent still to pay": "房租尚欠 {amount}",
   "{n} tenants owe service charge, utilities or repairs, apart from the rent: {amount} in all.": "{n} 位租户在房租之外欠物业费、水电费或维修费：共 {amount}。",
   "{tenant} owes {amount} of service charge, utilities or repairs, apart from the rent.": "{tenant} 在房租之外欠 {amount} 的物业费、水电费或维修费。",
+  "Converted from {from} at {rate} cedis to 1 {cur}. Check the figures before saving.": "已按 1 {cur} = {rate} 塞地从 {from} 换算。保存前请核对金额。",
+  "No exchange rate between {from} and {to} on this unit: type the rent and deposit in {to}.": "此单元没有 {from} 与 {to} 的汇率：请以 {to} 输入房租和押金。",
+  "The unit is priced at {amount} a month; this booking is charged in {cur}.": "该单元定价为每月 {amount}；此预订以 {cur} 收费。",
+  "Money is paid on this booking, so it stays in {cur}.": "此预订已有付款，因此保持为 {cur}。",
 };

@@ -159,6 +159,10 @@ export default function PokiBookingsPage() {
 
   const [bookings, setBookings] = useState([]);
   const [units, setUnits] = useState([]);
+  // The currencies a booking's rent may be in (Company settings; GET /poki/currencies).
+  const [currencies, setCurrencies] = useState(['GHS', 'USD']);
+  const [fxNote, setFxNote] = useState(null);
+  useEffect(() => { api.get('/poki/currencies').then((r) => { if (r && r.currencies && r.currencies.length) setCurrencies(r.currencies); }).catch(() => {}); }, []);
   const [tenants, setTenants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -258,6 +262,26 @@ export default function PokiBookingsPage() {
     if (!Number.isFinite(m) || m <= 0) return '';
     return Math.round((Number(monthlyRate) || 0) * m * 100) / 100;
   }
+  // Another currency for the rent: the amounts are converted when the rate
+  // is known (the unit's own rate to cedis), else kept for typing over.
+  // Money paid on it: it stays in its currency (backend updateBooking refuses).
+  const editing = editId ? bookings.find((b) => b.id === editId) : null;
+  const currencyLocked = !!(editing && ((editing.paidTotal || 0) > 0 || (editing.creditedTotal || 0) > 0 || (editing.depositHeld || 0) > 0));
+  function pickCurrency(code) {
+    const u = units.find((x) => x.id === form.unitId);
+    const ghsPer = (c) => (c === 'GHS' ? 1 : u && u.currency === c && Number(u.fxRate) > 0 ? Number(u.fxRate) : null);
+    const from = form.currency, a = ghsPer(from), b = ghsPer(code);
+    if (code === from) return;
+    if (a && b) {
+      const k = a / b;
+      const conv = (v) => (v === '' || v === null || v === undefined ? v : String(Math.round(Number(v) * k * 100) / 100));
+      setForm((f) => ({ ...f, currency: code, monthlyRate: conv(f.monthlyRate), dailyRate: conv(f.dailyRate), depositAmount: conv(f.depositAmount) }));
+      setFxNote(tr('Converted from {from} at {rate} cedis to 1 {cur}. Check the figures before saving.', { from, rate: (code === 'GHS' ? a : b).toLocaleString(), cur: code === 'GHS' ? from : code }));
+    } else {
+      setForm((f) => ({ ...f, currency: code }));
+      setFxNote(tr('No exchange rate between {from} and {to} on this unit: type the rent and deposit in {to}.', { from, to: code }));
+    }
+  }
   function withUnit(f, unitId, unitList, editing) {
     const u = (unitList || units).find((x) => x.id === unitId);
     const monthlyRate = u && !editing ? u.baseRent : f.monthlyRate;
@@ -270,6 +294,7 @@ export default function PokiBookingsPage() {
   }
   function openBooking(l, preset, unitList) {
     setDialogError(null);
+    setFxNote(null);
     setEditId(l ? l.id : null);
     setQuote(null);
     if (l) {
@@ -760,8 +785,19 @@ export default function PokiBookingsPage() {
               </div>
               <div className="field">
                 <label htmlFor="pl-rate">{tr('Rent per month')}</label>
-                <input id="pl-rate" disabled={movedIn} className="input" type="number" min="0" step="0.01" value={form.monthlyRate} required
-                  onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, monthlyRate: v, depositAmount: f.depositMonths ? depositFor(v, f.depositMonths) : f.depositAmount })); }} />
+                <div className="pk-rate-cur">
+                  <select className="input" aria-label={tr('Currency')} value={form.currency} disabled={movedIn || currencyLocked} title={currencyLocked ? tr('Money is paid on this booking, so it stays in {cur}.', { cur: form.currency }) : undefined} onChange={(e) => pickCurrency(e.target.value)}>
+                    {Array.from(new Set(currencies.concat(form.currency ? [form.currency] : []))).map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <input id="pl-rate" disabled={movedIn} className="input" type="number" min="0" step="0.01" value={form.monthlyRate} required
+                    onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, monthlyRate: v, depositAmount: f.depositMonths ? depositFor(v, f.depositMonths) : f.depositAmount })); }} />
+                </div>
+                {(() => {
+                  const u = units.find((x) => x.id === form.unitId);
+                  if (!u || u.currency === form.currency) return null;
+                  return <span className="dk-muted tl-small">{tr('The unit is priced at {amount} a month; this booking is charged in {cur}.', { amount: money(u.baseRent, u.currency), cur: form.currency })}</span>;
+                })()}
+                {fxNote && <span className="pk-fx-note">{fxNote}</span>}
               </div>
               <div className="field">
                 <label htmlFor="pl-daily">{tr('Rent per day')}</label>

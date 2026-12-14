@@ -229,3 +229,6 @@
 .pkpay-group-title { margin: 4px 0 0; font-size: 13px; font-weight: 800; }
 .pkpay-group-title small { font-weight: 600; color: var(--color-text-muted); margin-left: 6px; }
 .pkpay-group.is-charges .pkpay-group-title { color: var(--color-warning, #b26a00); }
+/* The rent's currency, chosen beside the amount. */
+.pk-rate-cur { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px; }
+.pk-fx-note { display: block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--color-warning, #b26a00); }

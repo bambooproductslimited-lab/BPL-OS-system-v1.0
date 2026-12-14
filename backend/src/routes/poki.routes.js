@@ -91,6 +91,11 @@ router.get('/bookings', async function (req, res, next) {
 });
 // Ahead of '/bookings/:id' deliberately: registered after it, this would
 // never match — Express would take "quote" as the id.
+// The currencies a booking's rent may be in (Company settings).
+router.get('/currencies', async function (req, res, next) {
+  try { res.json(await poki.currencies(req.ctx)); } catch (e) { next(e); }
+});
+
 router.post('/bookings/quote', async function (req, res, next) {
   try { res.json(await poki.quoteBooking(req.ctx, req.body)); } catch (e) { next(e); }
 });
