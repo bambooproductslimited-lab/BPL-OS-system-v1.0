@@ -494,8 +494,16 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
                   <small className="dk-muted">{tr('The cashier can switch any order to dine in, to go, pickup or delivery.')}</small>
                 </div>
                 <button type="button" role="switch" aria-checked={draft.requireWaiter} className="ts-toggle-row" onClick={() => set(['requireWaiter'], !draft.requireWaiter)}>
-                  <span><strong>{tr('Every table needs its waiter')}</strong><small>{tr('An order at a table cannot be sent to the kitchen or charged without picking the waiter.')}</small></span>
+                  <span><strong>{tr('Every order needs its waiter')}</strong><small>{tr('An order (at a table, to go, pickup or delivery) cannot be sent to the kitchen or charged without picking a waiter who is clocked in.')}</small></span>
                   <span className={'ts-switch' + (draft.requireWaiter ? ' is-on' : '')} aria-hidden="true"><i /></span>
+                </button>
+                <button type="button" role="switch" aria-checked={!!draft.allergyOn} className="ts-toggle-row" onClick={() => set(['allergyOn'], !draft.allergyOn)}>
+                  <span><strong>{tr('Allergy button')}</strong><small>{tr('Lets the cashier mark an order with an allergy for the kitchen.')}</small></span>
+                  <span className={'ts-switch' + (draft.allergyOn ? ' is-on' : '')} aria-hidden="true"><i /></span>
+                </button>
+                <button type="button" role="switch" aria-checked={!!draft.barcodeOn} className="ts-toggle-row" onClick={() => set(['barcodeOn'], !draft.barcodeOn)}>
+                  <span><strong>{tr('Barcode scanning')}</strong><small>{tr('The scan button, and a barcode scanner adding items to the order.')}</small></span>
+                  <span className={'ts-switch' + (draft.barcodeOn ? ' is-on' : '')} aria-hidden="true"><i /></span>
                 </button>
                 <div className="ts-kitchen">
                   <strong>{tr('Kitchen screen')}</strong>

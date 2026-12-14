@@ -9,6 +9,11 @@ var TIME_END = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/; // the hours texts may go ou
 var STEPS = [15, 30, 60];
 var REMIND_HOURS = [2, 4, 24];
 var READY_TEXT = 'Hi {name}, your order {number} at {restaurant} is ready. Come and pick it up at the counter.';
+// The order on WhatsApp (restaurantWhatsAppOrders): when it goes to the
+// kitchen, and a reminder after `reminderMinutes`. {items} and {total} are
+// the order's; {name}, {number}, {restaurant} as for the ready text.
+var ORDER_TEXT = 'Hi {name}, thank you for your order {number} at {restaurant}:\n{items}\nTotal: {total}\nIt is being prepared now.';
+var REMINDER_TEXT = 'Hi {name}, your order {number} at {restaurant} is still being prepared. Thank you for your patience, it will be with you soon.';
 // The automatic texts and emails (restaurantCampaigns): {name}, {restaurant}
 // and {points} are filled in; every one ends with the way to stop them.
 var LAPSED_TEXT = 'Hi {name}, we miss you at {restaurant}! Come and see us this week.';
@@ -36,6 +41,9 @@ var DEFAULTS = {
   tips: { on: false, percents: [5, 10, 15], pool: { method: 'direct', roles: ['cashier', 'waiter'] } },
   // A text to a pickup customer when the kitchen has their order ready.
   readyText: { on: false, message: READY_TEXT },
+  // The order sent to the customer on WhatsApp when it goes to the kitchen,
+  // and a reminder `reminderMinutes` later (0: none) unless paid or served.
+  whatsappOrders: { on: true, message: ORDER_TEXT, reminderMinutes: 15, reminderMessage: REMINDER_TEXT },
   // Loyalty: a point for every `spend` cedis paid; rewards to spend them on
   // ([{ id, name, points, kind: 'amount' | 'percent', value }]).
   loyalty: { on: false, spend: 10, rewards: [] },
@@ -125,6 +133,13 @@ function merge(out, s) {
     if (typeof s.readyText.on === 'boolean') out.readyText.on = s.readyText.on;
     if (typeof s.readyText.message === 'string' && s.readyText.message.trim()) out.readyText.message = s.readyText.message;
   }
+  if (s.whatsappOrders && typeof s.whatsappOrders === 'object') {
+    var wo = s.whatsappOrders;
+    if (typeof wo.on === 'boolean') out.whatsappOrders.on = wo.on;
+    if (typeof wo.message === 'string' && wo.message.trim()) out.whatsappOrders.message = wo.message;
+    if (typeof wo.reminderMessage === 'string' && wo.reminderMessage.trim()) out.whatsappOrders.reminderMessage = wo.reminderMessage;
+    if (Number.isInteger(wo.reminderMinutes) && wo.reminderMinutes >= 0 && wo.reminderMinutes <= 240) out.whatsappOrders.reminderMinutes = wo.reminderMinutes;
+  }
   if (s.loyalty && typeof s.loyalty === 'object') {
     if (typeof s.loyalty.on === 'boolean') out.loyalty.on = s.loyalty.on;
     if (num(s.loyalty.spend) >= 0.5 && num(s.loyalty.spend) <= 100000) out.loyalty.spend = num(s.loyalty.spend);
@@ -202,6 +217,15 @@ function clean(out, p, text) {
     var message = text(p.readyText.message, 300);
     if (p.readyText.on && !message) fail('invalid', 'Write the text that tells a customer their food is ready.');
     out.readyText = { on: !!p.readyText.on, message: message || READY_TEXT };
+  }
+  if (p.whatsappOrders) {
+    var w = p.whatsappOrders;
+    var om = text(w.message, 600), rm = text(w.reminderMessage, 400);
+    var mins = Math.round(Number(w.reminderMinutes));
+    if (w.on && !om) fail('invalid', 'Write the WhatsApp message that sends a customer their order.');
+    if (!(mins >= 0 && mins <= 240)) fail('invalid', 'The WhatsApp reminder: after 0 to 240 minutes (0: no reminder).');
+    if (w.on && mins > 0 && !rm) fail('invalid', 'Write the WhatsApp reminder.');
+    out.whatsappOrders = { on: !!w.on, message: om || ORDER_TEXT, reminderMinutes: mins, reminderMessage: rm || REMINDER_TEXT };
   }
   if (p.loyalty) {
     var l = p.loyalty;

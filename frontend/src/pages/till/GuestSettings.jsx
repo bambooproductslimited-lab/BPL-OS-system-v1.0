@@ -33,6 +33,8 @@ export default function GuestSettings({ draft, set, companyName, paystackReady }
   const b = draft.bookings;
   const tips = draft.tips;
   const rt = draft.readyText;
+  const wo = draft.whatsappOrders || { on: false, message: '', reminderMinutes: 15, reminderMessage: '' };
+  const setWo = (patch) => set(['whatsappOrders'], { ...wo, ...patch });
   const lo = draft.loyalty;
   const gc = draft.giftCards;
   const fb = draft.feedback;
@@ -173,6 +175,28 @@ export default function GuestSettings({ draft, set, companyName, paystackReady }
             <textarea className="input" rows={3} maxLength={300} value={rt.message} onChange={(e) => set(['readyText', 'message'], e.target.value)} aria-label={tr('The text')} />
             <small className="dk-muted">{tr('{name} is the customer\'s first name, {number} the order\'s number, {restaurant} the restaurant.')}</small>
             <div className="ts-guests-bubble" aria-label={tr('What they get')}><span>💬</span><p>{sample}</p></div>
+          </div>
+        )}
+      </div>
+
+      <div className="ts-bill-block">
+        <h3><span aria-hidden="true">💬</span>{tr('WhatsApp the order to the customer')}</h3>
+        <Toggle on={wo.on} title={tr('Send the order on WhatsApp when it goes to the kitchen')} note={tr('To the customer picked on the order, if they have a phone number. With WhatsApp Business connected it goes by itself; otherwise the till shows it to send with one tap.')}
+          onChange={(v) => setWo({ on: v })} />
+        {wo.on && (
+          <div className="ts-guests-text">
+            <textarea className="input" rows={5} maxLength={600} value={wo.message} onChange={(e) => setWo({ message: e.target.value })} aria-label={tr('The order message')} />
+            <small className="dk-muted">{tr('{name} is the customer\'s first name, {number} the order\'s number, {items} the dishes, {total} the total, {restaurant} the restaurant.')}</small>
+            <div className="field ts-wa-reminder">
+              <label htmlFor="gs-wa-min">{tr('Reminder after (minutes, 0 for none)')}</label>
+              <input id="gs-wa-min" className="input" type="number" min={0} max={240} value={wo.reminderMinutes} onChange={(e) => setWo({ reminderMinutes: Math.max(0, Math.min(240, Math.round(Number(e.target.value) || 0))) })} />
+            </div>
+            {wo.reminderMinutes > 0 && (
+              <>
+                <textarea className="input" rows={3} maxLength={400} value={wo.reminderMessage} onChange={(e) => setWo({ reminderMessage: e.target.value })} aria-label={tr('The reminder')} />
+                <small className="dk-muted">{tr('Sent only while the order is still being prepared.')}</small>
+              </>
+            )}
           </div>
         )}
       </div>

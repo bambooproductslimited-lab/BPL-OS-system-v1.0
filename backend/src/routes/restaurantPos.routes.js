@@ -375,6 +375,13 @@ router.get('/tables', posAuth, async function (req, res, next) {
 router.get('/waiters', posAuth, async function (req, res, next) {
   try { res.json(await restaurantPosService.waitersForSession(req.posToken)); } catch (e) { next(e); }
 });
+// The order on WhatsApp: messages waiting for the till to send, and sending one.
+router.get('/whatsapp', posAuth, async function (req, res, next) {
+  try { res.json(await require('../services/restaurantWhatsAppOrders.service').outbox(req.posToken)); } catch (e) { next(e); }
+});
+router.post('/whatsapp/:id', posAuth, async function (req, res, next) {
+  try { res.json(await require('../services/restaurantWhatsAppOrders.service').settle(req.posToken, req.params.id, req.body)); } catch (e) { next(e); }
+});
 router.get('/guests', posAuth, async function (req, res, next) {
   try { res.json(await restaurantPosService.guestsForSession(req.posToken, req.query.q)); } catch (e) { next(e); }
 });

@@ -10,6 +10,7 @@ function printers() { return require('./restaurantPrinters.service'); }
 var money = require('./restaurantTillMoney.service');
 var restaurantService = require('./restaurant.service');
 var access = require('./restaurantTillAccess.service');
+function waOrders() { return require('./restaurantWhatsAppOrders.service'); }
 var activity = require('./restaurantActivity.service');
 var screens = require('./restaurantKdsScreens.service');
 var disputes = require('./restaurantDisputes.service');
@@ -306,19 +307,21 @@ async function tablesForSession(token) {
   return res.rows.map(access.tableOut);
 }
 
-// Waiters — any active employee at the till's company, not just whoever
-// has a kiosk PIN (the person serving a table doesn't need till access
-// themselves; the cashier picks their name from this list). Same
-// department-join pattern login() already uses to resolve a company from
-// an employee.
+// Waiters — the till company's staff who are at work now: clocked in at the
+// attendance kiosk and not clocked out (a night shift begun yesterday
+// counts). The person serving a table doesn't need till access themselves;
+// the cashier picks their name from this list. Someone not clocked in is
+// not offered: clock in at the kiosk first.
 async function waitersForSession(token) {
   var session = await access.need(token, 'till');
   var res = await pool.query(
-    "SELECT e.id, e.first_name, e.last_name FROM employees e JOIN departments d ON d.id = e.department_id " +
-    "WHERE d.company_id = $1 AND e.status = 'active' ORDER BY e.first_name, e.last_name",
+    "SELECT e.id, e.first_name, e.last_name, min(a.clock_in) AS since FROM employees e JOIN departments d ON d.id = e.department_id " +
+    "JOIN attendance a ON a.employee_id = e.id AND a.clock_in IS NOT NULL AND a.clock_out IS NULL " +
+    "  AND a.status IN ('present', 'late') AND a.date >= (now() AT TIME ZONE 'UTC')::date - 1 " +
+    "WHERE d.company_id = $1 AND e.status = 'active' GROUP BY e.id ORDER BY e.first_name, e.last_name",
     [session.posCompanyId]
   );
-  return res.rows.map(function (r) { return { id: r.id, name: r.first_name + ' ' + r.last_name }; });
+  return res.rows.map(function (r) { return { id: r.id, name: r.first_name + ' ' + r.last_name, since: r.since ? String(r.since).slice(0, 5) : null }; });
 }
 
 // A customer, with their accounts: VIP (money put down — they have one
@@ -344,8 +347,13 @@ async function guestsForSession(token, q) {
   var args = [session.posCompanyId];
   var where = 'g.company_id = $1';
   if (q) { args.push('%' + q + '%'); where += ' AND (g.name ILIKE $2 OR g.phone ILIKE $2)'; }
-  var res = await pool.query(GUEST_SELECT + 'WHERE ' + where + ' ORDER BY (v.guest_id IS NOT NULL OR g.iou_allowed) DESC, g.name LIMIT 50', args);
-  return res.rows.map(rowToGuestTile);
+  // The most active first: orders in the last 90 days, then the latest visit.
+  var res = await pool.query(
+    GUEST_SELECT.replace('FROM restaurant_guests g ', ', act.orders AS recent_orders, act.last_at FROM restaurant_guests g ' +
+      "LEFT JOIN (SELECT guest_id, count(*) FILTER (WHERE created_at > now() - interval '90 days')::int AS orders, max(created_at) AS last_at " +
+      "  FROM restaurant_orders WHERE status = 'completed' AND guest_id IS NOT NULL AND company_id = $1 GROUP BY guest_id) act ON act.guest_id = g.id ") +
+    'WHERE ' + where + ' ORDER BY coalesce(act.orders, 0) DESC, act.last_at DESC NULLS LAST, g.name LIMIT 50', args);
+  return res.rows.map(function (r) { return Object.assign(rowToGuestTile(r), { recentOrders: r.recent_orders || 0, lastVisit: r.last_at || null }); });
 }
 async function guestById(db, companyId, id) {
   return (await db.query(GUEST_SELECT + 'WHERE g.id = $1 AND g.company_id = $2', [id, companyId])).rows[0] || null;
@@ -593,7 +601,6 @@ async function chargeOrder(session, p, clientRef) {
     if (p.tabId) fail('invalid', 'A delivery app\'s order is rung up on its own.');
     p = Object.assign({}, p, { fulfillment: 'pickup', tableId: null, appOrder: true, customerName: p.customerName || app.customer || app.name });
   }
-  if (tillSettings.requireWaiter && p.tableId && !p.waiterId && (p.fulfillment || 'dine_in') === 'dine_in') fail('invalid', 'Pick the waiter for this table.');
   var asked = Array.isArray(p.payments) && p.payments.length ? p.payments
     : [{ method: p.paymentMethod || 'cash', tendered: p.cashTendered }];
   // Paid through Paystack (the customer's phone, or the kiosk): checked with Paystack.
@@ -601,6 +608,9 @@ async function chargeOrder(session, p, clientRef) {
 
   return withTransaction(async function (client) {
     await money.needDrawer(client, session.posEmployeeId);
+    // A sale rung up at the till: a waiter whatever its kind (eaten in, to go,
+    // pickup or delivery) when the settings ask; paying an open order keeps its own.
+    if (tillSettings.requireWaiter && !p.waiterId && !p.tabId && !p.appOrder) fail('invalid', waiterAsk(p.fulfillment));
     var psMap = psRefs.length ? await paystack().claimFor(client, session.posCompanyId, psRefs) : null;
     var tab = null;
     if (p.tabId) {
@@ -720,6 +730,9 @@ async function chargeOrder(session, p, clientRef) {
       note: p.kitchenNote, sentBy: session.posEmployeeId, settings: tillSettings, allergy: allergy, guests: guests, voided: voided,
       offlineAt: clientRef ? offlineAtOf(p) : null
     }, names));
+    // A sale sent straight to the kitchen: the customer gets it on WhatsApp too.
+    var whatsapp = ticket ? await waOrders().queue(client, { companyId: session.posCompanyId, tabId: tab ? tab.id : null, orderId: order.id, ticket: ticket,
+      phone: type.customerPhone, name: type.customerName || names.guestName, total: bill.total }) : null;
     // What goes to the cooks now, for the stations that print their tickets.
     var printNow = ticket ? ticket.ids.slice() : [];
     if (tab && !rest) {
@@ -759,7 +772,7 @@ async function chargeOrder(session, p, clientRef) {
     await printers().sendVoids(client, session.posCompanyId, voided, { by: session.posEmployeeId });
     var giftLeft = plan.rows.filter(function (r) { return r.method === 'gift_card'; }).map(function (r) { return { card: r.giftCode.slice(-4), left: r.giftLeft }; });
     return Object.assign(rowToOrder(Object.assign({}, order, points ? { points_earned: points.earned, points_used: points.used } : {}), lines, paid),
-      { kitchenTicket: ticket, vipBalance: vip ? vip.balance : null, restOpen: rest ? tab.id : null, chits: chits, points: points, giftCards: giftLeft });
+      { kitchenTicket: ticket, vipBalance: vip ? vip.balance : null, restOpen: rest ? tab.id : null, chits: chits, points: points, giftCards: giftLeft, whatsapp: whatsapp });
   });
 }
 
@@ -973,9 +986,20 @@ async function tableOrderLabel(db, company, tableId, selfId) {
 async function fromKiosk(db, tabId) {
   return !!tabId && (await db.query("SELECT 1 FROM restaurant_table_orders WHERE tab_id = $1 AND kind = 'kiosk' LIMIT 1", [tabId])).rows.length > 0;
 }
+// The settings ask for a waiter on every order taken at the till (eaten in,
+// to go, pickup and delivery): the words for each.
+function waiterAsk(fulfillment) {
+  return (fulfillment || 'dine_in') === 'dine_in' ? 'Pick the waiter for this table.' : 'Pick the waiter for this order.';
+}
 async function keepTab(session, p, clientRef, opts) {
   if (p.id && !p.kioskOrder && await fromKiosk(pool, p.id)) p = Object.assign({}, p, { kioskOrder: true });
-  if (session.access.settings.requireWaiter && p.tableId && !p.waiterId && (p.fulfillment || 'dine_in') === 'dine_in') fail('invalid', 'Pick the waiter for this table.');
+  if (session.access.settings.requireWaiter && !p.waiterId && !p.kioskOrder && !p.placed) {
+    // Taken at the till: a new order of any kind, or a table's (as always).
+    // A website or kiosk order has nobody waiting on it.
+    var isTable = p.tableId && (p.fulfillment || 'dine_in') === 'dine_in';
+    var hadWaiter = p.id ? (await pool.query('SELECT waiter_id FROM restaurant_open_tabs WHERE id = $1', [p.id])).rows[0] : null;
+    if ((isTable || !p.id) && !(hadWaiter && hadWaiter.waiter_id)) fail('invalid', waiterAsk(p.fulfillment));
+  }
   var company = session.posCompanyId;
   var refs = await resolveRefs(pool, company, p);
   var type = await orderType(pool, company, p, refs);
@@ -1035,6 +1059,8 @@ async function keepTab(session, p, clientRef, opts) {
       offlineAt: p.offlineAt ? offlineAtOf({ offlineAt: p.offlineAt }) : null
     }, names));
     if (ticket && ticket.firedCourse !== (stored ? stored.fired_course : 0)) await client.query('UPDATE restaurant_open_tabs SET fired_course = $2 WHERE id = $1', [id, ticket.firedCourse]);
+    // The customer is sent their order on WhatsApp (and reminded later).
+    var whatsapp = await waOrders().queue(client, { companyId: company, tabId: id, ticket: ticket, phone: type.customerPhone, name: type.customerName || names.guestName, total: bill.total });
     var chits = ticket ? await kitchen.chitsFor(client, ticket.ids) : [];
     if (ticket && opts.tillPrints) await kitchen.markPrinted(client, ticket.ids);
     // The kitchens' own printers print theirs now, wherever the order came from.
@@ -1045,9 +1071,9 @@ async function keepTab(session, p, clientRef, opts) {
         : ticket ? 'Sent to the kitchen as #' + ticket.number + ': ' : 'Kept open (nothing new for the kitchen): ') + (label || names.tableName || names.guestName || 'order') +
         (type.fulfillment ? ' · ' + FULFILLMENT_NAME[type.fulfillment] : '') + ' · ' + bill.total.toFixed(2) + '.' + discountWords(bill),
       amount: bill.total, refType: 'tab', refId: id, details: { dishes: ticket ? ticket.dishes : [], fulfillment: type.fulfillment, kitchenTicket: ticket ? ticket.number : null, approvedBy: bill.approvals } });
-    return { id: id, ticket: ticket, chits: chits };
+    return { id: id, ticket: ticket, chits: chits, whatsapp: whatsapp };
   });
-  return Object.assign((await tabRows(company, ' AND t.id = $2', [sent.id]))[0], { kitchenTicket: sent.ticket, chits: sent.chits });
+  return Object.assign((await tabRows(company, ' AND t.id = $2', [sent.id]))[0], { kitchenTicket: sent.ticket, chits: sent.chits, whatsapp: sent.whatsapp });
 }
 
 // POST /api/pos/tabs/:id/fire { course } — the next course called: what

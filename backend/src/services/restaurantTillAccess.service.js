@@ -80,6 +80,10 @@ var DEFAULTS = {
   receipt: { footer: 'Thank you!', extra: '', showLogo: true },
   idleMinutes: 0,
   requireWaiter: false,
+  // The allergy alert on an order, and dishes by barcode (a scanner or the
+  // camera): off until a manager turns them on (Till settings > The till).
+  allergyOn: false,
+  barcodeOn: false,
   defaultFulfillment: 'dine_in',
   kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
   // Orders from the table's QR code (restaurantTableOrders): taken at all,
@@ -112,6 +116,7 @@ var DEFAULTS = {
   bookings: front.DEFAULTS.bookings,
   tips: front.DEFAULTS.tips,
   readyText: front.DEFAULTS.readyText,
+  whatsappOrders: front.DEFAULTS.whatsappOrders,
   loyalty: front.DEFAULTS.loyalty,
   giftCards: front.DEFAULTS.giftCards,
   campaigns: front.DEFAULTS.campaigns,
@@ -175,6 +180,8 @@ function merged(stored) {
   }
   if (IDLE_CHOICES.indexOf(s.idleMinutes) >= 0) out.idleMinutes = s.idleMinutes;
   if (typeof s.requireWaiter === 'boolean') out.requireWaiter = s.requireWaiter;
+  if (typeof s.allergyOn === 'boolean') out.allergyOn = s.allergyOn;
+  if (typeof s.barcodeOn === 'boolean') out.barcodeOn = s.barcodeOn;
   if (s.kitchen && s.kitchen.warnAfter > 0 && s.kitchen.lateAfter > s.kitchen.warnAfter) {
     out.kitchen.warnAfter = s.kitchen.warnAfter; out.kitchen.lateAfter = s.kitchen.lateAfter;
   }
@@ -258,7 +265,7 @@ async function profile(token) {
     role: a.role, can: a.can, cashierOnDuty: await cashierOnDuty(session.posCompanyId, session.posEmployeeId),
     settings: {
       paymentMethods: a.settings.paymentMethods, otherMethods: a.settings.otherMethods, currencies: a.settings.currencies, ratesSetAt: a.settings.ratesSetAt, receipt: a.settings.receipt,
-      idleMinutes: a.settings.idleMinutes, requireWaiter: a.settings.requireWaiter, defaultFulfillment: a.settings.defaultFulfillment, kitchen: a.settings.kitchen,
+      idleMinutes: a.settings.idleMinutes, requireWaiter: a.settings.requireWaiter, allergyOn: a.settings.allergyOn, barcodeOn: a.settings.barcodeOn, defaultFulfillment: a.settings.defaultFulfillment, kitchen: a.settings.kitchen,
       discounts: a.settings.discounts, serviceCharge: a.settings.serviceCharge, tax: a.settings.tax,
       courses: a.settings.courses, hours: a.settings.hours, happyHours: a.settings.happyHours,
       promotions: a.settings.promotions, partyService: a.settings.partyService,
@@ -431,6 +438,8 @@ function cleanSettings(p, base) {
     out.idleMinutes = idle;
   }
   if (p.requireWaiter !== undefined) out.requireWaiter = !!p.requireWaiter;
+  if (p.allergyOn !== undefined) out.allergyOn = !!p.allergyOn;
+  if (p.barcodeOn !== undefined) out.barcodeOn = !!p.barcodeOn;
   if (p.kitchen) {
     var warn = Math.round(Number(p.kitchen.warnAfter)), late = Math.round(Number(p.kitchen.lateAfter));
     if (!(warn >= 1 && warn <= 120)) fail('invalid', 'Amber after: between 1 and 120 minutes.');

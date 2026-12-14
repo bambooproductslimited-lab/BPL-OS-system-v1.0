@@ -171,7 +171,7 @@ const FALLBACK_ACCESS = {
   can: { till: true, charge: true, keepOpen: true, customItem: true, removeTable: true, refund: true, approveRefunds: false, vipTopUp: true, iou: true, iouPaid: true, favorites: true, kds: true },
   settings: {
     paymentMethods: ['cash', 'mobile_money', 'alipay', 'wechat', 'vip', 'iou', 'other'], otherMethods: ['Bank transfer'], currencies: { USD: { on: false, rate: 0 }, CNY: { on: false, rate: 0 } },
-    receipt: { footer: 'Thank you!', extra: '', showLogo: true }, idleMinutes: 0, requireWaiter: false, defaultFulfillment: 'dine_in', kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
+    receipt: { footer: 'Thank you!', extra: '', showLogo: true }, idleMinutes: 0, requireWaiter: false, allergyOn: false, barcodeOn: false, defaultFulfillment: 'dine_in', kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
     discounts: [], serviceCharge: { on: false, rate: 0, types: {} }, tax: { included: true, list: [] },
     courses: { on: false, names: [], categories: {} }, hours: { categories: {} }, happyHours: []
   }
@@ -393,6 +393,10 @@ export default function RestaurantPosPage() {
   // Bookings and the waitlist (what is booked soon, for the top bar and the
   // floor map), gift cards, the customer's screen, a customer's rewards.
   const [soon, setSoon] = useState(null);
+  // WhatsApp messages to customers (the order, then a reminder) that wait
+  // for one tap here because the WhatsApp API could not send them itself.
+  const [waOut, setWaOut] = useState([]);
+  const [waOpen, setWaOpen] = useState(false);
   const [bookingsOpen, setBookingsOpen] = useState(false);
   const [giftOpen, setGiftOpen] = useState(false);
   const [screenOpen, setScreenOpen] = useState(false);
@@ -485,7 +489,8 @@ export default function RestaurantPosPage() {
   // this render's tapItem and toggleFavorite.
   const tileHandlers = useRef({});
   // A barcode scanner types the code and Enter wherever the cashier is (till/Barcode.jsx).
-  useBarcodeWedge(scanCode, !!session && !newCode && !scanOpen);
+  // Off until a manager turns barcodes on (Till settings > The till).
+  useBarcodeWedge(scanCode, !!session && !newCode && !scanOpen && !!tillSettings.barcodeOn);
   // A code scanned into the search box rings up its dish too.
   useEffect(() => {
     const c = search.trim();
@@ -526,7 +531,8 @@ export default function RestaurantPosPage() {
   useEffect(() => {
     if (!session || !session.token) return undefined;
     loadSoon(session.token);
-    const t = setInterval(() => { loadKitchen(session.token); loadTabs(session.token); loadSoon(session.token); }, 15000);
+    loadWa(session.token);
+    const t = setInterval(() => { loadKitchen(session.token); loadTabs(session.token); loadSoon(session.token); loadWa(session.token); }, 15000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
@@ -757,6 +763,14 @@ export default function RestaurantPosPage() {
     }
   }
 
+  // The waiters: who is clocked in now (backend waitersForSession), read
+  // again each time the list opens, as people come and go.
+  function openWaiterPicker() {
+    setWaiterPickerOpen(true);
+    if (!session) return;
+    posFetch('GET', '/pos/waiters', session.token).then((w) => { setWaiters(w); cacheSave(coRef.current, 'waiters', w); }).catch(() => {});
+  }
+
   async function toggleFavorite(e, item) {
     e.stopPropagation();
     try {
@@ -777,6 +791,15 @@ export default function RestaurantPosPage() {
   function sessionEnded() { localStorage.removeItem(SESSION_KEY); setSession(null); setRefundFor(null); setVipOpen(null); setIouOpen(false); }
   async function loadSoon(token) {
     try { setSoon(await posFetch('GET', '/pos/bookings/soon', token || session.token)); } catch { /* no bookings shown then */ }
+  }
+  async function loadWa(token) {
+    try { const list = await posFetch('GET', '/pos/whatsapp', token || session.token); setWaOut(Array.isArray(list) ? list : []); } catch { /* the list as it was */ }
+  }
+  async function settleWa(m, done) {
+    if (done === 'sent' && m.url) window.open(m.url, '_blank', 'noopener');
+    setWaOut((l) => l.filter((x) => x.id !== m.id));
+    try { await posFetch('POST', '/pos/whatsapp/' + m.id, session.token, { done }); } catch { /* shown again on the next look */ }
+    loadWa();
   }
   // A booking or a guest from the waitlist seated: their order starts at their table.
   function seatBooking(b) {
@@ -1361,9 +1384,10 @@ export default function RestaurantPosPage() {
       setTablePickerOpen(true);
       return false;
     }
-    if (fulfillment === 'dine_in' && tillSettings.requireWaiter && selectedTable && !selectedWaiter) {
-      setToast(tr('Pick the waiter for this table.'));
-      setWaiterPickerOpen(true);
+    // A waiter on every order taken here when the settings ask (eaten in, to go, pickup, delivery).
+    if (tillSettings.requireWaiter && !selectedWaiter && !appOrder) {
+      setToast(fulfillment === 'dine_in' ? tr('Pick the waiter for this table.') : tr('Pick the waiter for this order.'));
+      openWaiterPicker();
       return false;
     }
     if (fulfillment === 'delivery' && !(delivery.name && delivery.phone && delivery.address)) {
@@ -1383,7 +1407,7 @@ export default function RestaurantPosPage() {
     const body = {
       fulfillment: fulfillment,
       tableId: fulfillment === 'dine_in' && selectedTable ? selectedTable.id : undefined,
-      waiterId: fulfillment === 'dine_in' && selectedWaiter ? selectedWaiter.id : undefined,
+      waiterId: selectedWaiter ? selectedWaiter.id : undefined,
       guestId: selectedGuest ? selectedGuest.id : undefined
     };
     if (fulfillment === 'delivery') Object.assign(body, { customerName: delivery.name, customerPhone: delivery.phone, deliveryAddress: delivery.address });
@@ -1450,6 +1474,7 @@ export default function RestaurantPosPage() {
       loadTabs();
       loadKitchen();
       refreshDrawer();
+      loadWa();
     } catch (err) {
       if (err.status === 401) { localStorage.removeItem(SESSION_KEY); setSession(null); setCheckoutOpen(false); }
       else if (isNetworkError(err) && !byDish) { goneOffline(); keepSale(body, payments); }
@@ -1568,6 +1593,7 @@ export default function RestaurantPosPage() {
         : tr('{name} kept open. Pay it from Open orders.', { name: tabName(saved) }));
       printChits(saved.chits);
       loadKitchen();
+      if (saved.whatsapp) loadWa();
       setKeepDialog(null);
       setSendConfirm(false);
       setCartOpen(false);
@@ -2157,9 +2183,6 @@ export default function RestaurantPosPage() {
           <button type="button" className={selectedTable ? 'is-set' : tables.length ? 'is-needed' : ''} onClick={() => setTablePickerOpen(true)}>
             <WhoGlyph name="table" /><small>{tr('Table')}</small><span>{selectedTable ? selectedTable.name : tables.length ? tr('Pick one') : tr('None')}</span>
           </button>
-          <button type="button" className={selectedWaiter ? 'is-set' : ''} onClick={() => setWaiterPickerOpen(true)}>
-            <WhoGlyph name="waiter" /><small>{tr('Waiter')}</small><span>{selectedWaiter ? selectedWaiter.name : tr('None')}</span>
-          </button>
         </>)}
         {fulfillment === 'togo' && (
           <span className="pos-who-fixed is-togo"><FulfillmentIcon kind="togo" /><small>{tr('To go')}</small><span>{tr('Packed to take away')}</span></span>
@@ -2174,6 +2197,10 @@ export default function RestaurantPosPage() {
             <Icon name="send" /><small>{tr('Deliver to')}</small><span>{delivery.address || tr('Location, name and phone')}</span>
           </button>
         )}
+        {/* The waiter: every kind of order (Till settings: required or not). */}
+        <button type="button" className={selectedWaiter ? 'is-set' : tillSettings.requireWaiter ? 'is-needed' : ''} onClick={openWaiterPicker}>
+          <WhoGlyph name="waiter" /><small>{tr('Waiter')}</small><span>{selectedWaiter ? selectedWaiter.name : tr('None')}</span>
+        </button>
         <button type="button" className={selectedGuest ? 'is-set' : ''} onClick={openGuestPicker}>
           <WhoGlyph name="guest" /><small>{tr('Customer')}</small>
           <span>{selectedGuest ? selectedGuest.name : fulfillment === 'delivery' && delivery.name ? delivery.name : tr('None')}</span>
@@ -2202,7 +2229,7 @@ export default function RestaurantPosPage() {
           )}
           <span className="pos-service-end">
             {kitchen && kitchen.inUse && !noteOpen && !kitchenNote && <button type="button" className="pos-chip-add" onClick={() => setNoteOpen(true)} title={tr('Add a note for the whole order')}>✎ {tr('Note')}</button>}
-            {!allergy && <button type="button" className="pos-allergy-add" onClick={() => setAllergyOpen(true)}>⚠ {tr('Allergy')}</button>}
+            {!allergy && tillSettings.allergyOn && <button type="button" className="pos-allergy-add" onClick={() => setAllergyOpen(true)}>⚠ {tr('Allergy')}</button>}
           </span>
         </div>
       )}
@@ -2210,7 +2237,7 @@ export default function RestaurantPosPage() {
         <div className="pos-service is-chips">
           <span className="pos-service-end">
             {kitchen && kitchen.inUse && !noteOpen && !kitchenNote && <button type="button" className="pos-chip-add" onClick={() => setNoteOpen(true)} title={tr('Add a note for the whole order')}>✎ {tr('Note')}</button>}
-            {!allergy && <button type="button" className="pos-allergy-add" onClick={() => setAllergyOpen(true)}>⚠ {tr('Allergy alert')}</button>}
+            {!allergy && tillSettings.allergyOn && <button type="button" className="pos-allergy-add" onClick={() => setAllergyOpen(true)}>⚠ {tr('Allergy alert')}</button>}
           </span>
         </div>
       )}
@@ -2446,6 +2473,15 @@ export default function RestaurantPosPage() {
           {notes && notes.unread > 0 && !notesOpen && (
             <button type="button" className="crew-pill" onClick={() => setNotesOpen(true)}>📣 {notes.unread === 1 ? tr('1 new note') : tr('{n} new notes', { n: notes.unread })}</button>
           )}
+          {waOut.length > 0 && (
+            <button type="button" className="pos-stat is-whatsapp is-asking" onClick={() => setWaOpen(true)}>
+              <span className="pos-stat-ico" aria-hidden="true">💬</span>
+              <span className="pos-stat-text">
+                <small>{tr('WhatsApp')}</small>
+                <strong>{waOut.length === 1 ? tr('1 to send') : tr('{n} to send', { n: waOut.length })}</strong>
+              </span>
+            </button>
+          )}
           {soon && soon.can && (soon.requested > 0 || soon.waiting > 0) && (
             <button type="button" className="pos-stat is-bookings is-asking" onClick={() => setBookingsOpen(true)}>
               <span className="pos-stat-ico" aria-hidden="true">📅</span>
@@ -2534,9 +2570,11 @@ export default function RestaurantPosPage() {
         <section className="pos-menu" aria-label={tr('Menu')}>
           <div className="pos-menu-tools">
             <div className="pos-search"><SearchInput value={search} onChange={setSearch} placeholder={tr('Search the menu…')} /></div>
-            <button type="button" className="pos-icon-btn pos-scan-btn" onClick={() => setScanOpen(true)} title={tr('Scan a barcode: with the camera, or point a scanner at it any time')} aria-label={tr('Scan a barcode')}>
-              <span className="pos-scan-ico" aria-hidden="true" />
-            </button>
+            {tillSettings.barcodeOn && (
+              <button type="button" className="pos-icon-btn pos-scan-btn" onClick={() => setScanOpen(true)} title={tr('Scan a barcode: with the camera, or point a scanner at it any time')} aria-label={tr('Scan a barcode')}>
+                <span className="pos-scan-ico" aria-hidden="true" />
+              </button>
+            )}
             {can('customItem') && (
               <button type="button" className="btn btn-secondary tl-btn tl-custom-btn" onClick={() => setCustomOpen(true)} title={tr('A dish that is not on the menu')}>
                 <span aria-hidden="true">✦</span>{tr('Not on the menu')}
@@ -3031,6 +3069,7 @@ export default function RestaurantPosPage() {
         <div className="dialog-backdrop" onClick={() => setWaiterPickerOpen(false)}>
           <div className="dialog pos-picker-dialog" onClick={(e) => e.stopPropagation()}>
             <h2>{tr('Waiter')}</h2>
+            <p className="dk-muted tl-small">{tr('Staff clocked in now.')}</p>
             <div className="pos-picker-list">
               {waiters.map((w) => (
                 <button
@@ -3038,14 +3077,42 @@ export default function RestaurantPosPage() {
                   className={'pos-picker-row' + (selectedWaiter && selectedWaiter.id === w.id ? ' pos-picker-row-selected' : '')}
                   onClick={() => { setSelectedWaiter(w); setWaiterPickerOpen(false); }}
                 >
-                  {w.name}
+                  <span>{w.name}</span>{w.since && <em className="pos-waiter-since">{tr('in since {time}', { time: w.since })}</em>}
                 </button>
               ))}
-              {!waiters.length && <div className="pos-empty">{tr('No staff found for this company.')}</div>}
+              {!waiters.length && <div className="pos-empty">{tr('Nobody is clocked in. Staff clock in at the attendance kiosk to be picked as a waiter.')}</div>}
             </div>
             <div className="dialog-actions">
               {selectedWaiter && <button type="button" className="btn btn-secondary" onClick={() => { setSelectedWaiter(null); setWaiterPickerOpen(false); }}>{tr('Clear')}</button>}
               <button type="button" className="btn btn-primary" onClick={() => setWaiterPickerOpen(false)}>{tr('Done')}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {waOpen && (
+        <div className="dialog-backdrop" onClick={() => setWaOpen(false)}>
+          <div className="dialog pos-picker-dialog pos-wa-dialog" onClick={(e) => e.stopPropagation()}>
+            <h2>{tr('WhatsApp to customers')}</h2>
+            <p className="dk-muted tl-small">{tr('The order when it goes to the kitchen, then a reminder. Tap Send: WhatsApp opens with the message written, press send there.')}</p>
+            <div className="pos-wa-list">
+              {waOut.map((m) => (
+                <div key={m.id} className="pos-wa-row">
+                  <div className="pos-wa-head">
+                    <strong>{m.name || m.phone}</strong>
+                    <span className={'pos-wa-kind is-' + m.kind}>{m.kind === 'reminder' ? tr('Reminder') : tr('Order')}{m.number ? ' #' + m.number : ''}</span>
+                  </div>
+                  <pre className="pos-wa-body">{m.body}</pre>
+                  <div className="pos-wa-actions">
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => settleWa(m, 'skipped')}>{tr('Skip')}</button>
+                    <button type="button" className="btn btn-primary btn-sm" disabled={!m.url} onClick={() => settleWa(m, 'sent')}>{tr('Send on WhatsApp')}</button>
+                  </div>
+                </div>
+              ))}
+              {!waOut.length && <div className="pos-empty">{tr('Nothing waiting to be sent.')}</div>}
+            </div>
+            <div className="dialog-actions">
+              <button type="button" className="btn btn-primary" onClick={() => setWaOpen(false)}>{tr('Done')}</button>
             </div>
           </div>
         </div>
@@ -3074,6 +3141,7 @@ export default function RestaurantPosPage() {
                   }}
                 >
                   <span>{g.name}{g.phone ? ' · ' + g.phone : ''}</span>
+                  {g.recentOrders > 0 && <em className="pos-guest-active" title={tr('Orders in the last 90 days')}>{g.recentOrders === 1 ? tr('1 order') : tr('{n} orders', { n: g.recentOrders })}</em>}
                   {(g.vip || g.iouAllowed || g.points > 0) && (
                     <em className="pos-who-accts">
                       {g.points > 0 && <b className="is-pts" title={tr('Loyalty points')}>⭐ {g.points}</b>}

@@ -10,6 +10,7 @@ var mkRoutines = require('./jobs/mkRoutines');
 var onlineScheduled = require('./jobs/onlineScheduled');
 var guestCampaigns = require('./jobs/campaigns');
 var closeDayJob = require('./jobs/closeDay');
+var whatsappOrdersJob = require('./jobs/whatsappOrders');
 var invoiceSeriesJob = require('./jobs/invoiceSeries');
 var remindersJob = require('./jobs/reminders');
 var paymentLinksJob = require('./jobs/paymentLinks');
@@ -29,6 +30,7 @@ app.listen(config.port, function () {
   onlineScheduled.start();
   guestCampaigns.start();
   closeDayJob.start();
+  whatsappOrdersJob.start();
   invoiceSeriesJob.start();
   remindersJob.start();
   paymentLinksJob.start();
