@@ -7,6 +7,7 @@ import RowMenu from '../components/RowMenu';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
 import { Glossary, Insights, Section, Status, avatarColor, fmtDate, initials, jump } from '../components/DashKit';
 import { money, moneyBreakdown } from '../lib/currency';
+import { chargesOwing } from '../lib/pokiPay.js';
 import { msg, tr } from '../lib/i18n.jsx';
 import { codeLabel } from '../lib/codeLabels.js';
 import RefundReceiptPreview from '../components/RefundReceiptPreview';
@@ -350,7 +351,8 @@ export default function PokiTenantsPage() {
                     <span className="pk-list-main"><strong><Link className="pkh-unit-link" to={'/pokiunit?id=' + b.unitId}>{b.unitCode} · {b.propertyName}</Link></strong><span className="dk-muted tl-small">{b.bookingNo} · {fmtDate(b.startDate)} – {fmtDate(b.endDate)} · {b.durationLabel}</span></span>
                     <span className="pk-list-side">
                       <strong>{money(b.rentTotal, b.currency)}</strong>
-                      {b.balanceTotal > 0 ? <Status tone="warn">{tr('{amount} still to pay', { amount: money(b.balanceTotal, b.currency) })}</Status> : <Status tone={b.status === 'active' ? 'good' : 'muted'}>{b.status === 'moved' && b.movedToUnit ? tr('Moved to {unit}', { unit: b.movedToUnit }) : codeLabel(b.status)}</Status>}
+                      {b.balanceTotal > 0 ? <Status tone="warn">{tr('{amount} rent still to pay', { amount: money(b.balanceTotal, b.currency) })}</Status> : <Status tone={b.status === 'active' ? 'good' : 'muted'}>{b.status === 'moved' && b.movedToUnit ? tr('Moved to {unit}', { unit: b.movedToUnit }) : codeLabel(b.status)}</Status>}
+                      {chargesOwing(b).length > 0 && <Status tone="warn">{tr('{amount} other charges', { amount: moneyBreakdown(chargesOwing(b)) })}</Status>}
                       {canManage && (b.status === 'active' || b.status === 'draft') && <Link className="dk-link" to={'/pokibookings?move=' + b.id}>{tr('Move to another unit')}</Link>}
                     </span>
                   </li>

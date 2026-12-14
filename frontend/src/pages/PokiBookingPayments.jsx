@@ -13,6 +13,17 @@ import { tr } from '../lib/i18n.jsx';
 // owes it again (backend payments.service reverse,
 // POST /poki/payments/:id/reverse). Money that really came in and goes
 // back to the tenant is a refund (PokiBookingRefunds.jsx, below it).
+// Rent and deposit, and the other charges (CAM, utilities, repairs), never
+// in one list or one total: they are different bills, often in different
+// currencies (backend pokiInvoices bookingPayments `group`).
+const GROUPS = [['rent', () => tr('Rent and deposit')], ['charges', () => tr('Service charge, utilities and repairs')]];
+function paidLine(rows) {
+  const m = {};
+  rows.filter((p) => !p.reversed && !p.refund).forEach((p) => { m[p.currency] = (m[p.currency] || 0) + p.amount; });
+  const parts = Object.entries(m).map(([c, a]) => money(a, c));
+  return parts.length ? tr('{amount} received', { amount: parts.join(' + ') }) : '';
+}
+
 export default function PokiBookingPayments({ bookingId, canManage, version, onReversed }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
@@ -46,8 +57,11 @@ export default function PokiBookingPayments({ bookingId, canManage, version, onR
       {error && <p className="pkpay-error" role="alert">{error}</p>}
       {done && <p className="pkpay-done" role="status">↩ {done}</p>}
       {!list ? <p className="dk-muted tl-small">{tr('Loading…')}</p> : !list.length ? <p className="dk-muted tl-small">{tr('No payment recorded on this booking yet.')}</p> : (
+        GROUPS.map(([key, title]) => ({ key, title, rows: list.filter((p) => (p.group || 'rent') === key) })).filter((g) => g.rows.length).map((g) => (
+        <div key={g.key} className={'pkpay-group is-' + g.key}>
+        <h4 className="pkpay-group-title">{g.title()} <small>{paidLine(g.rows)}</small></h4>
         <ul className="pkpay-list">
-          {list.map((p) => (
+          {g.rows.map((p) => (
             <li key={p.id} className={'pkpay-row' + (p.reversed ? ' is-reversed' : '') + (p.refund ? ' is-refund' : '') + (rev && rev.id === p.id ? ' is-picked' : '')}>
               <div className="pkpay-line">
                 <span className="pkpay-main">
@@ -86,6 +100,8 @@ export default function PokiBookingPayments({ bookingId, canManage, version, onR
             </li>
           ))}
         </ul>
+        </div>
+        ))
       )}
     </section>
   );

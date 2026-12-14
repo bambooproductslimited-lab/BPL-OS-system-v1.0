@@ -353,6 +353,8 @@ async function bookingPayments(ctx, bookingId) {
       id: r.id, date: String(r.date instanceof Date ? r.date.toISOString() : r.date).slice(0, 10), amount: amount, currency: r.currency,
       method: r.method, reference: r.reference || '', source: r.source, receivedByName: r.received_by_name || '',
       invoiceId: r.invoice_id, invoiceNo: r.invoice_no, docKind: r.doc_kind, invoiceVoid: r.invoice_status === 'void', invoiceBalance: Number(r.balance_due),
+      // Rent and deposit, or another charge (CAM, utilities, repairs): shown apart.
+      group: r.doc_kind === 'rent' || r.doc_kind === 'deposit' ? 'rent' : 'charges',
       receiptNo: r.receipt_no || null, receiptCancelled: !!r.receipt_cancelled_at,
       refund: r.source === 'refund',
       reversed: r.reversed_at ? { at: r.reversed_at, byName: r.reversed_by_name || '', reason: r.reversal_reason || '' } : null,

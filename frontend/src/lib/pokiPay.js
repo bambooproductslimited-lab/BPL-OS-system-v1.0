@@ -19,3 +19,13 @@ export function bookingPay(b) {
   }
   return { kind: 'paid', tone: 'good', text: tr('Paid in full') };
 }
+
+// A booking's other charges — service charge (CAM), utilities, repairs —
+// owed apart from its rent and deposit, by currency: [{ currency, amount }].
+// (backend poki.service rowToBooking `charges`; utilities are in cedis even
+// on a dollar booking, so these are never added to the rent.)
+export function chargesOwing(b) {
+  const m = {};
+  (b.charges || []).forEach((c) => { if (c.balance > 0.004) m[c.currency] = (m[c.currency] || 0) + c.balance; });
+  return Object.entries(m).map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }));
+}

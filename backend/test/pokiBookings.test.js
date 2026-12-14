@@ -491,3 +491,46 @@ test('a booking ended by mistake can be put back, as it was; not when that would
   assert.equal(draft.body.status, 'draft');
   assert.equal(await unitStatus(f4.unitId), 'vacant');
 });
+
+test('a booking\'s rent and deposit are kept apart from its CAM, utility and other bills', async function () {
+  var f = await fixtures('P20', 1000, 0);
+  var made = await call('POST', '/api/poki/bookings', bookingBody(f, { startDate: '2035-07-01', durationMonths: 2 }));
+  assert.equal(made.status, 201);
+  var rentInv = (await pool.query("SELECT id, customer_id, company_id FROM invoices WHERE poki_booking_id = $1 AND doc_kind = 'rent'", [made.body.id])).rows[0];
+  // A service charge and a meter bill on the same booking, billed apart (as the CAM run and meter billing do).
+  var billing = require('../src/services/pokiBilling.service');
+  var { buildLineItems } = require('../src/utils/documents');
+  async function bill(kind, amount) {
+    return billing.insertPokiInvoice(pool, {
+      customerId: rentInv.customer_id, companyId: rentInv.company_id, docKind: kind, bookingId: made.body.id,
+      items: buildLineItems([{ description: kind.toUpperCase() + ' ' + MARK, qty: 1, unit: 'each', unitPrice: amount }]),
+      dueDate: '2035-07-15', currency: 'GHS', notes: MARK
+    });
+  }
+  var cam = await bill('cam', 300);
+  var util = await bill('utility', 120);
+
+  // Paying the CAM bill must not make the rent look paid.
+  var paidCam = await call('POST', '/api/poki/invoices/' + cam.id + '/payments', { amount: 300, method: 'cash', reference: MARK + '-CAM' });
+  assert.equal(paidCam.status, 201);
+  var b = (await call('GET', '/api/poki/bookings/' + made.body.id)).body;
+  assert.equal(b.invoicedTotal, 2000, 'the booking\'s own bill: two months of rent, nothing else');
+  assert.equal(b.paidTotal, 0, 'the CAM payment is not rent paid');
+  assert.equal(b.balanceTotal, 2000, 'the rent is still all to pay');
+  var byKind = {};
+  b.charges.forEach(function (c) { byKind[c.kind] = c; });
+  assert.deepEqual([byKind.cam.invoiced, byKind.cam.paid, byKind.cam.balance, byKind.cam.currency], [300, 300, 0, 'GHS']);
+  assert.deepEqual([byKind.utility.invoiced, byKind.utility.paid, byKind.utility.balance], [120, 0, 120]);
+
+  // Paying the rent leaves the utility bill owed, on its own.
+  await call('POST', '/api/poki/invoices/' + rentInv.id + '/payments', { amount: 2000, method: 'bank_transfer', reference: MARK + '-RENT' });
+  b = (await call('GET', '/api/poki/bookings/' + made.body.id)).body;
+  assert.equal(b.balanceTotal, 0, 'the rent is paid');
+  assert.equal(b.charges.find(function (c) { return c.kind === 'utility'; }).balance, 120, 'the utility bill is still owed, apart');
+
+  // The booking's payments say which side each belongs to.
+  var pays = (await call('GET', '/api/poki/bookings/' + made.body.id + '/payments')).body;
+  assert.deepEqual(pays.map(function (p) { return [p.docKind, p.group, p.amount]; }).sort(), [['cam', 'charges', 300], ['rent', 'rent', 2000]]);
+  // Clean up the bills made here (the teardown finds the booking's own).
+  await pool.query("DELETE FROM document_line_items WHERE document_type = 'invoice' AND document_id = ANY($1)", [[cam.id, util.id]]);
+});

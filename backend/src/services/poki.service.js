@@ -625,21 +625,41 @@ function rowToBooking(r) {
     paidTotal: r.paid_total != null ? Number(r.paid_total) : undefined,
     // Taken off its bills by credit notes (charging less: leaving early, a price agreed down).
     creditedTotal: r.credited_total != null ? Number(r.credited_total) : undefined,
-    balanceTotal: r.balance_total != null ? Number(r.balance_total) : undefined
+    balanceTotal: r.balance_total != null ? Number(r.balance_total) : undefined,
+    // Service charge (CAM), utilities, repairs and other charges on the
+    // booking, kept apart from its rent: [{ kind, currency, invoiced, paid,
+    // credited, balance, bills }].
+    charges: r.charges ? r.charges.map(function (c) {
+      return { kind: c.kind, currency: c.currency, invoiced: money(c.invoiced), paid: money(c.paid), credited: money(c.credited), balance: money(c.balance), bills: c.bills };
+    }) : undefined
   };
 }
 
 // Arrears come from the invoices raised against the booking, so "what this
 // tenant owes" is always the same number the invoice list would give —
 // there's no second running balance to drift out of step.
+//
+// The booking's own money is its rent and deposit (doc_kind rent, deposit):
+// what was billed, paid, taken off and still owed on those alone. Service
+// charge (CAM), utilities, repairs and other charges are kept apart in
+// `charges`, by kind and currency: they are billed separately (utilities in
+// cedis even on a dollar booking), so adding them to the rent mixed two
+// different debts, and sometimes two currencies, into one figure.
+var RENT_KINDS = "('rent', 'deposit')";
 var BOOKING_SELECT =
   'SELECT l.*, u.code AS unit_code, u.unit_type, p.id AS property_id, p.name AS property_name, ' +
   '       c.name AS tenant_name, c.email AS tenant_email, c.phone AS tenant_phone, ' +
-  "       COALESCE(SUM(i.grand_total) FILTER (WHERE i.status <> 'void'), 0) AS invoiced_total, " +
+  "       COALESCE(SUM(i.grand_total) FILTER (WHERE i.status <> 'void' AND i.doc_kind IN " + RENT_KINDS + "), 0) AS invoiced_total, " +
   "       COALESCE(SUM(i.grand_total) FILTER (WHERE i.status <> 'void' AND i.doc_kind = 'rent'), 0) AS rent_invoiced_total, " +
-  "       COALESCE(SUM(i.amount_paid) FILTER (WHERE i.status <> 'void'), 0) AS paid_total, " +
-  "       COALESCE(SUM(i.credit_total) FILTER (WHERE i.status <> 'void'), 0) AS credited_total, " +
-  "       COALESCE(SUM(i.balance_due) FILTER (WHERE i.status <> 'void'), 0) AS balance_total, " +
+  "       COALESCE(SUM(i.amount_paid) FILTER (WHERE i.status <> 'void' AND i.doc_kind IN " + RENT_KINDS + "), 0) AS paid_total, " +
+  "       COALESCE(SUM(i.credit_total) FILTER (WHERE i.status <> 'void' AND i.doc_kind IN " + RENT_KINDS + "), 0) AS credited_total, " +
+  "       COALESCE(SUM(i.balance_due) FILTER (WHERE i.status <> 'void' AND i.doc_kind IN " + RENT_KINDS + "), 0) AS balance_total, " +
+  // The other charges on the booking, apart: by kind and currency.
+  "       (SELECT coalesce(json_agg(x ORDER BY x.kind, x.currency), '[]') FROM (" +
+  "          SELECT o.doc_kind AS kind, o.currency, sum(o.grand_total) AS invoiced, sum(o.amount_paid) AS paid, " +
+  "                 sum(coalesce(o.credit_total, 0)) AS credited, sum(o.balance_due) AS balance, count(*)::int AS bills " +
+  "          FROM invoices o WHERE o.poki_booking_id = l.id AND o.status <> 'void' AND o.doc_kind NOT IN " + RENT_KINDS +
+  "          GROUP BY o.doc_kind, o.currency) x) AS charges, " +
   '       (SELECT f.booking_no FROM poki_bookings f WHERE f.id = l.moved_from_id) AS moved_from_no, ' +
   '       (SELECT fu.code FROM poki_bookings f JOIN poki_units fu ON fu.id = f.unit_id WHERE f.id = l.moved_from_id) AS moved_from_unit, ' +
   '       (SELECT t2.id FROM poki_bookings t2 WHERE t2.moved_from_id = l.id ORDER BY t2.created_at DESC LIMIT 1) AS moved_to_id, ' +

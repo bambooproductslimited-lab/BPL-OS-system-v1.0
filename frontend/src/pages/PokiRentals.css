@@ -215,3 +215,17 @@
 .pkref-bad { color: var(--color-danger); font-weight: 700; }
 .pkref-plan { margin: 0; padding: 8px 10px 8px 26px; border-radius: 8px; background: var(--color-bg); display: grid; gap: 3px; font-size: 12.5px; }
 @media (max-width: 560px) { .pkref-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Service charge (CAM), utilities and repairs: shown apart from the rent. */
+.pk-charges-owe { display: block; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--color-warning, #b26a00); }
+.pk-charges { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--color-border); }
+.pk-charges h3 { margin: 0; font-size: 14px; }
+.pk-charges h3 small { font-weight: 500; color: var(--color-text-muted); font-size: 12px; margin-left: 6px; }
+.pk-charges table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pk-charges th { text-align: left; font-size: 11.5px; font-weight: 700; color: var(--color-text-muted); padding: 4px 0; }
+.pk-charges td { padding: 5px 0; border-top: 1px solid var(--color-divider); }
+.pk-charges .is-num { text-align: right; white-space: nowrap; padding-left: 10px; }
+.pkpay-group { display: grid; gap: 6px; }
+.pkpay-group + .pkpay-group { margin-top: 10px; }
+.pkpay-group-title { margin: 4px 0 0; font-size: 13px; font-weight: 800; }
+.pkpay-group-title small { font-weight: 600; color: var(--color-text-muted); margin-left: 6px; }
+.pkpay-group.is-charges .pkpay-group-title { color: var(--color-warning, #b26a00); }

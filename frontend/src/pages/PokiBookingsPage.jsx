@@ -18,7 +18,7 @@ import { LeaseBar, PkBanner } from './PokiFun';
 import PokiMoveDialog from './PokiMoveDialog';
 import PokiBookingPayments from './PokiBookingPayments';
 import PokiBookingRefunds from './PokiBookingRefunds';
-import { bookingPay } from '../lib/pokiPay.js';
+import { bookingPay, chargesOwing } from '../lib/pokiPay.js';
 
 // Bookings — who occupies which unit, for how long, on what terms. A booking
 // is a block of time bought up front (so many months plus so many days) and
@@ -442,6 +442,8 @@ export default function PokiBookingsPage() {
   const owing = bookings.filter((b) => b.balanceTotal > 0 && b.status !== 'renewed');
   const inUnpaid = running.filter((b) => b.balanceTotal > 0);
   const toReturn = bookings.filter(depositToReturn);
+  // Service charge, utilities and repairs owed: apart from the rent (lib/pokiPay.js chargesOwing).
+  const chargesDue = bookings.filter((b) => chargesOwing(b).length > 0 && b.status !== 'renewed');
   const noAgreement = running.filter((b) => !b.agreementGeneratedAt);
   const sumBy = (list, f) => { const m = {}; list.forEach((b) => { m[b.currency] = (m[b.currency] || 0) + f(b); }); return Object.entries(m).filter(([, a]) => a).map(([currency, amount]) => ({ currency, amount })); };
 
@@ -450,7 +452,7 @@ export default function PokiBookingsPage() {
     { icon: 'check', value: String(running.length), label: tr('running now'), note: tr('{amount} a month', { amount: moneyBreakdown(sumBy(running.filter((b) => b.durationMonths > 0), (b) => b.monthlyRate), money(0)) }), onClick: () => showOnly('running') },
     { icon: 'calendar', value: String(upcoming.length), label: tr('starting soon'), note: upcoming.length ? tr('next: {tenant}, {date}', { tenant: upcoming[0].tenantName, date: fmtDate(upcoming[0].startDate) }) : tr('nothing booked ahead'), onClick: () => showOnly('upcoming') },
     { icon: 'clock', value: String(ending.length), label: tr('ending in 60 days'), note: endingNoRenewal.length ? tr('{n} with no renewal yet', { n: endingNoRenewal.length }) : tr('all renewed or re-let'), tone: endingNoRenewal.length ? 'alert' : '', onClick: () => showOnly('ending') },
-    { icon: 'owed', value: String(owing.length), label: tr('not fully paid'), note: moneyBreakdown(sumBy(owing, (b) => b.balanceTotal), tr('everything paid')), tone: inUnpaid.length ? 'bad' : owing.length ? 'alert' : 'good', onClick: () => showOnly('owing') }
+    { icon: 'owed', value: String(owing.length), label: tr('rent not fully paid'), note: moneyBreakdown(sumBy(owing, (b) => b.balanceTotal), tr('everything paid')), tone: inUnpaid.length ? 'bad' : owing.length ? 'alert' : 'good', onClick: () => showOnly('owing') }
   ];
 
   // Paid in full only when something was billed and all of it paid (lib/pokiPay.js).
@@ -465,6 +467,14 @@ export default function PokiBookingsPage() {
   const insights = [];
   if (lateDrafts.length) insights.push({ tone: 'bad', icon: 'calendar', text: lateDrafts.length === 1 ? tr('{bookingNo} for {tenant} was due to start {date} but was never activated.', { bookingNo: lateDrafts[0].bookingNo, tenant: lateDrafts[0].tenantName, date: fmtDate(lateDrafts[0].startDate) }) : tr('{n} bookings were due to start but were never activated.', { n: lateDrafts.length }), action: canManage && lateDrafts.length === 1 ? { label: tr('Activate'), run: () => act(lateDrafts[0], '/activate', {}, tr('Booking activated — the unit is now occupied.')) } : { label: tr('Show them'), run: () => showOnly('late') } });
   if (inUnpaid.length) insights.push({ tone: 'bad', icon: 'owed', text: inUnpaid.length === 1 ? tr('{tenant} is in {unit} with {amount} of the booking still unpaid.', { tenant: inUnpaid[0].tenantName, unit: inUnpaid[0].unitCode, amount: money(inUnpaid[0].balanceTotal, inUnpaid[0].currency) }) : tr('{n} tenants are in with their booking not fully paid.', { n: inUnpaid.length }), action: { label: tr('Show them'), run: () => showOnly('owing') } });
+  if (chargesDue.length) {
+    const due = {};
+    chargesDue.forEach((b) => chargesOwing(b).forEach((x) => { due[x.currency] = (due[x.currency] || 0) + x.amount; }));
+    insights.push({ tone: 'warn', icon: 'owed', text: chargesDue.length === 1
+      ? tr('{tenant} owes {amount} of service charge, utilities or repairs, apart from the rent.', { tenant: chargesDue[0].tenantName, amount: moneyBreakdown(chargesOwing(chargesDue[0])) })
+      : tr('{n} tenants owe service charge, utilities or repairs, apart from the rent: {amount} in all.', { n: chargesDue.length, amount: moneyBreakdown(Object.entries(due).map(([currency, amount]) => ({ currency, amount }))) }),
+      action: { label: tr('Show them'), run: () => showOnly('charges') } });
+  }
   if (endingNoRenewal.length) insights.push({ tone: 'warn', icon: 'clock', text: endingNoRenewal.length === 1 ? tr('{tenant}\'s booking on {unit} ends {date} with no renewal yet.', { tenant: endingNoRenewal[0].tenantName, unit: endingNoRenewal[0].unitCode, date: fmtDate(endingNoRenewal[0].endDate) }) : tr('{n} bookings end in the next 60 days with no renewal yet.', { n: endingNoRenewal.length }), action: canManage && endingNoRenewal.length === 1 ? { label: tr('Renew'), run: () => openSimple('renew', endingNoRenewal[0]) } : { label: tr('Show them'), run: () => showOnly('ending') } });
   if (toReturn.length) insights.push({ tone: 'info', icon: 'drawer', text: toReturn.length === 1 ? tr('{tenant}\'s deposit of {amount} has not been returned since the booking ended.', { tenant: toReturn[0].tenantName, amount: money(toReturn[0].depositHeld - toReturn[0].depositRefunded, toReturn[0].currency) }) : tr('{n} ended bookings still hold a deposit to return.', { n: toReturn.length }), action: canManage && toReturn.length === 1 ? { label: tr('Refund deposit'), run: () => openSimple('refund', toReturn[0]) } : { label: tr('Show them'), run: () => showOnly('deposit') } });
   if (noAgreement.length) insights.push({ tone: 'info', icon: 'doc', text: noAgreement.length === 1 ? tr('{bookingNo} is running with no tenancy agreement drawn up.', { bookingNo: noAgreement[0].bookingNo }) : tr('{n} running bookings have no tenancy agreement drawn up.', { n: noAgreement.length }), action: noAgreement.length === 1 ? { label: tr('Draw it up'), run: () => openAgreement(noAgreement[0]) } : { label: tr('Show them'), run: () => showOnly('noagreement') } });
@@ -472,14 +482,14 @@ export default function PokiBookingsPage() {
 
   const chipTest = {
     current: (b) => b.status === 'active' || b.status === 'draft', running: isRunning, upcoming: isUpcoming, late: isLateDraft,
-    ending: (b) => ending.includes(b), owing: (b) => owing.includes(b), deposit: depositToReturn, noagreement: (b) => noAgreement.includes(b),
+    ending: (b) => ending.includes(b), owing: (b) => owing.includes(b), charges: (b) => chargesDue.includes(b), deposit: depositToReturn, noagreement: (b) => noAgreement.includes(b),
     past: (b) => PAST.includes(b.status), all: () => true
   };
   const visible = bookings.filter(chipTest[chip] || chipTest.current)
     .filter((b) => matchesQuery(search, b.bookingNo, b.tenantName, b.unitCode, b.propertyName));
   const chips = [
     ['current', tr('Current'), bookings.filter(chipTest.current).length], ['running', tr('Running'), running.length], ['upcoming', tr('Starting soon'), upcoming.length],
-    ['late', tr('Not activated'), lateDrafts.length], ['ending', tr('Ending soon'), ending.length], ['owing', tr('Not fully paid'), owing.length],
+    ['late', tr('Not activated'), lateDrafts.length], ['ending', tr('Ending soon'), ending.length], ['owing', tr('Rent not fully paid'), owing.length], ['charges', tr('Other charges to pay'), chargesDue.length],
     ['deposit', tr('Deposit to return'), toReturn.length], ['noagreement', tr('No agreement'), noAgreement.length],
     ['past', tr('Past'), bookings.filter(chipTest.past).length], ['all', tr('All'), bookings.length]
   ].filter(([k, , c]) => c > 0 || k === 'current' || k === chip);
@@ -575,6 +585,7 @@ export default function PokiBookingsPage() {
                     <span className="tl-stock-row"><strong className={bookingPay(b).kind === 'owing' || bookingPay(b).kind === 'paid' ? '' : 'is-note'}>{bookingPay(b).text}</strong><span className="dk-muted">{tr('of {amount}', { amount: money(b.invoicedTotal || b.rentTotal, b.currency) })}</span></span>
                     <span className="tl-stock-bar" aria-hidden="true"><span style={{ width: paidPct + '%' }} /></span>
                   </span>
+                  {chargesOwing(b).length > 0 && <span className="pk-charges-owe">{tr('Apart from the rent: {amount} service charge, utilities or repairs to pay', { amount: moneyBreakdown(chargesOwing(b)) })}</span>}
                 </article>
               );
             })}
@@ -591,7 +602,7 @@ export default function PokiBookingsPage() {
                       <td><button type="button" className="tl-row-open" onClick={() => setDetail(b.id)}><span className={'pk-unit-code is-small' + (isRunning(b) ? ' is-let' : '')}>{b.unitCode}</span><span><span className="tl-name">{b.tenantName}</span><span className="dk-muted tl-small">{b.bookingNo} · {b.propertyName}</span></span></button></td>
                       <td className="tl-small">{fmtDate(b.startDate)} – {fmtDate(b.endDate)}<div className="dk-muted">{b.durationLabel}</div></td>
                       <td className="is-num">{money(b.rentTotal, b.currency)}<div className="dk-muted tl-small">{money(b.monthlyRate, b.currency)}{tr('/month')}</div></td>
-                      <td className={'is-num' + (b.balanceTotal > 0 ? ' pk-owe' : '')}>{money(b.balanceTotal || 0, b.currency)}</td>
+                      <td className={'is-num' + (b.balanceTotal > 0 ? ' pk-owe' : '')}>{money(b.balanceTotal || 0, b.currency)}{chargesOwing(b).length > 0 && <div className="dk-muted tl-small">{tr('+ {amount} other charges', { amount: moneyBreakdown(chargesOwing(b)) })}</div>}</td>
                       <td><Status tone={st.tone}>{st.text}</Status></td>
                       <td className="tl-menu-cell"><RowMenu actions={bookingActions(b)} /></td>
                     </tr>
@@ -633,11 +644,29 @@ export default function PokiBookingsPage() {
             </div>
             <ul className="rs-lines">
               <li><span /><span>{tr('Rent for the term')}</span><strong>{money(cur.rentTotal, cur.currency)}</strong></li>
-              <li><span /><span>{tr('Invoiced — rent, deposit and any charges')}</span><strong>{money(cur.invoicedTotal || 0, cur.currency)}</strong></li>
+              <li><span /><span>{tr('Invoiced — rent and deposit')}</span><strong>{money(cur.invoicedTotal || 0, cur.currency)}</strong></li>
               {cur.creditedTotal > 0 && <li><span>−</span><span>{tr('Taken off — charged less (credit notes)')}</span><strong>{money(cur.creditedTotal, cur.currency)}</strong></li>}
               <li><span>−</span><span>{cur.creditedTotal > 0 ? tr('Paid, less money given back') : tr('Paid')}</span><strong>{money(cur.paidTotal || 0, cur.currency)}</strong></li>
-              <li className="rs-total"><span>=</span><span>{tr('Still to pay')}</span><strong className={cur.balanceTotal > 0 ? 'pk-owe' : ''}>{money(cur.balanceTotal || 0, cur.currency)}</strong></li>
+              <li className="rs-total"><span>=</span><span>{tr('Rent and deposit still to pay')}</span><strong className={cur.balanceTotal > 0 ? 'pk-owe' : ''}>{money(cur.balanceTotal || 0, cur.currency)}</strong></li>
             </ul>
+            {(cur.charges || []).length > 0 && (
+              <div className="pk-charges">
+                <h3>{tr('Other charges')} <small>{tr('billed and paid apart from the rent')}</small></h3>
+                <table>
+                  <thead><tr><th>{tr('Charge')}</th><th className="is-num">{tr('Billed')}</th><th className="is-num">{tr('Paid')}</th><th className="is-num">{tr('To pay')}</th></tr></thead>
+                  <tbody>
+                    {cur.charges.map((c) => (
+                      <tr key={c.kind + c.currency}>
+                        <td>{codeLabel(c.kind)}<span className="dk-muted tl-small"> · {c.bills === 1 ? tr('1 bill') : tr('{n} bills', { n: c.bills })}</span></td>
+                        <td className="is-num">{money(c.invoiced - (c.credited || 0), c.currency)}</td>
+                        <td className="is-num">{money(c.paid, c.currency)}</td>
+                        <td className={'is-num' + (c.balance > 0 ? ' pk-owe' : '')}>{money(c.balance, c.currency)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <dl className="tl-facts">
               <div><dt>{tr('Deposit due')}</dt><dd>{money(cur.depositAmount, cur.currency)}</dd></div>
               <div><dt>{tr('Deposit held')}</dt><dd>{money(cur.depositHeld, cur.currency)}</dd></div>
@@ -665,7 +694,7 @@ export default function PokiBookingsPage() {
             {cur.notes && <p className="tl-notes">{cur.notes}</p>}
             <div className="dialog-actions tl-actions">
               <button type="button" className="btn btn-secondary" onClick={() => openAgreement(cur)}>{tr('Agreement')}</button>
-              {cur.balanceTotal > 0 && <Link className="btn btn-secondary" to="/pokibilling">{tr('Record a payment')}</Link>}
+              {(cur.balanceTotal > 0 || chargesOwing(cur).length > 0) && <Link className="btn btn-secondary" to="/pokibilling">{tr('Record a payment')}</Link>}
               {canManage && (cur.status === 'draft' || cur.status === 'active') && <button type="button" className="btn btn-secondary" onClick={() => openBooking(cur)}>{tr('Edit')}</button>}
               {canManage && cur.status === 'active' && <button type="button" className="btn btn-secondary" onClick={() => openSimple('end', cur)}>{tr('End')}</button>}
               {canManage && (cur.status === 'active' || cur.status === 'draft') && <button type="button" className="btn btn-secondary" onClick={() => openMove(cur)}>{tr('Move to another unit')}</button>}
