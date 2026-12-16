@@ -1503,14 +1503,15 @@ export default function WorkOrdersPage() {
   function pick(s) { setSide(s); writePref('bos.tasksSide', s); }
   return (
     <>
-      <div className="wo-sides" role="tablist" aria-label={tr('Kind of work order')}>
-        <button type="button" role="tab" aria-selected={side === 'workshop'} className={'wo-side' + (side === 'workshop' ? ' is-on' : '')} onClick={() => pick('workshop')}>
+      <div className="wo-sides" role="tablist" aria-label={tr('Kind of work order')}
+        onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const s = side === 'maint' ? 'workshop' : 'maint'; pick(s); const b = e.currentTarget.querySelector('[data-side="' + s + '"]'); if (b) b.focus(); } }}>
+        <button type="button" role="tab" data-side="workshop" aria-selected={side === 'workshop'} tabIndex={side === 'workshop' ? 0 : -1} title={tr('What is made: the WO form and sheet')} className={'wo-side' + (side === 'workshop' ? ' is-on' : '')} onClick={() => pick('workshop')}>
           <span className="wo-side-ico" aria-hidden="true">🪚</span>
-          <span><strong>{tr('Workshop')}</strong><small>{tr('What is made: the WO form and sheet')}</small></span>
+          <span>{tr('Workshop')}</span>
         </button>
-        <button type="button" role="tab" aria-selected={side === 'maint'} className={'wo-side is-maint' + (side === 'maint' ? ' is-on' : '')} onClick={() => pick('maint')}>
+        <button type="button" role="tab" data-side="maint" aria-selected={side === 'maint'} tabIndex={side === 'maint' ? 0 : -1} title={tr('Jobs around our places: IT, electrical, plumbing, A/C')} className={'wo-side is-maint' + (side === 'maint' ? ' is-on' : '')} onClick={() => pick('maint')}>
           <span className="wo-side-ico" aria-hidden="true">🛠️</span>
-          <span><strong>{tr('Maintenance & IT')}</strong><small>{tr('Jobs around our places: IT, electrical, plumbing, A/C')}</small></span>
+          <span>{tr('Maintenance & IT')}</span>
         </button>
       </div>
       {side === 'maint' ? <MaintenanceOrders myId={myId} /> : <WorkshopOrders />}
