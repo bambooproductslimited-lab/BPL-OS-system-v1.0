@@ -1023,7 +1023,7 @@ function WorkshopOrders({ board = 'bpl' }) {
       )}
 
       <Section id="wo-list" title={view === 'days' ? tr('Work orders by day') : view === 'board' ? tr('Board') : tr('Register')}
-        sub={view === 'days' ? tr('A card for each work order, as in Maintenance & IT’s Jobs to do: by the day it is due, finished ones on the day they were finished — or by who it is for, or by project manager. Move it on or mark it done from its card.')
+        sub={view === 'days' ? tr('A card for each work order, as in Property Mgmt. WO’s Jobs to do: by the day it is due, finished ones on the day they were finished — or by who it is for, or by project manager. Move it on or mark it done from its card.')
           : view === 'board' ? tr('A column per status, in the order a WO moves; in each, the cards in date order (the week on each card). Drag a card to move it, or use its ⋮ menu.') : tr('Every WO as a row, like the sheet: late ones first, then by priority and date due; finished ones after, newest first.')}
         action={
           <div className="ppl-view" role="radiogroup" aria-label={tr('Show as')}>

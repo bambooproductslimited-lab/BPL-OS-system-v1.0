@@ -19879,4 +19879,6 @@ export default {
   "Marketing WO": "市场营销工单",
   "Marketing work orders": "市场营销工单",
   "My marketing work orders": "我的市场营销工单",
+  "Property Mgmt. WO this week": "本周物业管理工单",
+  "A card for each work order, as in Property Mgmt. WO’s Jobs to do: by the day it is due, finished ones on the day they were finished — or by who it is for, or by project manager. Move it on or mark it done from its card.": "每个工单一张卡片，与“物业管理工单”的“待办工作”相同：按截止日期排列，已完成的按完成日期排列——也可按委托方或项目经理分组。在卡片上推进工单或标记完成。",
 };

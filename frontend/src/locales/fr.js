@@ -19879,4 +19879,6 @@ export default {
   "Marketing WO": "OT marketing",
   "Marketing work orders": "Ordres de travail marketing",
   "My marketing work orders": "Mes ordres de travail marketing",
+  "Property Mgmt. WO this week": "OT gestion immobilière cette semaine",
+  "A card for each work order, as in Property Mgmt. WO’s Jobs to do: by the day it is due, finished ones on the day they were finished — or by who it is for, or by project manager. Move it on or mark it done from its card.": "Une carte par ordre de travail, comme dans les Travaux à faire des OT gestion immobilière : par jour prévu, les terminés au jour où ils l’ont été — ou par destinataire, ou par chef de projet. Faites-le avancer ou marquez-le terminé depuis sa carte.",
 };
