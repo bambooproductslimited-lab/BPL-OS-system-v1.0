@@ -6673,7 +6673,7 @@ export default {
   "Every job": "全部工作",
   "Every job around our places — IT, electrical, plumbing, A/C and the rest: who asked, who is on it, what is late, and the routines that come round. Press a number to see those jobs.": "我们各处的所有工作——IT、电工、水管、空调等：谁申请的、谁在做、哪些逾期，以及定期的例行工作。点按数字即可查看这些工作。",
   "Every job by its kind; the darker part is still open. Press one to see its jobs.": "按类型显示所有工作；深色部分为未完成。点按某一类即可查看其工作。",
-  "Every job, newest request first, with the sheet’s columns. Press a job to open it.": "所有工作，最新的申请在前，列与表格相同。点按某项工作即可打开。",
+  "Every job, not yet completed first, then by completed date, latest first, with the sheet’s columns. Press a job to open it.": "所有工作，未完成的在前，其余按完成日期排列，最新的在前，列与表格相同。点按某项工作即可打开。",
   "Every kiln and tank is in use: take a charge out first.": "所有烘干窑和处理池都在使用中：请先取出一批。",
   "Every kind": "所有类型",
   "Every lead, by the stage it has reached ({n} in all, {open} still open). Press a stage to see its leads.": "所有线索按所处阶段显示（共 {n} 条，{open} 条未结）。点击阶段查看其线索。",

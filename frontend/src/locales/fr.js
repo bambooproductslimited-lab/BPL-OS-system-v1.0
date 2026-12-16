@@ -6673,7 +6673,7 @@ export default {
   "Every job": "Tous les travaux",
   "Every job around our places — IT, electrical, plumbing, A/C and the rest: who asked, who is on it, what is late, and the routines that come round. Press a number to see those jobs.": "Tous les travaux dans nos lieux — IT, électricité, plomberie, clim et le reste : qui a demandé, qui s’en occupe, ce qui est en retard, et les routines qui reviennent. Appuyez sur un chiffre pour voir ces travaux.",
   "Every job by its kind; the darker part is still open. Press one to see its jobs.": "Tous les travaux par type ; la partie foncée est encore ouverte. Appuyez sur un type pour voir ses travaux.",
-  "Every job, newest request first, with the sheet’s columns. Press a job to open it.": "Tous les travaux, la demande la plus récente d’abord, avec les colonnes de la feuille. Appuyez sur un travail pour l’ouvrir.",
+  "Every job, not yet completed first, then by completed date, latest first, with the sheet’s columns. Press a job to open it.": "Tous les travaux, ceux pas encore terminés d’abord, puis par date de fin, la plus récente d’abord, avec les colonnes de la feuille. Appuyez sur un travail pour l’ouvrir.",
   "Every kiln and tank is in use: take a charge out first.": "Tous les séchoirs et bacs sont occupés : sortez d'abord une charge.",
   "Every kind": "Tous les types",
   "Every lead, by the stage it has reached ({n} in all, {open} still open). Press a stage to see its leads.": "Chaque prospect, selon l'étape atteinte ({n} au total, {open} encore ouverts). Appuyez sur une étape pour voir ses prospects.",

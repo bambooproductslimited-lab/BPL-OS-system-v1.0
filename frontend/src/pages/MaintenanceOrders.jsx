@@ -850,7 +850,11 @@ export default function MaintenanceOrders({ myId }) {
 
   // Every job, as the sheet's WO Data tab.
   const all = orders.filter((o) => (!fStatus || (fStatus === 'open' ? o.open : o.status === fStatus)) && (!fKind || kindsOf(o).includes(fKind)) && (!fPlace || o.location === fPlace)
-    && (!fWho || whoName(o.assignedTo) === fWho) && (!q || matchesQuery(q, o.ref, o.description, o.location, whoName(o.assignedTo), whoName(o.requestedBy), o.notes)));
+    && (!fWho || whoName(o.assignedTo) === fWho) && (!q || matchesQuery(q, o.ref, o.description, o.location, whoName(o.assignedTo), whoName(o.requestedBy), o.notes)))
+    // Jobs with no completed date first (newest request first), then the rest
+    // by completed date, latest first.
+    .sort((a, b) => (!!a.completedOn - !!b.completedOn) || (b.completedOn || '').localeCompare(a.completedOn || '')
+      || (b.requestedOn || '').localeCompare(a.requestedOn || '') || b.ref.localeCompare(a.ref));
 
   // Billing: done jobs by the month they were done, newest first.
   const billRows = done.filter((o) => !billOnly || !o.audited).sort((a, b) => b.completedOn.localeCompare(a.completedOn) || b.ref.localeCompare(a.ref));
@@ -1033,7 +1037,7 @@ export default function MaintenanceOrders({ myId }) {
       )}
 
       {tab === 'all' && (
-        <Section title={tr('Every job')} sub={tr('Every job, newest request first, with the sheet’s columns. Press a job to open it.')}
+        <Section title={tr('Every job')} sub={tr('Every job, not yet completed first, then by completed date, latest first, with the sheet’s columns. Press a job to open it.')}
           action={<button type="button" className="btn btn-secondary" onClick={() => downloadCsv(all, 'maintenance-work-orders')}>⬇ {tr('Download CSV')}</button>}>
           <div className="mw-filters">
             <SearchInput value={q} onChange={(v) => { setQ(v); setShown(PAGE); }} placeholder={tr('Search jobs, places, people…')} />
