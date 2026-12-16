@@ -531,6 +531,7 @@ button.mk-card:hover, .mk-card.is-link:hover { transform: translateY(-2px); box-
 .mk-routine-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
 .mk-routine-foot .mk-fill { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-routine-made { font-weight: 800; color: var(--mk-violet); font-variant-numeric: tabular-nums; }
+.mk-routine-ask { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; font-size: 13px; border: 1px solid color-mix(in srgb, var(--mk-bad) 40%, var(--mk-line)); background: color-mix(in srgb, var(--mk-bad) 6%, var(--mk-card)); }
 .mk-routine-offer { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px dashed var(--mk-line); border-radius: 12px;
   background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .mk-routine-offer > span { flex: 1; }

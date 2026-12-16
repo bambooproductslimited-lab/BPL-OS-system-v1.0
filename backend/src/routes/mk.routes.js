@@ -65,7 +65,7 @@ router.post('/routines', h(function (req) { return routines.create(req.ctx, req.
 router.get('/routines/:id', h(function (req) { return routines.get(req.ctx, req.params.id); }));
 router.put('/routines/:id', h(function (req) { return routines.update(req.ctx, req.params.id, req.body || {}); }));
 router.post('/routines/:id/pause', h(function (req) { return routines.setPaused(req.ctx, req.params.id, req.body || {}); }));
-router.delete('/routines/:id', h(function (req) { return routines.remove(req.ctx, req.params.id); }));
+router.delete('/routines/:id', h(function (req) { return routines.remove(req.ctx, req.params.id, req.query); }));
 router.get('/requests', h(function (req) { return requests.list(req.ctx, req.query); }));
 router.get('/requests/team', h(function (req) { return requests.team(req.ctx); }));
 router.get('/requests/people', h(function (req) { return requests.people(req.ctx); }));
@@ -73,6 +73,7 @@ router.get('/requests/summary', h(function (req) { return requestSummary.summary
 router.post('/requests', h(function (req) { return requests.create(req.ctx, req.body || {}); }));
 router.get('/requests/:id', h(function (req) { return requests.get(req.ctx, req.params.id); }));
 router.put('/requests/:id', h(function (req) { return requests.update(req.ctx, req.params.id, req.body || {}); }));
+router.delete('/requests/:id', h(function (req) { return requests.remove(req.ctx, req.params.id); }));
 router.put('/requests/:id/team', h(function (req) { return requests.setTeam(req.ctx, req.params.id, req.body || {}); }));
 router.post('/requests/:id/status', h(function (req) { return requests.setStatus(req.ctx, req.params.id, req.body || {}); }));
 router.post('/requests/:id/comments', h(function (req) { return requests.comment(req.ctx, req.params.id, req.body || {}); }));
