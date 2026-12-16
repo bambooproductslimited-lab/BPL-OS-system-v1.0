@@ -955,21 +955,53 @@ function toHex(byteArray) {
   return s;
 }
 var eposQueue = Promise.resolve();
+// How each printer is reached: whether this page can read its answers.
+var eposMode = {}; // address -> 'answers' | 'blind'
+function eposXml(hex) {
+  return '<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>' +
+    '<epos-print xmlns="' + EPOS_NS + '">' + (hex ? '<command>' + hex + '</command>' : '') + '</epos-print></s:Body></s:Envelope>';
+}
+function eposPost(url, xml, blind) {
+  return blind
+    ? fetch(url, { method: 'POST', mode: 'no-cors', signal: eposTimeout(25000), headers: { 'Content-Type': 'text/plain' }, body: xml })
+    : fetch(url, {
+      method: 'POST', signal: eposTimeout(25000),
+      headers: { 'Content-Type': 'text/xml; charset=utf-8', 'If-Modified-Since': 'Thu, 01 Jan 1970 00:00:00 GMT', SOAPAction: '""' },
+      body: xml
+    });
+}
+function eposTimeout(ms) {
+  try { return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined; } catch { return undefined; }
+}
 // Sends one print; resolves when the printer says it printed.
 export function eposSend(address, byteArray) {
   var job = eposQueue.then(async function () {
-    var xml = '<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>' +
-      '<epos-print xmlns="' + EPOS_NS + '"><command>' + toHex(plainEscPos(byteArray)) + '</command></epos-print></s:Body></s:Envelope>';
-    var res;
-    try {
-      res = await fetch('https://' + address + '/cgi-bin/epos/service.cgi?devid=local_printer&timeout=20000', {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/xml; charset=utf-8', 'If-Modified-Since': 'Thu, 01 Jan 1970 00:00:00 GMT', SOAPAction: '""' },
-        body: xml
-      });
-    } catch {
-      throw new Error(tr('this device cannot reach the printer at {address}. Open the printer\'s page once on this device and accept its warning, and check both are on the same Wi-Fi.', { address: address }));
+    var url = 'https://' + address + '/cgi-bin/epos/service.cgi?devid=local_printer&timeout=20000';
+    var unreachable = function (why) {
+      return new Error(tr('this device cannot reach the printer at {address}. Open the printer\'s page once on this device and accept its warning, and check both are on the same Wi-Fi.', { address: address }) + (why ? ' (' + why + ')' : ''));
+    };
+    // Once per printer: can this page read its answers? An empty print
+    // (nothing comes out) tells — so a receipt is never sent twice.
+    if (!eposMode[address]) {
+      try {
+        await eposPost(url, eposXml(''), false);
+        eposMode[address] = 'answers';
+      } catch (e) {
+        if (e && e.name === 'TimeoutError') throw new Error(tr('the printer at {address} did not answer: check it is switched on and on the same Wi-Fi as this device.', { address: address }));
+        // It will not answer a web page from another site (no CORS) — or
+        // cannot be reached at all; a plain post tells which.
+        try { await eposPost(url, eposXml(''), true); } catch (e2) { throw unreachable((e && e.message) || (e2 && e2.message)); }
+        eposMode[address] = 'blind';
+      }
     }
+    var xml = eposXml(toHex(plainEscPos(byteArray)));
+    if (eposMode[address] === 'blind') {
+      // The printer prints it; only its reply cannot be read.
+      try { await eposPost(url, xml, true); } catch (e3) { eposMode[address] = null; throw unreachable(e3 && e3.message); }
+      return;
+    }
+    var res;
+    try { res = await eposPost(url, xml, false); } catch (e4) { eposMode[address] = null; throw unreachable(e4 && e4.message); }
     var text = await res.text().catch(function () { return ''; });
     if (!res.ok) throw new Error(tr('the printer answered {code}: is ePOS-Print turned on in its settings?', { code: res.status }));
     var ok = /success="true"/.test(text);

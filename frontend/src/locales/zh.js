@@ -19916,4 +19916,5 @@ export default {
   "the printer answered {code}: is ePOS-Print turned on in its settings?": "打印机返回 {code}：是否已在设置中开启 ePOS-Print？",
   "the printer could not print ({code})": "打印机无法打印（{code}）",
   "Epson printer at {address}": "{address} 的爱普生打印机",
+  "the printer at {address} did not answer: check it is switched on and on the same Wi-Fi as this device.": "{address} 的打印机没有响应：请确认它已开机，并与本设备在同一个 Wi-Fi 上。",
 };
