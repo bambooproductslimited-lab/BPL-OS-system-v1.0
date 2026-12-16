@@ -1,0 +1,7 @@
+DELETE FROM tasks WHERE board <> 'bpl';
+DROP INDEX IF EXISTS tasks_board_idx;
+DROP SEQUENCE IF EXISTS tasks_mk_wo_no_seq;
+ALTER TABLE tasks DROP CONSTRAINT tasks_wo_no_key;
+ALTER TABLE tasks ADD CONSTRAINT tasks_wo_no_key UNIQUE (wo_no) DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_board_check;
+ALTER TABLE tasks DROP COLUMN board;

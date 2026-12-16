@@ -19,7 +19,6 @@ import { Fragment } from 'react';
 
 export const LOCALES = [
   { code: 'en', label: 'English', intl: 'en-GB' },
-  { code: 'fr', label: 'Français', intl: 'fr-FR' },
   { code: 'zh', label: '中文（简体）', intl: 'zh-CN' }
 ];
 
@@ -28,7 +27,7 @@ export const LOCALES = [
 // none: the keys are the English. Until one is here, its strings fall back
 // to English rather than failing.
 const CATALOGUES = {};
-const LOADERS = { fr: () => import('../locales/fr'), zh: () => import('../locales/zh') };
+const LOADERS = { zh: () => import('../locales/zh') };
 const loading = {};
 export function catalogueReady(code) { return !LOADERS[code] || !!CATALOGUES[code]; }
 export function loadCatalogue(code) {

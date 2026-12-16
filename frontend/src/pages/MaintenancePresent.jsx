@@ -234,8 +234,8 @@ export default function MaintenancePresent({ orders, routines, today, scopeName,
           <span className="sk-orb is-a" aria-hidden="true" /><span className="sk-orb is-b" aria-hidden="true" /><span className="sk-orb is-c" aria-hidden="true" />
           <div className="sk-cover-top">
             <div>
-              <span className="wop-eyebrow">{tr('Saturday review')} · {tr('Maintenance & IT')} · {scopeName}</span>
-              <h1>{tr('Maintenance & IT this week')}</h1>
+              <span className="wop-eyebrow">{tr('Saturday review')} · {tr('Property Mgmt. WO')} · {scopeName}</span>
+              <h1>{tr('Property Mgmt. WO this week')}</h1>
               <p className="wop-range">{range}</p>
               <p className="sk-mood">{mood}</p>
             </div>
@@ -566,7 +566,7 @@ export default function MaintenancePresent({ orders, routines, today, scopeName,
   }
 
   return (
-    <SlideDeck brand={tr('Saturday review') + ' · ' + tr('Maintenance & IT')} className="is-fancy is-wo is-mw" weeks={weeks} weekFrom={weekFrom} onWeek={setWeekFrom}
+    <SlideDeck brand={tr('Saturday review') + ' · ' + tr('Property Mgmt. WO')} className="is-fancy is-wo is-mw" weeks={weeks} weekFrom={weekFrom} onWeek={setWeekFrom}
       slides={slides} render={render} onClose={onClose} paused={paused} />
   );
 }

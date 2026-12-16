@@ -26,7 +26,14 @@ var CLOSED = ['completed', 'cancelled'];
 function todayISO() { return new Date().toISOString().slice(0, 10); }
 function dayOf(ts) { return ts ? new Date(ts).toISOString().slice(0, 10) : null; }
 function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 86400000); }
-function woNumber(n) { return 'WO-' + String(n).padStart(4, '0'); }
+// Two boards of work orders, each with its own numbers: BPL's (WO-0001,
+// Work → BPL WO, the workshop's sheet) and Marketing's (MWO-0001, Work →
+// Marketing WO, migration 0245).
+var BOARDS = ['bpl', 'marketing'];
+function boardOf(b) { return b === 'marketing' ? 'marketing' : 'bpl'; }
+function woNumber(n, board) { return (board === 'marketing' ? 'MWO-' : 'WO-') + String(n).padStart(4, '0'); }
+// Where a notification about a WO takes you: its own board's page.
+function woLink(board, id) { return board === 'marketing' ? '/marketing-wo' + (id ? '?open=' + id : '') : 'tasks' + (id ? ':' + id : ''); }
 // A project closes itself when its work orders are all done, and reopens
 // when one is open again (projects.service.js syncClosing); every change
 // to a WO's status or project goes through here, inside its transaction.
@@ -70,7 +77,7 @@ async function loadTask(id) {
   return {
     id: t.id, woNo: t.wo_no, title: t.title, projectId: t.project_id, assigneeIds: assigneeRes.rows.map(function (r) { return r.employee_id; }),
     priority: t.priority, dueDate: t.due_date, status: t.status, createdBy: t.created_by, createdAt: t.created_at, description: t.description,
-    completedAt: t.completed_at, projectManagerId: t.project_manager_id, issuedOn: t.issued_on, row: t
+    completedAt: t.completed_at, projectManagerId: t.project_manager_id, issuedOn: t.issued_on, board: boardOf(t.board), row: t
   };
 }
 
@@ -141,7 +148,7 @@ function shape(r, people) {
   var overdue = !!(r.due_date && r.due_date < today && open);
   var codes = assignees.map(function (a) { return a.companyCode; }).concat([r.for_company_code]).filter(Boolean);
   return {
-    id: r.id, woNo: r.wo_no, number: woNumber(r.wo_no), title: r.title, description: r.description,
+    id: r.id, woNo: r.wo_no, number: woNumber(r.wo_no, r.board), board: boardOf(r.board), title: r.title, description: r.description,
     projectId: r.project_id, projectName: r.project_name || '—', priority: r.priority, status: r.status,
     forCompanyId: r.for_company_id, forCompanyCode: r.for_company_code || null, forCompanyName: r.for_company_name || null,
     customerId: r.customer_id, customerName: r.customer_display || r.customer_name || '',
@@ -179,7 +186,8 @@ async function list(ctx, params) {
   params = params || {};
   var scope = params.scope || 'mine';
   var eligibleIds = await eligibleEmployeeIds(params.companyId, params.departmentId);
-  var res = await pool.query(SELECT_WO + 'ORDER BY t.due_date, t.wo_no');
+  // One board at a time: BPL's unless Marketing's is asked for (?board=marketing).
+  var res = await pool.query(SELECT_WO + 'WHERE t.board = $1 ORDER BY t.due_date, t.wo_no', [boardOf(params.board)]);
 
   var kept = [], cache = {};
   for (var i = 0; i < res.rows.length; i++) {
@@ -192,7 +200,7 @@ async function list(ctx, params) {
     if (params.status && r.status !== params.status) continue;
     if (params.q) {
       var q = String(params.q).toLowerCase();
-      if ((r.title + ' ' + woNumber(r.wo_no) + ' ' + (r.customer_name || '') + ' ' + (r.for_company_name || '')).toLowerCase().indexOf(q) < 0) continue;
+      if ((r.title + ' ' + woNumber(r.wo_no, r.board) + ' ' + (r.customer_name || '') + ' ' + (r.for_company_name || '')).toLowerCase().indexOf(q) < 0) continue;
     }
     if (eligibleIds && !assigneeIds.some(function (id) { return eligibleIds.has(id); })) continue;
     kept.push(r);
@@ -292,9 +300,9 @@ function asInput(row) {
 }
 
 // A notification's link "tasks:<id>" opens that WO (NotificationsBell, sw.js).
-async function tellTeam(client, ctx, ids, f, woNo, taskId) {
+async function tellTeam(client, ctx, ids, f, woNo, taskId, board) {
   for (var i = 0; i < ids.length; i++) {
-    if (ids[i] !== ctx.employee.id) await notify(client, ids[i], 'New work order ' + woNumber(woNo), f.title, 'tasks:' + taskId);
+    if (ids[i] !== ctx.employee.id) await notify(client, ids[i], 'New work order ' + woNumber(woNo, board), f.title, woLink(board, taskId));
   }
 }
 
@@ -306,22 +314,26 @@ async function create(ctx, p) {
   for (var a = 0; a < assigneeIds.length; a++) await existing('employees', assigneeIds[a], 'A team member');
   var f = await fields(p);
   var status = V.oneOf(p.status || 'not_started', ['discussing', 'not_started'], 'Status');
+  var board = V.oneOf(p.board || 'bpl', BOARDS, 'Board');
   var stockItems = await woStock.readItems(p.stockItems);
 
   var changes = [];
   var newId = await withTransaction(async function (client) {
-    var cols = COLUMNS.map(function (c) { return c[1]; }).concat(['status', 'created_by']);
-    var vals = COLUMNS.map(function (c) { return f[c[0]]; }).concat([status, ctx.employee.id]);
+    var cols = COLUMNS.map(function (c) { return c[1]; }).concat(['status', 'created_by', 'board']);
+    var vals = COLUMNS.map(function (c) { return f[c[0]]; }).concat([status, ctx.employee.id, board]);
+    var marks = vals.map(function (_, i) { return '$' + (i + 1); });
+    // Marketing's WOs take the next of their own numbers; BPL's the column's default.
+    if (board === 'marketing') { cols.push('wo_no'); marks.push("nextval('tasks_mk_wo_no_seq')"); }
     var res = await client.query(
-      'INSERT INTO tasks (' + cols.join(', ') + ') VALUES (' + vals.map(function (_, i) { return '$' + (i + 1); }).join(',') + ') RETURNING id, wo_no, title',
+      'INSERT INTO tasks (' + cols.join(', ') + ') VALUES (' + marks.join(',') + ') RETURNING id, wo_no, title, board',
       vals
     );
     var t = res.rows[0];
     for (var i = 0; i < assigneeIds.length; i++) await client.query('INSERT INTO task_assignees (task_id, employee_id) VALUES ($1,$2)', [t.id, assigneeIds[i]]);
     await woStock.setItems(client, t.id, stockItems || []);
     var told = assigneeIds.concat(f.projectManagerId && assigneeIds.indexOf(f.projectManagerId) < 0 ? [f.projectManagerId] : []);
-    await tellTeam(client, ctx, told, f, t.wo_no, t.id);
-    await audit(client, ctx, 'task.create', 'task', t.id, 'Issued ' + woNumber(t.wo_no) + ' "' + t.title + '".');
+    await tellTeam(client, ctx, told, f, t.wo_no, t.id, t.board);
+    await audit(client, ctx, 'task.create', 'task', t.id, 'Issued ' + woNumber(t.wo_no, t.board) + ' "' + t.title + '".');
     changes = await syncProjects(client, ctx, [f.projectId]);
     return t.id;
   });
@@ -344,12 +356,12 @@ async function setStatus(ctx, id, status, body) {
   status = V.oneOf(status, STATUSES, 'Status');
 
   if (status === task.status) return get(ctx, id);
-  var label = woNumber(task.woNo) + ' "' + task.title + '"';
-  var me = { id: id, number: woNumber(task.woNo), title: task.title };
+  var label = woNumber(task.woNo, task.board) + ' "' + task.title + '"';
+  var me = { id: id, number: woNumber(task.woNo, task.board), title: task.title };
   var shots = [];
   // Photos of the finished work: optional (any sent must be real photos).
   if (status === 'completed' && Array.isArray(body.photos) && body.photos.filter(Boolean).length) {
-    shots = await photosFrom(ctx, body.photos, woNumber(task.woNo).toLowerCase() + '-done');
+    shots = await photosFrom(ctx, body.photos, woNumber(task.woNo, task.board).toLowerCase() + '-done');
   }
   // The day it was really finished, when that was not today (with a reason).
   var given = status === 'completed' ? completedDate(task, body.completedOn, body.reason) : null;
@@ -384,7 +396,7 @@ async function setStatus(ctx, id, status, body) {
         await notify(client, told[i],
           status === 'completed' ? 'Work order completed' : 'Work order ready for checking',
           who + (status === 'completed' ? ' completed ' : ' sent ') + label + (status === 'completed' ? '.' : ' for checking.'),
-          'tasks:' + id);
+          woLink(task.board, id));
       }
     }
     await audit(client, ctx, 'task.status', 'task', id, 'Set ' + label + ' to ' + status + '.' + (given ? ' Completed date ' + given.date + ': ' + given.reason : '') + (shots.length ? ' ' + shots.length + ' photo(s) of the finished work.' : ''));
@@ -431,7 +443,7 @@ async function setCompletedOn(ctx, id, body) {
   // Back to today still needs a reason: it is a change all the same.
   if (!given && reason.length < 5) fail('validation', 'Say why the completed date is changing.');
   var at = given ? given.at : date + 'T12:00:00Z';
-  var label = woNumber(task.woNo) + ' "' + task.title + '"';
+  var label = woNumber(task.woNo, task.board) + ' "' + task.title + '"';
   await withTransaction(async function (client) {
     await client.query('UPDATE tasks SET completed_at = $2, completed_on_reason = $3, completed_on_set_by = $4, completed_on_set_at = now() WHERE id = $1',
       [id, at, reason.slice(0, 500), ctx.employee.id]);
@@ -460,7 +472,7 @@ async function photoOf(ctx, id, n) {
   if (!task || !(await taskVisible(ctx, task))) fail('notfound', 'No such photo.');
   var p = (task.row.done_photos || [])[Number(n)];
   if (!p) fail('notfound', 'No such photo.');
-  return { key: p.key, name: woNumber(task.woNo).toLowerCase() + '-done-' + (Number(n) + 1) + (p.type === 'image/png' ? '.png' : p.type === 'image/webp' ? '.webp' : '.jpg') };
+  return { key: p.key, name: woNumber(task.woNo, task.board).toLowerCase() + '-done-' + (Number(n) + 1) + (p.type === 'image/png' ? '.png' : p.type === 'image/webp' ? '.webp' : '.jpg') };
 }
 
 // kernel.js: handlers['tasks.update']
@@ -491,8 +503,8 @@ async function update(ctx, id, p) {
     var newly = assigneeIds.concat(f.projectManagerId ? [f.projectManagerId] : []).filter(function (x, i2, all) {
       return all.indexOf(x) === i2 && was.assigneeIds.indexOf(x) < 0 && x !== was.projectManagerId;
     });
-    await tellTeam(client, ctx, newly, f, was.woNo, id);
-    await audit(client, ctx, 'task.update', 'task', id, 'Updated ' + woNumber(was.woNo) + ' "' + f.title + '".');
+    await tellTeam(client, ctx, newly, f, was.woNo, id, was.board);
+    await audit(client, ctx, 'task.update', 'task', id, 'Updated ' + woNumber(was.woNo, was.board) + ' "' + f.title + '".');
     changes = await syncProjects(client, ctx, [was.projectId, f.projectId]);
   });
   return Object.assign(await get(ctx, id), { projectChanges: changes });
@@ -506,7 +518,7 @@ async function remove(ctx, id) {
   if (!(await taskVisible(ctx, was))) fail('forbidden', 'Outside your scope.');
   var changes = await withTransaction(async function (client) {
     await client.query('DELETE FROM tasks WHERE id = $1', [id]);
-    await audit(client, ctx, 'task.delete', 'task', id, 'Deleted ' + woNumber(was.woNo) + ' "' + was.title + '".');
+    await audit(client, ctx, 'task.delete', 'task', id, 'Deleted ' + woNumber(was.woNo, was.board) + ' "' + was.title + '".');
     return syncProjects(client, ctx, [was.projectId]);
   });
   return { deleted: true, projectChanges: changes };
@@ -518,12 +530,12 @@ async function addComment(ctx, id, body) {
   if (!task) fail('notfound', 'Work order not found.');
   if (!(await taskVisible(ctx, task))) fail('forbidden', 'Outside your scope.');
   body = V.text(body, 'Comment', 1000);
-  var label = woNumber(task.woNo) + ' "' + task.title + '"';
+  var label = woNumber(task.woNo, task.board) + ' "' + task.title + '"';
 
   await withTransaction(async function (client) {
     await client.query('INSERT INTO task_comments (task_id, author_id, text) VALUES ($1,$2,$3)', [id, ctx.employee.id, body]);
     var told = task.assigneeIds.concat([task.projectManagerId, task.createdBy]).filter(function (x, i, all) { return x && x !== ctx.employee.id && all.indexOf(x) === i; });
-    for (var i = 0; i < told.length; i++) await notify(client, told[i], 'New comment on ' + label, body.slice(0, 140), 'tasks:' + id);
+    for (var i = 0; i < told.length; i++) await notify(client, told[i], 'New comment on ' + label, body.slice(0, 140), woLink(task.board, id));
     await audit(client, ctx, 'task.comment', 'task', id, 'Commented on ' + label + '.');
   });
   return get(ctx, id);
@@ -587,7 +599,7 @@ async function setManager(ctx, ids, projectManagerId, sheetName) {
   var key = sheetName === undefined || sheetName === null ? '' : String(sheetName).trim().toLowerCase().replace(/\s+/g, ' ');
   if (key.length > 80) fail('invalid', 'The name on the sheet must be under 80 characters.');
   var rows = (await pool.query(
-    'SELECT t.id, t.wo_no, t.project_id, t.created_by, t.project_manager_id, t.pm_name, (SELECT array_agg(employee_id) FROM task_assignees ta WHERE ta.task_id = t.id) AS assignee_ids FROM tasks t WHERE t.id = ANY($1)',
+    'SELECT t.id, t.wo_no, t.board, t.project_id, t.created_by, t.project_manager_id, t.pm_name, (SELECT array_agg(employee_id) FROM task_assignees ta WHERE ta.task_id = t.id) AS assignee_ids FROM tasks t WHERE t.id = ANY($1)',
     [ids])).rows;
   if (rows.length !== ids.length) fail('invalid', 'A work order picked was not found.');
   var cache = {};
@@ -605,11 +617,11 @@ async function setManager(ctx, ids, projectManagerId, sheetName) {
       for (var j = 0; j < moving.length; j++) {
         var m = moving[j];
         var before = m.project_manager_id ? person(was, m.project_manager_id).name : (m.pm_name || 'nobody');
-        await audit(client, ctx, 'task.update', 'task', m.id, 'Project manager of ' + woNumber(m.wo_no) + ' changed from ' + before + ' to ' + pmName + '.');
+        await audit(client, ctx, 'task.update', 'task', m.id, 'Project manager of ' + woNumber(m.wo_no, m.board) + ' changed from ' + before + ' to ' + pmName + '.');
       }
       if (pm.id !== ctx.employee.id) {
-        await notify(client, pm.id, moving.length === 1 ? 'You manage ' + woNumber(moving[0].wo_no) : 'You manage ' + moving.length + ' more work orders',
-          moving.length === 1 ? 'You are now its project manager.' : 'You are now their project manager.', moving.length === 1 ? 'tasks:' + moving[0].id : 'tasks');
+        await notify(client, pm.id, moving.length === 1 ? 'You manage ' + woNumber(moving[0].wo_no, moving[0].board) : 'You manage ' + moving.length + ' more work orders',
+          moving.length === 1 ? 'You are now its project manager.' : 'You are now their project manager.', woLink(moving[0].board, moving.length === 1 ? moving[0].id : null));
       }
     }
     if (key) {
@@ -631,6 +643,6 @@ async function options(ctx) {
 
 module.exports = {
   list: list, get: get, create: create, setStatus: setStatus, update: update, remove: remove, addComment: addComment, setManager: setManager,
-  options: options, setProject: setProject, taskVisible: taskVisible, woNumber: woNumber, STATUSES: STATUSES, photoOf: photoOf,
+  options: options, setProject: setProject, taskVisible: taskVisible, woNumber: woNumber, woLink: woLink, BOARDS: BOARDS, STATUSES: STATUSES, photoOf: photoOf,
   setCompletedOn: setCompletedOn
 };

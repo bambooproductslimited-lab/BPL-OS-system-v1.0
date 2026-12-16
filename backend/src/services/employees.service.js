@@ -270,7 +270,7 @@ async function create(ctx, p) {
       "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'active',$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING *",
       [code, firstName, lastName, email, (p.phone || '').trim(), departmentId, positionTitle, p.managerId || null,
         employmentType, hireDate, p.location || defaultLocation, p.shift || 'Day · 07:00–16:00', shiftStart, shiftEnd, shiftId, hourlyRate,
-        p.language ? V.oneOf(p.language, ['en', 'fr', 'zh'], 'Language') : null, ssnitNumber, tin,
+        p.language ? V.oneOf(p.language, ['en', 'zh'], 'Language') : null, ssnitNumber, tin,
         p.workDays ? V.oneOf(p.workDays, WORK_WEEKS, 'Work week') : null,
         second ? second.start : null, second ? second.end : null, dateOfBirth, ghana]
     );
@@ -419,7 +419,7 @@ async function update(ctx, id, p) {
   }
   // The kiosk's language for them; empty clears back to their account's.
   if (p.language !== undefined) {
-    var language = p.language ? V.oneOf(p.language, ['en', 'fr', 'zh'], 'Language') : null;
+    var language = p.language ? V.oneOf(p.language, ['en', 'zh'], 'Language') : null;
     if (language !== (e.language || null)) { changed.push('language'); values.push(language); sets.push('language = $' + values.length); }
   }
   var shiftIdUpdate = await resolveShiftIdUpdate(p, e);
@@ -556,7 +556,7 @@ async function profile(ctx, id) {
     [e.id]
   );
   var tasksRes = await pool.query(
-    "SELECT t.id, t.wo_no, t.title, t.status, t.due_date FROM tasks t JOIN task_assignees ta ON ta.task_id = t.id WHERE ta.employee_id = $1 AND t.status NOT IN ('completed', 'cancelled') ORDER BY t.due_date NULLS LAST, t.wo_no",
+    "SELECT t.id, t.wo_no, t.board, t.title, t.status, t.due_date FROM tasks t JOIN task_assignees ta ON ta.task_id = t.id WHERE ta.employee_id = $1 AND t.status NOT IN ('completed', 'cancelled') ORDER BY t.due_date NULLS LAST, t.wo_no",
     [e.id]
   );
 
@@ -568,7 +568,7 @@ async function profile(ctx, id) {
     leave: leaveRes.rows.map(function (l) {
       return { id: l.id, startDate: l.start_date, endDate: l.end_date, days: l.days, status: l.status, typeName: l.type_name };
     }),
-    tasks: tasksRes.rows.map(function (t) { return { id: t.id, number: 'WO-' + String(t.wo_no).padStart(4, '0'), title: t.title, status: t.status, dueDate: t.due_date }; })
+    tasks: tasksRes.rows.map(function (t) { return { id: t.id, number: require('./tasks.service').woNumber(t.wo_no, t.board), board: t.board, title: t.title, status: t.status, dueDate: t.due_date }; })
   };
 }
 
