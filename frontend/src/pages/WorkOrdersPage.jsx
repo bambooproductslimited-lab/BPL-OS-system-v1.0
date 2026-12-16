@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -9,7 +9,7 @@ import PrintLayer from '../components/PrintLayer';
 import { DonePhotoField, DonePhotoStrip } from '../components/DonePhotos';
 import RowMenu from '../components/RowMenu';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
-import { CompanySwitcher, Glossary, Insights, Section, Status, fmtDate, jump } from '../components/DashKit';
+import { Glossary, Insights, Section, Status, fmtDate, jump } from '../components/DashKit';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
 import { codeLabel } from '../lib/codeLabels.js';
 import { WO_OPEN, WO_STATUSES, weekSpan, weekTitle, woStatusLabel, woWeek } from '../lib/workOrders.js';
@@ -493,7 +493,6 @@ function WorkshopOrders() {
   const [dayGroup, setDayGroup] = useState(() => { const g = readPref('bos.tasksGroup', 'day'); return g === 'for' || g === 'pm' ? g : 'day'; });
   // The cards and the board in date order: oldest first (or newest first), remembered.
   const [order, setOrder] = useState(() => (readPref('bos.tasksOrder', 'oldest') === 'newest' ? 'newest' : 'oldest'));
-  const [companyCode, setCompanyCode] = useState(() => readPref('bos.tasksCompany', 'ALL'));
   const [chip, setChip] = useState('active');
   const [search, setSearch] = useState('');
   const [forFilter, setForFilter] = useState('');
@@ -512,7 +511,6 @@ function WorkshopOrders() {
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
   const [employees, setEmployees] = useState([]);
-  const [departments, setDepartments] = useState([]);
   const [options, setOptions] = useState({ companies: [], customers: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -562,14 +560,12 @@ function WorkshopOrders() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [rows, projRows, depts] = await Promise.all([
+      const [rows, projRows] = await Promise.all([
         api.get('/tasks?scope=' + scope),
-        api.get('/projects').catch(() => []),
-        api.get('/departments')
+        api.get('/projects').catch(() => [])
       ]);
       setTasks(rows);
       setProjects(projRows);
-      setDepartments(depts);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -587,20 +583,16 @@ function WorkshopOrders() {
     const t = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(t);
   }, [toast]);
-  useEffect(() => { setShownRows(PAGE); setPicked(new Set()); }, [chip, search, forFilter, pmFilter, weekFilter, projectFilter, companyCode, scope, view, dayGroup]);
+  useEffect(() => { setShownRows(PAGE); setPicked(new Set()); }, [chip, search, forFilter, pmFilter, weekFilter, projectFilter, scope, view, dayGroup]);
 
-  const companies = useMemo(() => {
-    const seen = new Map();
-    departments.forEach((d) => { if (!seen.has(d.companyId)) seen.set(d.companyId, { id: d.companyId, name: d.companyName, code: d.companyCode || d.companyId }); });
-    return Array.from(seen.values()).sort((a, b) => (a.code === 'BPL' ? -1 : b.code === 'BPL' ? 1 : a.name.localeCompare(b.name)));
-  }, [departments]);
-  const currentCompany = scope === 'all' ? companies.find((c) => c.code === companyCode) || null : null;
+  // No company filter on this page (the row of company cards was taken off):
+  // every WO the person can see is shown.
+  const currentCompany = null;
 
   function pickScope(s) { setScope(s); writePref('bos.tasksScope', s); setLoading(true); }
   function pickView(v) { setView(v); writePref('bos.tasksView2', v); }
   function pickGroup(g) { setDayGroup(g); writePref('bos.tasksGroup', g); }
   function pickOrder(v) { setOrder(v); writePref('bos.tasksOrder', v); }
-  function pickCompany(code) { setCompanyCode(code); writePref('bos.tasksCompany', code); }
 
   // ── actions ──────────────────────────────────────────────────────────
   async function setStatus(task, status) {
@@ -927,7 +919,6 @@ function WorkshopOrders() {
     ];
   }
 
-  const showCompany = scope === 'all' && companies.length > 1;
   const forNames = Array.from(new Set(inCompany.map(forName).filter(Boolean))).sort((a, b) => a.localeCompare(b));
   const pmNames = Array.from(new Set(inCompany.map(pmOf).filter(Boolean))).sort((a, b) => a.localeCompare(b));
   const filtered = forFilter || pmFilter || projectFilter || weekFilter;
@@ -944,14 +935,6 @@ function WorkshopOrders() {
     <div className="dk wo">
       {error && <div className="error-banner" role="alert">{error}</div>}
 
-      {showCompany && (
-        <CompanySwitcher companies={[{ code: 'ALL', name: tr('All companies') }, ...companies]} company={currentCompany ? currentCompany.code : 'ALL'}
-          onPick={pickCompany}
-          describe={(co) => {
-            const n = tasks.filter((t) => WO_OPEN(t) && (co.code === 'ALL' || (t.companyCodes || []).includes(co.code))).length;
-            return tr('{n} open', { n });
-          }} />
-      )}
 
       <WoBanner
         eyebrow={new Date().toLocaleDateString(activeIntlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
