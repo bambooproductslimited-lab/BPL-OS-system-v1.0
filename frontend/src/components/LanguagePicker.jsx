@@ -9,7 +9,7 @@ import './LanguagePicker.css';
 // the site, a normal listbox on a desktop — and it needs no portal to
 // escape the header's clipping context the way RowMenu did.
 //
-// Each language is written in itself (Français, not "French"), since the
+// Each language is written in itself (中文, not "Chinese"), since the
 // person who needs to find it is by definition the one who can't yet read
 // the current language.
 export default function LanguagePicker() {

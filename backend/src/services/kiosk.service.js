@@ -373,7 +373,7 @@ async function deviceConfig() {
     'SELECT DISTINCT ' + PERSON_LOCALE + " AS locale FROM employees e WHERE e.status = 'active' AND e.kiosk_pin_hash IS NOT NULL");
   return {
     faceVerificationInUse: res.rowCount > 0,
-    staffLocales: langs.rows.map(function (r) { return r.locale; }).filter(function (l) { return l && ['en', 'fr', 'zh'].indexOf(l) >= 0; }).sort()
+    staffLocales: langs.rows.map(function (r) { return r.locale; }).filter(function (l) { return l && ['en', 'zh'].indexOf(l) >= 0; }).sort()
   };
 }
 

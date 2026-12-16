@@ -154,7 +154,6 @@ var RING_VIBRATE = [1200, 300, 1200, 300, 1200];
 
 function callWords() {
   var lang = String((self.navigator && self.navigator.language) || 'en').slice(0, 2);
-  if (lang === 'fr') return { answer: 'Répondre', video: 'Répondre en vidéo', decline: 'Refuser' };
   if (lang === 'zh') return { answer: '接听', video: '视频接听', decline: '拒绝' };
   return { answer: 'Answer', video: 'Answer with video', decline: 'Decline' };
 }

@@ -1,5 +1,4 @@
 import { Fragment } from 'react';
-import fr from '../locales/fr';
 import zh from '../locales/zh';
 
 // Interface languages for Bamboo OS.
@@ -21,11 +20,10 @@ import zh from '../locales/zh';
 
 export const LOCALES = [
   { code: 'en', label: 'English', intl: 'en-GB' },
-  { code: 'fr', label: 'Français', intl: 'fr-FR' },
   { code: 'zh', label: '中文（简体）', intl: 'zh-CN' }
 ];
 
-const CATALOGUES = { fr: fr, zh: zh };
+const CATALOGUES = { zh: zh };
 export const STORAGE_KEY = 'bamboo-os-locale';
 const DEFAULT_LOCALE = 'en';
 

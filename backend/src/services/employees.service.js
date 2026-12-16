@@ -270,7 +270,7 @@ async function create(ctx, p) {
       "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'active',$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING *",
       [code, firstName, lastName, email, (p.phone || '').trim(), departmentId, positionTitle, p.managerId || null,
         employmentType, hireDate, p.location || defaultLocation, p.shift || 'Day · 07:00–16:00', shiftStart, shiftEnd, shiftId, hourlyRate,
-        p.language ? V.oneOf(p.language, ['en', 'fr', 'zh'], 'Language') : null, ssnitNumber, tin,
+        p.language ? V.oneOf(p.language, ['en', 'zh'], 'Language') : null, ssnitNumber, tin,
         p.workDays ? V.oneOf(p.workDays, WORK_WEEKS, 'Work week') : null,
         second ? second.start : null, second ? second.end : null, dateOfBirth, ghana]
     );
@@ -419,7 +419,7 @@ async function update(ctx, id, p) {
   }
   // The kiosk's language for them; empty clears back to their account's.
   if (p.language !== undefined) {
-    var language = p.language ? V.oneOf(p.language, ['en', 'fr', 'zh'], 'Language') : null;
+    var language = p.language ? V.oneOf(p.language, ['en', 'zh'], 'Language') : null;
     if (language !== (e.language || null)) { changed.push('language'); values.push(language); sets.push('language = $' + values.length); }
   }
   var shiftIdUpdate = await resolveShiftIdUpdate(p, e);
