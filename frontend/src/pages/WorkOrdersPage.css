@@ -590,18 +590,6 @@ i.is-late { background: var(--wo-s2); }
 @media (max-width: 640px) { .wo-import-heads.is-four { grid-template-columns: 1fr 1fr; } }
 
 /* ── Workshop | Maintenance & IT (WorkOrdersPage) ── */
-/* Workshop / Maintenance & IT: a tab strip under the page title. */
-.wo-sides { display: flex; gap: 4px; margin: -4px 0 16px; border-bottom: 1px solid var(--color-border); overflow-x: auto; scrollbar-width: none; }
-.wo-sides::-webkit-scrollbar { display: none; }
-.wo-side { --wo-tab: #1b5139; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--color-text-muted); font: inherit; font-size: 14.5px; font-weight: 600; white-space: nowrap; cursor: pointer; border-radius: 8px 8px 0 0; transition: color .15s, background .15s, border-color .15s; }
-.wo-side.is-maint { --wo-tab: #13507a; }
-:root[data-theme='dark'] .wo-side { --wo-tab: #4ade80; }
-:root[data-theme='dark'] .wo-side.is-maint { --wo-tab: #5aa2f0; }
-.wo-side:hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
-.wo-side:focus-visible { outline: 2px solid var(--wo-tab); outline-offset: -2px; }
-.wo-side.is-on { color: var(--color-text); border-bottom-color: var(--wo-tab); }
-.wo-side-ico { font-size: 16px; line-height: 1; opacity: .75; }
-.wo-side.is-on .wo-side-ico { opacity: 1; }
 
 /* Items for the daily stock sheet (the form, the picker, the sheet) and the photo step before completed. */
 .wo-stock-box { margin: 4px 0 12px; padding: 10px 12px; border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--color-accent) 45%, var(--color-border)); background: color-mix(in srgb, var(--color-accent) 5%, transparent); display: grid; gap: 8px; }
