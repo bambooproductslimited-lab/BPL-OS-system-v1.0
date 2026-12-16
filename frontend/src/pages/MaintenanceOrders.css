@@ -102,17 +102,26 @@
 .mw-more { margin-top: 12px; }
 
 /* ── the last 7 days ── */
-.mw-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
-.mw-week-place { padding: 14px 16px; border-radius: var(--wo-r); border: 1px solid var(--wo-line); background: var(--wo-card); box-shadow: var(--wo-shadow); }
-.mw-week-place h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 15px; }
+.mw-week { border-radius: var(--wo-r); border: 1px solid var(--wo-line); background: var(--wo-card); box-shadow: var(--wo-shadow); overflow: hidden; }
+.mw-week-place + .mw-week-place { border-top: 1px solid var(--wo-line); }
+.mw-week-place h4 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 16px; font-size: 14px; background: var(--wo-soft); }
 .mw-week-place h4 small { margin-left: auto; padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, var(--mw-completed) 14%, transparent); color: var(--mw-completed); font-size: 12px; }
-.mw-week-place ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.mw-week-place button { width: 100%; display: flex; gap: 10px; padding: 7px 6px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mw-week-place ul { list-style: none; margin: 0; padding: 0; }
+.mw-week-place li + li { border-top: 1px solid color-mix(in srgb, var(--wo-line) 60%, transparent); }
+.mw-week-place button { width: 100%; display: grid; grid-template-columns: 20px minmax(0, 1fr) 150px 170px 100px; align-items: center; gap: 12px; padding: 9px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .mw-week-place button:hover { background: var(--wo-soft); }
-.mw-week-place button > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; white-space: normal; }
-.mw-week-place strong { font-size: 13.5px; font-weight: 600; }
-.mw-week-place small { font-size: 12px; color: var(--color-text-muted); overflow-wrap: anywhere; }
-.mw-week-tick { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--mw-completed); color: #fff; font-size: 11px; font-weight: 800; margin-top: 1px; }
+.mw-week-desc { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.mw-week-place button small { font-size: 12px; color: var(--color-text-muted); overflow-wrap: anywhere; }
+.mw-week-date { text-align: right; white-space: nowrap; }
+.mw-week-tick { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--mw-completed); color: #fff; font-size: 11px; font-weight: 800; }
+@media (max-width: 760px) {
+  .mw-week-place button { grid-template-columns: 20px minmax(0, 1fr) auto; row-gap: 2px; }
+  .mw-week-tick { grid-row: span 2; align-self: start; margin-top: 1px; }
+  .mw-week-kind, .mw-week-who { grid-row: 2; }
+  .mw-week-kind { grid-column: 2; }
+  .mw-week-who { grid-column: 3; text-align: right; }
+  .mw-week-date { grid-column: 3; grid-row: 1; }
+}
 .mw-week-late { color: var(--mw-urgent); }
 /* Jobs to do: by day, then morning, afternoon and evening, then place — or
    by place, or by person (mw-plan, not mw-day: that is the tables' date
@@ -264,7 +273,7 @@
 .mw-toast { position: fixed; z-index: 60; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 11px 18px; border-radius: 999px; background: var(--color-text); color: var(--color-bg); font-weight: 700; font-size: 14px; box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .45); max-width: calc(100% - 32px); }
 
 /* Glass: the cards let the frosted page through. */
-:root[data-theme='glass'] .mw .mw-flow-node, :root[data-theme='glass'] .mw .mw-week-place, :root[data-theme='glass'] .mw .mw-rt,
+:root[data-theme='glass'] .mw .mw-flow-node, :root[data-theme='glass'] .mw .mw-week, :root[data-theme='glass'] .mw .mw-rt,
 :root[data-theme='glass'] .mw .mw-todo, :root[data-theme='glass'] .mw .mw-todo-chip,
 :root[data-theme='glass'] .mw .mw-table-wrap, :root[data-theme='glass'] .mw .mw-tabs {
   background: color-mix(in srgb, var(--color-bg) 62%, transparent); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);

@@ -72,6 +72,19 @@ test('anyone asks for a job; the managers hear; it is tied to our company by its
   assert.equal((await mwo.setStatus(nobody, mine.id, { status: 'cancelled' })).status, 'cancelled');
 });
 
+test('one place, one spelling: "Bpl" is BPL, "zq house" is Zq House', async function () {
+  var a = await mwo.create(boss, { description: 'Zq bulb', location: 'Bpl', category: 'electrical' });
+  assert.equal(a.location, 'BPL', 'a company\'s place takes its code');
+  var b = await mwo.create(boss, { description: 'Zq door', location: 'Zq House', category: 'other' });
+  var c = await mwo.create(boss, { description: 'Zq window', location: 'zq HOUSE', category: 'other' });
+  assert.equal(b.location, 'Zq House');
+  assert.equal(c.location, 'Zq House', 'another spelling of a place already used takes its spelling');
+  var d = await mwo.update(boss, c.id, { location: 'ZQ house' });
+  assert.equal(d.location, 'Zq House');
+  var places = (await mwo.list(boss, {})).options.places.filter(function (p) { return p.toLowerCase() === 'zq house'; });
+  assert.deepEqual(places, ['Zq House']);
+});
+
 test('planned and given to someone, moved along by them, done: the sheet’s sums and the audit tick', async function () {
   var wo = await mwo.create(boss, {
     description: 'Zq replace breaker in the bar', location: 'BG', category: 'electrical', priority: 'urgent',
