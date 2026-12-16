@@ -15,6 +15,7 @@ var invoiceSeriesJob = require('./jobs/invoiceSeries');
 var remindersJob = require('./jobs/reminders');
 var paymentLinksJob = require('./jobs/paymentLinks');
 var maintRoutines = require('./jobs/maintRoutines');
+var woRoutines = require('./jobs/woRoutines');
 
 app.listen(config.port, function () {
   console.log('Bamboo OS backend listening on port ' + config.port + ' (' + config.nodeEnv + ')');
@@ -35,6 +36,7 @@ app.listen(config.port, function () {
   remindersJob.start();
   paymentLinksJob.start();
   maintRoutines.start();
+  woRoutines.start();
   require('./services/whatsappAccess').load();
   // The sender ID chosen in Company settings, ready before the first text.
   require('./services/sms.service').loadSender().catch(function () {});
