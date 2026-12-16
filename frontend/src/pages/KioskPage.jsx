@@ -6,7 +6,7 @@ import { cameraPermissionState, primeCamera } from '../kiosk/cameraReady';
 import FaceCapture from '../components/FaceCapture';
 import QrScanner from '../components/QrScanner';
 import { useBarcodeWedge } from './till/barcodeScan';
-import { tr, trIn, msg, activeIntlLocale, activeLocale, localeMeta, translate } from '../lib/i18n.jsx';
+import { LOCALES, loadCatalogue, tr, trIn, msg, activeIntlLocale, activeLocale, localeMeta, translate } from '../lib/i18n.jsx';
 import { applyTheme, clearTheme, getInitialTheme, saveTheme } from '../lib/theme';
 import ThemeSwitch from '../components/ThemeSwitch';
 import '../components/DashKit.css';
@@ -165,6 +165,9 @@ const CARD_REFUSED_TEXT = new Set([
 ]);
 
 export default function KioskPage() {
+  // Each person sees their result in their own language (trIn): every
+  // language's words are fetched once the kiosk is up, ready for the taps.
+  useEffect(() => { LOCALES.forEach((l) => { loadCatalogue(l.code).catch(() => {}); }); }, []);
   const [pin, setPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null); // { kind: 'ok'|'error'|'pending', action, employeeName, time, status, minutesLate, message }

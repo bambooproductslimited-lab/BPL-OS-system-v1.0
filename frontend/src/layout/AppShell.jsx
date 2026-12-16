@@ -1,5 +1,6 @@
-import { Fragment, useState, useEffect } from 'react';
+import { Fragment, Suspense, useState, useEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import PageLoading from '../components/PageLoading';
 import { useAuth } from '../auth/AuthContext';
 import { NAV_GROUPS, ALL_NAV_ITEMS } from './navModel';
 import Icon from './navIcons';
@@ -178,7 +179,8 @@ export default function AppShell() {
           {/* Keyed on the path so navigating away from a broken page clears
               the error instead of carrying it to the next one. */}
           <ErrorBoundary key={location.pathname} scope="this page">
-            <Outlet />
+            {/* The page is downloaded when first opened (App.jsx); the shell stays put meanwhile. */}
+            <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
           </ErrorBoundary>
         </div>
         {/* A sales rep's customers to follow up, once per sign-in. */}
