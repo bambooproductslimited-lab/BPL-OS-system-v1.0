@@ -339,6 +339,36 @@ async function removeFile(ctx, id, fileId) {
   return get(ctx, id);
 }
 
+// DELETE /api/mk/requests/:id — gone for good, with its comments, team,
+// files and links. Marketing (marketing.manage) may delete any; the one
+// who asked, their own while nobody has started on it (new). A request a
+// routine made is not made again for that day (the routine has moved on).
+async function remove(ctx, id) {
+  var r = await visible(ctx, id);
+  if (!ctx.can('marketing.manage') && !(r.requested_by === ctx.employee.id && r.status === 'new')) {
+    fail('forbidden', 'Marketing has started on this, so only marketing can delete it.');
+  }
+  var keys = await removeRows(ctx, [r]);
+  await Promise.all(keys.map(function (k) { return fileStore.del(k).catch(function () {}); }));
+  return { deleted: true };
+}
+
+// Deletes these request rows (and, by cascade, all that hangs off them) in
+// one transaction, audited; returns the stored file keys to remove after.
+async function removeRows(ctx, rows, db) {
+  if (!rows.length) return [];
+  var ids = rows.map(function (r) { return r.id; });
+  async function go(client) {
+    var keys = (await client.query('SELECT file_key FROM marketing_request_files WHERE request_id = ANY($1)', [ids])).rows.map(function (f) { return f.file_key; });
+    await client.query('DELETE FROM marketing_requests WHERE id = ANY($1)', [ids]);
+    for (var r of rows) {
+      await audit(client, ctx, 'marketing.request.delete', 'marketing_request', r.id, 'Deleted MR-' + String(r.number).padStart(4, '0') + ': ' + r.title + ' (' + r.status + ').');
+    }
+    return keys;
+  }
+  return db ? go(db) : withTransaction(go);
+}
+
 // POST /api/mk/requests/:id/links { url, label?, delivered? } — like a file:
 // a reference from anyone on it; where the finished work lives (delivered)
 // from marketing, and the one who asked is told.
@@ -457,4 +487,4 @@ async function team(ctx) {
   )).rows.map(function (e) { return { id: e.id, name: S.employeeName(e.first_name, e.last_name), photo: e.photo ? new Date(e.photo).getTime() : null }; });
 }
 
-module.exports = { list: list, get: get, create: create, update: update, setStatus: setStatus, comment: comment, addFile: addFile, file: file, removeFile: removeFile, addLink: addLink, removeLink: removeLink, team: team, setTeam: setTeam, people: people, textTeam: textTeam, KINDS: KINDS, STATUSES: STATUSES };
+module.exports = { list: list, get: get, create: create, update: update, remove: remove, removeRows: removeRows, setStatus: setStatus, comment: comment, addFile: addFile, file: file, removeFile: removeFile, addLink: addLink, removeLink: removeLink, team: team, setTeam: setTeam, people: people, textTeam: textTeam, KINDS: KINDS, STATUSES: STATUSES };

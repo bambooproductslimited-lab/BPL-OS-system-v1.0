@@ -292,6 +292,12 @@ function RequestDetail({ id, me, onClose, onChanged, toast }) {
     try { setR(await fn()); onChanged(); if (msgText) toast(msgText); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   const status = (s, note) => act(() => api.post('/mk/requests/' + id + '/status', note === undefined ? { status: s } : { status: s, note }), tr('Request updated.'));
+  // Marketing may delete any request; the one who asked, theirs while nobody has started on it.
+  async function removeIt() {
+    if (!window.confirm(tr('Delete {ref} "{title}"? Its comments, files and links go with it. This cannot be undone.', { ref: r.ref, title: r.title }))) return;
+    setBusy(true); setError(null);
+    try { await api.del('/mk/requests/' + id); onChanged(); toast(tr('{ref} deleted.', { ref: r.ref })); onClose(); } catch (e) { setError(e.message); setBusy(false); }
+  }
   async function setCrew(ids) {
     setBusy(true); setError(null);
     try {
@@ -405,6 +411,7 @@ function RequestDetail({ id, me, onClose, onChanged, toast }) {
           <button type="button" className="mk-btn is-primary is-small" disabled={busy} onClick={() => status('done')}><Glyph name="check" size={14} />{tr('Looks good: done')}</button>
           <button type="button" className="mk-btn is-ghost is-small" disabled={busy} onClick={() => setChanges('')}>{tr('Ask for changes')}</button>
         </>}
+        {(r.canManage || (r.mine && r.status === 'new')) && <button type="button" className="mk-btn is-danger is-small" disabled={busy} onClick={removeIt}>{tr('Delete')}</button>}
         <span style={{ flex: 1 }} />
         {r.canManage && <label className="mk-row mk-muted" style={{ gap: 6 }}><input type="checkbox" checked={deliver} onChange={(e) => setDeliver(e.target.checked)} />{tr('It is the finished work')}</label>}
         <button type="button" className={'mk-btn is-ghost is-small' + (linkForm ? ' is-on' : '')} onClick={() => { setLinkError(null); setLinkForm(linkForm ? null : { url: '', label: '' }); }}><Glyph name="link" size={14} />{tr('Add a link')}</button>
@@ -529,8 +536,15 @@ function RoutineCard({ rt, me, focus, onEdit, onChanged }) {
     try { await fn(); onChanged(text); } catch (e) { onChanged(e.message); } finally { setBusy(false); }
   }
   const pause = () => run(() => api.post('/mk/routines/' + rt.id + '/pause', { paused: !rt.paused }), rt.paused ? tr('Routine resumed.') : tr('Routine paused: nothing is made until it is resumed.'));
-  const stop = () => window.confirm(tr('Stop the routine "{title}"? The requests it made stay.', { title: rt.title }))
-    && run(() => api.del('/mk/routines/' + rt.id), tr('Routine stopped.'));
+  const [asking, setAsking] = useState(false); // the delete question open
+  const [unstarted, setUnstarted] = useState(false);
+  async function remove() {
+    setBusy(true);
+    try {
+      const res = await api.del('/mk/routines/' + rt.id + (unstarted ? '?unstarted=1' : ''));
+      onChanged(res.requestsDeleted === 1 ? tr('Routine deleted, with the 1 request nobody had started.') : res.requestsDeleted ? tr('Routine deleted, with {n} requests nobody had started.', { n: res.requestsDeleted }) : tr('Routine deleted. The requests it made stay.'));
+    } catch (e) { onChanged(e.message); setBusy(false); }
+  }
   const faces = [rt.lead, ...rt.team].filter(Boolean);
   return (
     <div id={'rt-' + rt.id} className={'mk-card mk-routine' + (rt.paused ? ' is-paused' : rt.ended ? ' is-ended' : '') + (focus ? ' is-focus' : '')}>
@@ -569,7 +583,25 @@ function RoutineCard({ rt, me, focus, onEdit, onChanged }) {
         <div className="mk-chips">
           <button type="button" className="mk-btn is-ghost is-small" disabled={busy} onClick={onEdit}>{tr('Edit')}</button>
           {!rt.ended && <button type="button" className="mk-btn is-ghost is-small" disabled={busy} onClick={pause}><Glyph name={rt.paused ? 'play' : 'pause'} size={13} />{rt.paused ? tr('Resume') : tr('Pause')}</button>}
-          <button type="button" className="mk-btn is-danger is-small" disabled={busy} onClick={stop}>{tr('Stop')}</button>
+          <button type="button" className="mk-btn is-danger is-small" disabled={busy || asking} onClick={() => { setUnstarted(false); setAsking(true); }}>{tr('Delete')}</button>
+        </div>
+      )}
+      {asking && (
+        <div className="mk-routine-ask" role="alertdialog" aria-label={tr('Delete this routine?')}>
+          <strong>{tr('Delete the routine "{title}"?', { title: rt.title })}</strong>
+          <span className="mk-muted">{tr('No more requests will be made from it.')}</span>
+          {rt.made > 0 && (
+            <label className="mk-row" style={{ gap: 8 }}>
+              <input type="checkbox" checked={unstarted} onChange={(e) => setUnstarted(e.target.checked)} />
+              <span>{tr('Also delete the requests it made that nobody has started yet')}</span>
+            </label>
+          )}
+          {rt.made > 0 && !unstarted && <span className="mk-muted">{tr('The requests it made stay on the board.')}</span>}
+          {unstarted && <span className="mk-muted">{tr('Requests already being worked on, in review, done or declined always stay.')}</span>}
+          <div className="mk-chips">
+            <button type="button" className="mk-btn is-danger is-small" disabled={busy} onClick={remove}>{tr('Delete routine')}</button>
+            <button type="button" className="mk-btn is-ghost is-small" disabled={busy} onClick={() => setAsking(false)}>{tr('Keep it')}</button>
+          </div>
         </div>
       )}
     </div>

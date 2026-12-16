@@ -1,6 +1,7 @@
 var { pool, withTransaction } = require('../db/pool');
 var { fail } = require('../utils/errors');
 var { audit } = require('../utils/audit');
+var fileStore = require('../lib/fileStore');
 var { notify } = require('../utils/notify');
 var config = require('../config');
 var S = require('./mkShared');
@@ -252,14 +253,25 @@ async function setPaused(ctx, id, p) {
   return Object.assign(await get(ctx, id), { madeNow: made });
 }
 
-// DELETE /api/mk/routines/:id — stops it; the requests it made stay.
-async function remove(ctx, id) {
+// DELETE /api/mk/routines/:id[?unstarted=1] — deletes it: nothing more is
+// made. The requests it made stay, unless unstarted=1: then those it made
+// that nobody has started on (new) go with it. Those under way, in review,
+// done or declined always stay.
+async function remove(ctx, id, opts) {
   var r = await editable(ctx, id);
+  var withUnstarted = !!(opts && (opts.unstarted === true || opts.unstarted === '1' || opts.unstarted === 'true'));
+  var keys = [], gone = 0;
   await withTransaction(async function (db) {
+    if (withUnstarted) {
+      var rows = (await db.query("SELECT id, number, title, status FROM marketing_requests WHERE routine_id = $1 AND status = 'new' FOR UPDATE", [id])).rows;
+      keys = await require('./mkRequests.service').removeRows(ctx, rows, db);
+      gone = rows.length;
+    }
     await db.query('DELETE FROM marketing_request_routines WHERE id = $1', [id]);
-    await audit(db, ctx, 'marketing.routine.delete', 'marketing_routine', id, 'Stopped the routine ' + r.title + ' (' + r.made_count + ' made).');
+    await audit(db, ctx, 'marketing.routine.delete', 'marketing_routine', id, 'Deleted the routine ' + r.title + ' (' + r.made_count + ' made' + (gone ? ', ' + gone + ' not started deleted with it' : '') + ').');
   });
-  return { deleted: true };
+  await Promise.all(keys.map(function (k) { return fileStore.del(k).catch(function () {}); }));
+  return { deleted: true, requestsDeleted: gone };
 }
 
 // ---- making the requests ------------------------------------------------------
