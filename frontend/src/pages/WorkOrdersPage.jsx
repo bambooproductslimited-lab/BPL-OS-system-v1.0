@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import Photo from '../components/Photo';
@@ -1489,32 +1489,23 @@ function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelet
   );
 }
 
-// Two kinds of work order, side by side: the workshop's (what is made, the
-// WO form and sheet) and Maintenance & IT (the jobs around our places, the
-// IT work order tracker). ?side=maint opens the second, as a notification
-// about a maintenance job does; the last one picked is remembered.
+// The workshop's work orders (Work → Workshop). Maintenance & IT is its own
+// page in the menu (Work → Maintenance & IT, /maintenance); an old link to
+// /tasks?side=maint, as earlier notifications carry, is sent on there.
 export default function WorkOrdersPage() {
+  const { search } = useLocation();
+  const q = new URLSearchParams(search);
+  if (q.get('side') === 'maint') {
+    q.delete('side');
+    const rest = q.toString();
+    return <Navigate to={'/maintenance' + (rest ? '?' + rest : '')} replace />;
+  }
+  return <WorkshopOrders />;
+}
+
+// Work → Maintenance & IT.
+export function MaintenancePage() {
   const { session } = useAuth();
   const myId = session && session.employee ? session.employee.id : null;
-  const [side, setSide] = useState(() => {
-    const asked = new URLSearchParams(window.location.search).get('side');
-    return asked === 'maint' || asked === 'workshop' ? asked : readPref('bos.tasksSide', 'workshop');
-  });
-  function pick(s) { setSide(s); writePref('bos.tasksSide', s); }
-  return (
-    <>
-      <div className="wo-sides" role="tablist" aria-label={tr('Kind of work order')}
-        onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const s = side === 'maint' ? 'workshop' : 'maint'; pick(s); const b = e.currentTarget.querySelector('[data-side="' + s + '"]'); if (b) b.focus(); } }}>
-        <button type="button" role="tab" data-side="workshop" aria-selected={side === 'workshop'} tabIndex={side === 'workshop' ? 0 : -1} title={tr('What is made: the WO form and sheet')} className={'wo-side' + (side === 'workshop' ? ' is-on' : '')} onClick={() => pick('workshop')}>
-          <span className="wo-side-ico" aria-hidden="true">🪚</span>
-          <span>{tr('Workshop')}</span>
-        </button>
-        <button type="button" role="tab" data-side="maint" aria-selected={side === 'maint'} tabIndex={side === 'maint' ? 0 : -1} title={tr('Jobs around our places: IT, electrical, plumbing, A/C')} className={'wo-side is-maint' + (side === 'maint' ? ' is-on' : '')} onClick={() => pick('maint')}>
-          <span className="wo-side-ico" aria-hidden="true">🛠️</span>
-          <span>{tr('Maintenance & IT')}</span>
-        </button>
-      </div>
-      {side === 'maint' ? <MaintenanceOrders myId={myId} /> : <WorkshopOrders />}
-    </>
-  );
+  return <MaintenanceOrders myId={myId} />;
 }
