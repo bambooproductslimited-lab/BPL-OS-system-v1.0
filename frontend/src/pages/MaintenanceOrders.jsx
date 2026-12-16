@@ -1021,7 +1021,10 @@ export default function MaintenanceOrders({ myId }) {
                     {weekPlaces[p].map((o) => (
                       <li key={o.id}><button type="button" onClick={() => setOpenId(o.id)}>
                         <span className="mw-week-tick" aria-hidden="true">✓</span>
-                        <span><strong>{o.description}</strong><small>{kindsIcon(o)} {kindsName(o)} · {o.assignedTo ? o.assignedTo.name : tr('Nobody yet')} · {fmtDate(o.completedOn)}</small></span>
+                        <strong className="mw-week-desc">{o.description}</strong>
+                        <small className="mw-week-kind">{kindsIcon(o)} {kindsName(o)}</small>
+                        <small className="mw-week-who">{o.assignedTo ? o.assignedTo.name : tr('Nobody yet')}</small>
+                        <small className="mw-week-date">{fmtDate(o.completedOn)}</small>
                       </button></li>
                     ))}
                   </ul>

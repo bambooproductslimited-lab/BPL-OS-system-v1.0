@@ -55,7 +55,11 @@ export const NAV_GROUPS = [
     { key: 'voice', label: msg('Staff voice'), icon: 'chat' }
   ] },
   { label: msg('Work'), items: [
-    { key: 'tasks', label: msg('Work orders'), perm: 'task.read', icon: 'checklist' },
+    // Two kinds of work order, each its own page: the workshop's (what is
+    // made, the WO form and sheet — pages/WorkOrdersPage.jsx) and Maintenance
+    // & IT (the jobs around our places — pages/MaintenanceOrders.jsx).
+    { key: 'tasks', label: msg('Workshop'), perm: 'task.read', icon: 'toolbox' },
+    { key: 'maintenance', label: msg('Maintenance & IT'), perm: 'task.read', icon: 'gear' },
     // Out of the menu (hidden), still reached from links: the dashboard's
     // and My space's announcement and message cards, the notifications, the
     // employee directory's message button.
