@@ -285,7 +285,7 @@ async function updates(sheetWos, matchStaff) {
   if (!sheetWos.length) return { updates: [], kept: [] };
   var rows = (await pool.query(
     'SELECT id, wo_no, title, status, completed_at, cancelled_at, due_date::text AS due, issued_on::text AS issued, project_manager_id, pm_name, created_by, prepared_by_name, sheet_stamp ' +
-    'FROM tasks WHERE sheet_stamp IS NOT NULL ORDER BY sheet_stamp')).rows;
+    "FROM tasks WHERE sheet_stamp IS NOT NULL AND board = 'bpl' ORDER BY sheet_stamp")).rows;
   var times = rows.map(function (r) { return new Date(r.sheet_stamp).getTime(); });
   function find(ts) {
     var t = ts.getTime(), lo = 0, hi = rows.length - 1, best = null, gap = NEAR_MS + 1;
@@ -472,9 +472,9 @@ async function run(ctx, file, body) {
     // the sheet's history reads WO-0001, WO-0002 …
     if (p.firstImport && n) {
       await db.query('SET CONSTRAINTS tasks_wo_no_key DEFERRED');
-      await db.query('UPDATE tasks t SET wo_no = x.n FROM (SELECT id, row_number() OVER (ORDER BY created_at, wo_no) AS n FROM tasks) x WHERE x.id = t.id AND t.wo_no <> x.n');
+      await db.query("UPDATE tasks t SET wo_no = x.n FROM (SELECT id, row_number() OVER (ORDER BY created_at, wo_no) AS n FROM tasks WHERE board = 'bpl') x WHERE x.id = t.id AND t.wo_no <> x.n");
     }
-    await db.query("SELECT setval('tasks_wo_no_seq', greatest(coalesce((SELECT max(wo_no) FROM tasks), 0), 1), (SELECT count(*) > 0 FROM tasks))");
+    await db.query("SELECT setval('tasks_wo_no_seq', greatest(coalesce((SELECT max(wo_no) FROM tasks WHERE board = 'bpl'), 0), 1), (SELECT count(*) > 0 FROM tasks WHERE board = 'bpl'))");
 
     // The WOs already in the OS, brought up to date with the sheet.
     var updated = 0, gained = {};

@@ -20,7 +20,7 @@
 // on-screen text that isn't wrapped.
 import { sourceFiles, parseFile, walk, collectKeys, loadCatalogue } from './i18n-source.mjs';
 
-const LANGS = ['fr', 'zh'];
+const LANGS = ['zh'];
 
 // Everything a screen might use to translate or to format for the reader's
 // language, and the module that has to provide it.
@@ -179,14 +179,6 @@ for (const lang of LANGS) {
   console.log(`${lang}: ${cat.size} entries, ${pct}% covered, ${missing.length} untranslated, ${orphans.length} orphaned`);
   orphans.slice(0, 10).forEach((k) => console.log(`    orphan: ${JSON.stringify(k)}`));
   if (process.env.SHOW_MISSING) missing.forEach((k) => console.log(`    missing: ${JSON.stringify(k)}`));
-}
-
-const onlyFr = [...per.fr].filter((k) => !per.zh.has(k));
-const onlyZh = [...per.zh].filter((k) => !per.fr.has(k));
-if (onlyFr.length || onlyZh.length) {
-  console.log(`\nLanguages disagree: ${onlyFr.length} only in fr, ${onlyZh.length} only in zh.`);
-  onlyFr.slice(0, 5).forEach((k) => console.log(`    fr only: ${JSON.stringify(k)}`));
-  onlyZh.slice(0, 5).forEach((k) => console.log(`    zh only: ${JSON.stringify(k)}`));
 }
 
 if (orphaned) { console.log(`\n${orphaned} orphaned entries — their English wording changed in the source.`); process.exit(1); }

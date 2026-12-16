@@ -339,3 +339,32 @@ test('only someone who may issue WOs can import them, and only a workbook', asyn
   await assert.rejects(woImport.preview(boss, null, {}), /Choose the \.xlsx file/);
   await assert.rejects(woImport.run(boss, await workbook(), { aliases: JSON.stringify({ Zqcapi: '00000000-0000-0000-0000-000000000000' }) }), /not found/);
 });
+
+test('Marketing WOs are their own board, with their own MWO numbers, and BPL’s list leaves them out', async function () {
+  var bpl = await company('BPL');
+  var issued = today(), due = addDays(issued, 2);
+  var mk = await tasks.create(boss, { board: 'marketing', title: 'Wox banner for the trade fair', forCompanyId: bpl, issuedOn: issued, dueDate: due, assigneeIds: [workerId] });
+  ids.push(mk.id);
+  var mk2 = await tasks.create(boss, { board: 'marketing', title: 'Wox flyers', forCompanyId: bpl, issuedOn: issued, dueDate: due, assigneeIds: [workerId] });
+  ids.push(mk2.id);
+  var wo = await tasks.create(boss, { title: 'Wox shelf', forCompanyId: bpl, issuedOn: issued, dueDate: due, assigneeIds: [workerId] });
+  ids.push(wo.id);
+  assert.equal(mk.board, 'marketing');
+  assert.match(mk.number, /^MWO-\d{4}$/);
+  assert.equal(mk2.woNo, mk.woNo + 1);
+  assert.equal(wo.board, 'bpl');
+  assert.match(wo.number, /^WO-\d{4}$/);
+
+  var bplList = await tasks.list(boss, { scope: 'all' });
+  assert.ok(bplList.some(function (t) { return t.id === wo.id; }));
+  assert.ok(!bplList.some(function (t) { return t.id === mk.id; }));
+  var mkList = await tasks.list(boss, { scope: 'all', board: 'marketing' });
+  assert.ok(mkList.some(function (t) { return t.id === mk.id; }));
+  assert.ok(!mkList.some(function (t) { return t.id === wo.id; }));
+
+  // The team hears about it with a link to the Marketing WO page.
+  var n = (await pool.query("SELECT title, link FROM notifications WHERE employee_id = $1 AND title = $2", [workerId, 'New work order ' + mk.number])).rows[0];
+  assert.ok(n);
+  assert.equal(n.link, '/marketing-wo?open=' + mk.id);
+  await assert.rejects(tasks.create(boss, { board: 'sales', title: 'Wox nope', forCompanyId: bpl, issuedOn: issued, dueDate: due }));
+});

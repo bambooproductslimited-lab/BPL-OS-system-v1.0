@@ -870,7 +870,7 @@ export default function MaintenanceOrders({ myId }) {
 
       <WoBanner
         eyebrow={new Date().toLocaleDateString(activeIntlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-        title={tr('Maintenance & IT')}
+        title={tr('Property Mgmt. WO')}
         sub={can.seeAll
           ? tr('Every job around our places — IT, electrical, plumbing, A/C and the rest: who asked, who is on it, what is late, and the routines that come round. Press a number to see those jobs.')
           : tr('The jobs you asked for and the ones given to you. Ask for a job when something needs fixing: the maintenance team plans it and you hear when it is done.')}

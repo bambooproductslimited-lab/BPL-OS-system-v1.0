@@ -55,11 +55,14 @@ export const NAV_GROUPS = [
     { key: 'voice', label: msg('Staff voice'), icon: 'chat' }
   ] },
   { label: msg('Work'), items: [
-    // Two kinds of work order, each its own page: the workshop's (what is
-    // made, the WO form and sheet — pages/WorkOrdersPage.jsx) and Maintenance
-    // & IT (the jobs around our places — pages/MaintenanceOrders.jsx).
-    { key: 'tasks', label: msg('Workshop'), perm: 'task.read', icon: 'toolbox' },
-    { key: 'maintenance', label: msg('Maintenance & IT'), perm: 'task.read', icon: 'gear' },
+    // Three kinds of work order, each its own page: BPL's (what is made,
+    // the WO form and sheet — pages/WorkOrdersPage.jsx), property
+    // management's (Maintenance & IT, the jobs around our places —
+    // pages/MaintenanceOrders.jsx) and Marketing's (the same form as BPL's,
+    // its own MWO numbers — WorkOrdersPage.jsx's MarketingWorkOrdersPage).
+    { key: 'tasks', label: msg('BPL WO'), perm: 'task.read', icon: 'toolbox' },
+    { key: 'maintenance', label: msg('Property Mgmt. WO'), perm: 'task.read', icon: 'gear' },
+    { key: 'marketing-wo', label: msg('Marketing WO'), perm: 'task.read', icon: 'megaphone' },
     // Out of the menu (hidden), still reached from links: the dashboard's
     // and My space's announcement and message cards, the notifications, the
     // employee directory's message button.

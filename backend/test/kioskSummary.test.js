@@ -95,9 +95,9 @@ test('the tap answers in the person\'s own language: their employee setting, els
 
   // cleared, it follows their account's language
   await employees.update(kelvin, emp, { language: '' });
-  var user = (await pool.query("INSERT INTO users (employee_id, email, password_hash, status, locale) VALUES ($1, 'zqk1.user@example.com', 'x', 'active', 'fr') RETURNING id", [emp])).rows[0].id;
+  var user = (await pool.query("INSERT INTO users (employee_id, email, password_hash, status, locale) VALUES ($1, 'zqk1.user@example.com', 'x', 'active', 'zh') RETURNING id", [emp])).rows[0].id;
   try {
-    assert.equal((await kiosk.identify(PIN, '10.8.8.3')).locale, 'fr');
+    assert.equal((await kiosk.identify(PIN, '10.8.8.3')).locale, 'zh');
   } finally {
     await pool.query('DELETE FROM users WHERE id = $1', [user]);
   }

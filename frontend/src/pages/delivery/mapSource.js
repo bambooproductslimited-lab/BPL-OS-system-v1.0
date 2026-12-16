@@ -43,7 +43,7 @@ const NIGHT = [
 ];
 
 // The map's language, as Google wants it, from the page's.
-const LANG = { en: 'en-GB', fr: 'fr-FR', zh: 'zh-CN' };
+const LANG = { en: 'en-GB', zh: 'zh-CN' };
 
 const sessions = new Map(); // the request, as text → Promise of { session, expiry }
 async function createSession(key, body) {
