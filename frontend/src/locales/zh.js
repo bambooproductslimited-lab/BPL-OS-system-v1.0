@@ -19896,7 +19896,6 @@ export default {
   "No app needed": "无需安装应用",
   "For an Epson TM printer (such as a TM-T82III or TM-m30) plugged into the router: the receipt goes straight to it. Turn on ePOS-Print in the printer's settings page first.": "适用于接在路由器上的爱普生 TM 打印机（如 TM-T82III 或 TM-m30）：小票直接发送到打印机。请先在打印机设置页面中开启 ePOS-Print。",
   "The printer's IP address": "打印机的 IP 地址",
-  "Four numbers with dots, such as 192.168.1.200.": "用点隔开的四个数字，例如 192.168.1.200。",
   "Hold the printer's FEED button while switching it on: the page it prints shows its IP address. Type it above.": "按住打印机的 FEED 键同时开机：打印出的页面上有它的 IP 地址。请在上方输入。",
   "Once on this device, open the printer's page and accept the warning (Show Details, then visit this website), then come back here:": "在本设备上打开一次打印机页面并接受警告（点“显示详细信息”，再点“访问此网站”），然后回到这里：",
   "Once on this device, open the printer's page and accept the warning (Show Details, then visit this website), then come back here.": "在本设备上打开一次打印机页面并接受警告（点“显示详细信息”，再点“访问此网站”），然后回到这里。",

@@ -29,6 +29,15 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
   // An Epson printer on the network, by its address (ePOS-Print).
   const [eposAddress, setEposAddress] = useState(printer && printer.kind === 'epos' ? printer.address : '');
   const [eposPaper, setEposPaper] = useState(printer && printer.kind === 'epos' ? printer.paper : 80);
+  // While the Epson is in use, a new address or paper takes over by itself
+  // once it is whole — no need to press Use again.
+  const eposChanged = !!(printer && printer.kind === 'epos' && kitchenAddressOk(eposAddress) &&
+    (printer.address !== eposAddress.trim() || printer.paper !== eposPaper));
+  useEffect(() => {
+    if (!eposChanged) return undefined;
+    const t = setTimeout(() => choose('epos', { address: eposAddress.trim(), paper: eposPaper }), 800);
+    return () => clearTimeout(t);
+  }, [eposChanged, eposAddress, eposPaper]); // eslint-disable-line react-hooks/exhaustive-deps
   const [help, setHelp] = useState(!printer && !(typeof navigator !== 'undefined' && /Android|iPad|iPhone/i.test(navigator.userAgent || '')));
   // Whether PassPRNT comes back by itself after printing: not in a Home
   // Screen app on an iPhone or iPad, where its way back opens Safari
@@ -143,15 +152,16 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
         <strong>{tr('Epson printer on the network, by its address')}{ios && <em className="prp-best">{tr('No app needed')}</em>}</strong>
         <small>{tr('For an Epson TM printer (such as a TM-T82III or TM-m30) plugged into the router: the receipt goes straight to it. Turn on ePOS-Print in the printer\'s settings page first.')}</small>
         <div className="prp-epos-row">
-          <input className="input" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="192.168.1.200" aria-label={tr('The printer\'s IP address')}
-            value={eposAddress} onChange={(e) => setEposAddress(e.target.value.replace(/[^0-9.]/g, '').slice(0, 15))} aria-invalid={!!eposAddress && !eposOk} />
+          <input className="input" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder={tr('The printer\'s IP address')} aria-label={tr('The printer\'s IP address')}
+            value={eposAddress} onChange={(e) => setEposAddress(e.target.value.replace(/[^0-9.]/g, '').slice(0, 15))} aria-invalid={!!eposAddress && !eposOk}
+            onKeyDown={(e) => { if (e.key === 'Enter' && eposOk) choose('epos', { address: eposAddress.trim(), paper: eposPaper }); }} />
           {[80, 58].map((mm) => (
             <button key={mm} type="button" className={'prp-chip' + (eposPaper === mm ? ' is-on' : '')} onClick={() => setEposPaper(mm)}>{tr('{n} mm', { n: mm })}</button>
           ))}
           <button type="button" className={'prp-chip' + (eposOn && printer.address === eposAddress && printer.paper === eposPaper ? ' is-on' : '')} disabled={!!busy || !eposOk}
             onClick={() => choose('epos', { address: eposAddress.trim(), paper: eposPaper })}>{eposOn && printer.address === eposAddress && printer.paper === eposPaper ? '✓ ' + tr('In use') : tr('Use')}</button>
         </div>
-        {eposAddress && !eposOk ? <small className="prp-epos-hint">{tr('Four numbers with dots, such as 192.168.1.200.')}</small> : (
+        {eposAddress && !eposOk ? <small className="prp-epos-hint">{tr('Four numbers with dots, such as 192.168.1.50.')}</small> : (
           <ol className="prp-epos-steps">
             <li>{tr('Hold the printer\'s FEED button while switching it on: the page it prints shows its IP address. Type it above.')}</li>
             <li>{eposOk
