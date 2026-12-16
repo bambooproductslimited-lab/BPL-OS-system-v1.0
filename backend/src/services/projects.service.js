@@ -193,7 +193,7 @@ async function get(ctx, id) {
   if (!projectVisible(ctx, r)) fail('forbidden', 'Outside your scope.');
 
   var tasksRes = await pool.query(
-    'SELECT t.id, t.wo_no, t.title, t.status, t.priority, t.due_date, t.created_by, t.completed_at, t.project_manager_id, ' +
+    'SELECT t.id, t.wo_no, t.board, t.title, t.status, t.priority, t.due_date, t.created_by, t.completed_at, t.project_manager_id, ' +
     '(SELECT array_agg(employee_id) FROM task_assignees ta WHERE ta.task_id = t.id) AS assignee_ids ' +
     'FROM tasks t WHERE t.project_id = $1 ORDER BY t.due_date NULLS LAST, t.created_at',
     [id]
@@ -215,7 +215,7 @@ async function get(ctx, id) {
     figures: figuresOf(r),
     tasks: visibleTasks.map(function (t) {
       return {
-        id: t.id, number: tasksService.woNumber(t.wo_no), title: t.title, status: t.status, priority: t.priority, dueDate: t.due_date, completedAt: t.completed_at,
+        id: t.id, number: tasksService.woNumber(t.wo_no, t.board), board: t.board, title: t.title, status: t.status, priority: t.priority, dueDate: t.due_date, completedAt: t.completed_at,
         overdue: !!(t.due_date && t.due_date < today && ['completed', 'cancelled'].indexOf(t.status) < 0),
         assignees: (t.assignee_ids || []).map(function (aid) { return person(people, aid); })
       };

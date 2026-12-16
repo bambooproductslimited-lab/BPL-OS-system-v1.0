@@ -253,7 +253,7 @@ async function me(token) {
     'SELECT lr.*, lt.name AS type_name FROM leave_requests lr JOIN leave_types lt ON lt.id = lr.leave_type_id WHERE lr.employee_id = $1 ORDER BY lr.start_date DESC LIMIT 20', [e.id])).rows;
   var types = (await pool.query('SELECT id, name, paid FROM leave_types WHERE active ORDER BY name')).rows;
   var wos = (await pool.query(
-    "SELECT t.id, t.wo_no, t.title, t.status, t.due_date, t.project_manager_id = $1 AS manages FROM tasks t " +
+    "SELECT t.id, t.wo_no, t.board, t.title, t.status, t.due_date, t.project_manager_id = $1 AS manages FROM tasks t " +
     'WHERE (t.project_manager_id = $1 OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.employee_id = $1)) ' +
     "AND t.status NOT IN ('done', 'completed', 'cancelled') ORDER BY t.due_date NULLS LAST, t.wo_no LIMIT 20", [e.id])).rows;
   var jobs = (await pool.query(
@@ -274,7 +274,7 @@ async function me(token) {
       types: types.map(function (t) { return { id: t.id, name: t.name, paid: t.paid }; })
     },
     work: {
-      orders: wos.map(function (t) { return { id: t.id, number: 'WO-' + String(t.wo_no).padStart(4, '0'), title: t.title, status: t.status, due: dayText(t.due_date), manages: !!t.manages }; }),
+      orders: wos.map(function (t) { return { id: t.id, number: require('./tasks.service').woNumber(t.wo_no, t.board), board: t.board, title: t.title, status: t.status, due: dayText(t.due_date), manages: !!t.manages }; }),
       maintenanceJobs: jobs
     },
     others: s.people.length > 1 ? s.people.filter(function (p) { return p.id !== e.id; }).map(function (p) { return { id: p.id, name: nameOf(p) }; }) : []

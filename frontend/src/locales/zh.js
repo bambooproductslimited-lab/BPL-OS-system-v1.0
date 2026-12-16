@@ -19874,4 +19874,9 @@ export default {
   "Ways to pay shown on it": "显示的付款方式",
   "Edit invoice": "编辑发票",
   "Due date, PO reference and the ways to pay shown on it.": "到期日、采购单号以及显示的付款方式。",
+  "BPL WO": "BPL 工单",
+  "Property Mgmt. WO": "物业管理工单",
+  "Marketing WO": "市场营销工单",
+  "Marketing work orders": "市场营销工单",
+  "My marketing work orders": "我的市场营销工单",
 };

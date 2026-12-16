@@ -19874,4 +19874,9 @@ export default {
   "Ways to pay shown on it": "Moyens de paiement affichés",
   "Edit invoice": "Modifier la facture",
   "Due date, PO reference and the ways to pay shown on it.": "Échéance, référence du bon de commande et moyens de paiement affichés.",
+  "BPL WO": "OT BPL",
+  "Property Mgmt. WO": "OT gestion immobilière",
+  "Marketing WO": "OT marketing",
+  "Marketing work orders": "Ordres de travail marketing",
+  "My marketing work orders": "Mes ordres de travail marketing",
 };

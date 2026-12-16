@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import Photo from '../components/Photo';
@@ -478,7 +478,12 @@ function payload(form, options) {
 // "Yes, for the stock sheet" needs the items.
 function stockMissing(form) { return form.forStock && !form.stockItems.length ? tr('Choose the stock sheet items it makes, or answer No.') : null; }
 
-function WorkshopOrders() {
+// board: 'bpl' (Work → BPL WO, /tasks) or 'marketing' (Work → Marketing WO,
+// /marketing-wo) — the same page over each board's own work orders.
+const BOARD_PATH = { bpl: '/tasks', marketing: '/marketing-wo' };
+function WorkshopOrders({ board = 'bpl' }) {
+  const isMk = board === 'marketing';
+  const navigate = useNavigate();
   const { session, can } = useAuth();
   const canManage = can('task.manage');
   const myId = session && session.employee ? session.employee.id : null;
@@ -563,7 +568,7 @@ function WorkshopOrders() {
     setError(null);
     try {
       const [rows, projRows, depts] = await Promise.all([
-        api.get('/tasks?scope=' + scope),
+        api.get('/tasks?scope=' + scope + '&board=' + board),
         api.get('/projects').catch(() => []),
         api.get('/departments')
       ]);
@@ -575,7 +580,7 @@ function WorkshopOrders() {
     } finally {
       setLoading(false);
     }
-  }, [scope]);
+  }, [scope, board]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!canManage) return;
@@ -651,7 +656,7 @@ function WorkshopOrders() {
     setSaving(true);
     setFormError(null);
     try {
-      const created = await api.post('/tasks', { ...payload(form, options), status: form.status });
+      const created = await api.post('/tasks', { ...payload(form, options), status: form.status, board });
       setNewOpen(false);
       setToast(projectNote(created.projectChanges) || tr('{no} issued.', { no: created.number }));
       await load();
@@ -688,6 +693,8 @@ function WorkshopOrders() {
     try {
       const d = await api.get('/tasks/' + t.id);
       if (openingId.current !== t.id) return;
+      // A WO of the other board (a link from My space, a project or a chat) opens on its own page.
+      if (d.board && d.board !== board && BOARD_PATH[d.board]) { closeOpening(); navigate(BOARD_PATH[d.board] + '?open=' + d.id); return; }
       setDetail(d); setOpening(null);
       if (edit === true) setEditing(formFrom(d));
     } catch (err) {
@@ -955,7 +962,7 @@ function WorkshopOrders() {
 
       <WoBanner
         eyebrow={new Date().toLocaleDateString(activeIntlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-        title={scope === 'mine' ? tr('My work orders') : tr('Work orders')}
+        title={isMk ? (scope === 'mine' ? tr('My marketing work orders') : tr('Marketing work orders')) : scope === 'mine' ? tr('My work orders') : tr('Work orders')}
         sub={scope === 'mine'
           ? tr('The work orders you are on or manage: what is late, what is due soon and what is done. Move a WO along as the work goes, and comment to keep everyone up to date.')
           : currentCompany
@@ -967,7 +974,7 @@ function WorkshopOrders() {
             <button type="button" role="radio" aria-checked={scope === 'all'} className={scope === 'all' ? 'is-on' : ''} onClick={() => pickScope('all')}>{tr('Everything I can see')}</button>
           </div>
           {canManage && <button type="button" className="btn btn-primary" onClick={() => openNew()}>{tr('+ New work order')}</button>}
-          {canManage && <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button>}
+          {canManage && !isMk && <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button>}
           <button type="button" className="btn btn-secondary wo-present-btn" onClick={() => setPresenting(true)} title={tr('This week’s completed and pending work orders as slides, for the Saturday meeting')}>
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
             {tr('Saturday review')}
@@ -1081,7 +1088,7 @@ function WorkshopOrders() {
           <div className="dk-empty wo-empty">
             <p>{scoped.length ? tr('No work orders match. Try another search or filter.') : scope === 'mine' ? tr('Nothing on your plate. Work orders you are on or manage will show here.') : tr('No work orders yet.')}</p>
             {(search || chip !== 'active' || filtered) && scoped.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => { setSearch(''); setChip('active'); setForFilter(''); setPmFilter(''); setWeekFilter(''); setProjectFilter(''); }}>{tr('Clear filters')}</button>}
-            {canManage && !tasks.length && <div className="wo-empty-actions"><button type="button" className="btn btn-primary" onClick={() => openNew()}>{tr('+ New work order')}</button><button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button></div>}
+            {canManage && !tasks.length && <div className="wo-empty-actions"><button type="button" className="btn btn-primary" onClick={() => openNew()}>{tr('+ New work order')}</button>{!isMk && <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button>}</div>}
           </div>
         ) : view === 'days' ? (
           <WorkOrdersDays rows={visible} today={today} order={order} group={dayGroup} onGroup={pickGroup} limit={shownRows} step={PAGE * 2} onMore={() => setShownRows(shownRows + PAGE * 2)}
@@ -1263,7 +1270,7 @@ function WorkshopOrders() {
         <WorkOrdersPresent wos={scoped} scopeName={scope === 'mine' ? tr('My work orders') : currentCompany ? currentCompany.name : tr('All companies')}
           onClose={() => setPresenting(false)} onOpen={openDetail} paused={!!detail || !!opening || !!deleteTarget} />
       )}
-      {importOpen && <WoImport employees={employees} onClose={() => setImportOpen(false)} onDone={imported} />}
+      {importOpen && !isMk && <WoImport employees={employees} onClose={() => setImportOpen(false)} onDone={imported} />}
 
       {opening && !detail && (
         <div className="dialog-backdrop" onClick={closeOpening}>
@@ -1489,8 +1496,8 @@ function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelet
   );
 }
 
-// The workshop's work orders (Work → Workshop). Maintenance & IT is its own
-// page in the menu (Work → Maintenance & IT, /maintenance); an old link to
+// BPL's work orders (Work → BPL WO). Property management's is its own
+// page in the menu (Work → Property Mgmt. WO, /maintenance); an old link to
 // /tasks?side=maint, as earlier notifications carry, is sent on there.
 export default function WorkOrdersPage() {
   const { search } = useLocation();
@@ -1500,10 +1507,16 @@ export default function WorkOrdersPage() {
     const rest = q.toString();
     return <Navigate to={'/maintenance' + (rest ? '?' + rest : '')} replace />;
   }
-  return <WorkshopOrders />;
+  return <WorkshopOrders board="bpl" />;
 }
 
-// Work → Maintenance & IT.
+// Work → Marketing WO: the same page and form, over Marketing's own work
+// orders (numbered MWO-0001 …).
+export function MarketingWorkOrdersPage() {
+  return <WorkshopOrders key="marketing" board="marketing" />;
+}
+
+// Work → Property Mgmt. WO (Maintenance & IT).
 export function MaintenancePage() {
   const { session } = useAuth();
   const myId = session && session.employee ? session.employee.id : null;
