@@ -19890,4 +19890,6 @@ export default {
   "Routine deleted. The requests it made stay.": "例行任务已删除。它创建的请求仍保留。",
   "The requests it made stay on the board.": "它创建的请求仍保留在看板上。",
   "Routine deleted, with the 1 request nobody had started.": "例行任务已删除，并删除了 1 个尚无人开始的请求。",
+  "A manager approves it with their PIN.": "需经理输入 PIN 码批准。",
+  "Open your drawer on this till first: money given back comes out of it.": "请先在此收银台打开您的钱箱：退款将从中支出。",
 };

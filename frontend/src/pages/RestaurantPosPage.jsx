@@ -483,6 +483,10 @@ export default function RestaurantPosPage() {
   // Money is taken, given back and receipts printed only on one's own open
   // drawer: the cashier on duty's (one cashier at a time), or a manager's.
   const onDuty = (k) => can(k) && !!drawer;
+  // Refunding a sale from Till settings → Sales: the same rule as on the
+  // till, since money given back in cash comes out of this person's drawer.
+  const refundFromSettings = !can('refund') ? null
+    : { can: !!drawer, why: drawer ? null : tr('Open your drawer on this till first: money given back comes out of it.') };
   const isManager = !!(tillAccess && tillAccess.role === 'manager');
   const tillSettings = (tillAccess && tillAccess.settings) || FALLBACK_ACCESS.settings;
   // Steady handlers for the memoized menu tiles (MenuTile), always calling
@@ -1890,7 +1894,7 @@ export default function RestaurantPosPage() {
           onOpen={(t) => setSettingsOpen(t)} />
         {settingsOpen && (
           <TillSettings token={session.token} companyName={session.companyName} logoUrl={restaurantLogoUrl(session.companyCode)} initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined}
-            onClose={() => setSettingsOpen(false)} onSaved={() => loadAccess()} onAuth={sessionEnded} />
+            onClose={() => setSettingsOpen(false)} onSaved={() => loadAccess()} onAuth={sessionEnded} refund={refundFromSettings} />
         )}
       </div>
     );
@@ -3266,7 +3270,7 @@ export default function RestaurantPosPage() {
       )}
       {settingsOpen && (
         <TillSettings token={session.token} companyName={session.companyName} logoUrl={restaurantLogoUrl(session.companyCode)} initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined}
-          onClose={() => setSettingsOpen(false)} onSaved={() => loadAccess()} onAuth={sessionEnded} />
+          onClose={() => setSettingsOpen(false)} onSaved={() => loadAccess()} onAuth={sessionEnded} refund={refundFromSettings} />
       )}
     </div>
   );
