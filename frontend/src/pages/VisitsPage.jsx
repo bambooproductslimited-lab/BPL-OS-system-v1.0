@@ -6,6 +6,7 @@ import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import SignaturePad, { SignatureView } from '../components/SignaturePad';
 import { shrinkPhoto } from './till/photoShrink';
 import './VisitsPage.css';
+import './TillSettings.css'; // styles it uses (the page is loaded on its own)
 
 // Bamboo Products' deliveries, fitting and repairs (backend bplVisits,
 // migration 0195). The week's visits on a calendar; what waits for one —

@@ -1,6 +1,7 @@
 import { tr } from '../../lib/i18n.jsx';
 import { unlockAudio } from '../../kiosk/kioskSounds';
 import { REPEATS, TONES, playTone } from '../../kiosk/kitchenTones';
+import '../TillSettings.css'; // styles it uses (the page is loaded on its own)
 
 // The kitchen screen's sounds (KdsPage → 🔔): on or off, the tone for a new
 // ticket and for an order all ready (each heard as it is picked), how loud,

@@ -10,6 +10,7 @@ import { tr, msg } from '../lib/i18n.jsx';
 import './EmployeesPage.css';
 import './ToolRoomPage.css';
 import './ApprovalsPage.css';
+import './PokiRentals.css'; // styles it uses (the page is loaded on its own)
 
 // The Approval centre — every request waiting for this person's decision
 // (leave, purchases, expense claims), in the same "explains itself" layout

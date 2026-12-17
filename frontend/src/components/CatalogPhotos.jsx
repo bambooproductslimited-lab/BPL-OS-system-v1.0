@@ -4,6 +4,7 @@ import { useBlobUrl } from './Photo';
 import { shrinkPhoto, uploadWithProgress } from '../lib/chatMedia';
 import { tr } from '../lib/i18n.jsx';
 import './CatalogPhotos.css';
+import '../pages/ToolRoomPage.css'; // styles it uses (the page is loaded on its own)
 
 // Photos of a Products & Services item (catalog.service.js): several per
 // item, the first is the cover, and one can be tagged to a variation so the

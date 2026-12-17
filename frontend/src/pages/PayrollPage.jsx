@@ -16,6 +16,7 @@ import './PokiRentals.css';
 import './CustomersPage.css';
 import './EstimatesPage.css';
 import './PayrollPage.css';
+import './InvoicesPage.css'; // styles it uses (the page is loaded on its own)
 
 // Payroll — paying staff. Employees earn a daily rate on one of three
 // cycles (monthly, biweekly, or daily for staff paid per day worked). A

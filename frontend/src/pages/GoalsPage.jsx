@@ -6,6 +6,8 @@ import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import './seventeenth.css';
 import './eighteenth.css';
 import './nineteenth.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Goals (Overview → Goals; backend goals.service.js, migration 0200): the
 // quarter's objectives for the company and each team lined up under them;

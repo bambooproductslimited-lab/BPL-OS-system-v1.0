@@ -12,6 +12,7 @@ import { codeLabel } from '../lib/codeLabels.js';
 import './EmployeesPage.css';
 import './ToolRoomPage.css';
 import './ItDevicesPage.css';
+import './UsersPage.css'; // styles it uses (the page is loaded on its own)
 
 // IT device inventory: company laptops, desktops, phones, monitors and the
 // like, owned and tracked by IT — separate from the general Assets &

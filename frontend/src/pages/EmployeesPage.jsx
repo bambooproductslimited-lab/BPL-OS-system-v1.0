@@ -26,6 +26,7 @@ import ViewScopeDialog from '../components/ViewScopeDialog';
 import { companiesInReach, useMyViewScope, viewScopeInsight } from '../lib/viewScope';
 
 import { LOCALES, activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
+import './ItDevicesPage.css'; // styles it uses (the page is loaded on its own)
 // The employee directory. Same "explains itself" layout as the dashboards
 // (components/DashKit.jsx): a company switcher, a header with the key
 // numbers (press one to show only those people), what stands out, the

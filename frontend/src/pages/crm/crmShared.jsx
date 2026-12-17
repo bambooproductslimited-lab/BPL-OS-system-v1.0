@@ -13,6 +13,7 @@ import { PriorityPanel } from './leadPriority';
 import { SendProductsButton } from './SendProducts';
 import { StopBanners, StopTiles } from './crmStop';
 import { NO_FOLLOW_UP_REASONS, reasonText } from './crmStopReasons';
+import '../ToolRoomPage.css'; // styles it uses (the page is loaded on its own)
 
 // What the CRM pages share (pages/crm/*): the stages a lead goes through,
 // the lead window, the new-lead form, the spreadsheet import and the site

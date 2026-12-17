@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { money } from '../lib/currency';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
+import './TillSettings.css'; // styles it uses (the page is loaded on its own)
 
 // What customers ask of the online shop besides orders (backend
 // shopReviews.service.js, shopQuotes.service.js): their reviews of what they

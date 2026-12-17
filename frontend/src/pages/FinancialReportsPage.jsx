@@ -14,6 +14,8 @@ import './EmployeesPage.css';
 import './CustomersPage.css';
 import './ReportsPage.css';
 import './FinancialReportsPage.css';
+import './EstimatesPage.css'; // styles it uses (the page is loaded on its own)
+import './InvoicesPage.css'; // styles it uses (the page is loaded on its own)
 
 // Financial reports: Profit & Loss, Cash Flow, Balance Sheet, who owes us
 // (receivables ageing), Expense detail and Tax, all worked out live from

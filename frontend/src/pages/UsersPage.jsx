@@ -10,6 +10,8 @@ import { tr, activeIntlLocale } from '../lib/i18n.jsx';
 import './EmployeesPage.css';
 import './ToolRoomPage.css';
 import './UsersPage.css';
+import './PokiRentals.css'; // styles it uses (the page is loaded on its own)
+import './EstimatesPage.css'; // styles it uses (the page is loaded on its own)
 // User accounts — who can sign in, with which roles, and how safely, in the
 // same "explains itself" layout as the dashboards (components/DashKit.jsx):
 // how many accounts are active, how many use two-step sign-in, who hasn't

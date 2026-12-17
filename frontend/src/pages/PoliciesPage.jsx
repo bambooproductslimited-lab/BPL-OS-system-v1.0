@@ -4,6 +4,8 @@ import { API_URL, api } from '../api/client';
 import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import './seventeenth.css';
 import './twentieth.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Policies to read and sign (People → Policies; backend policies.service.js,
 // migration 0201): the handbook, the code of conduct, the safety rules —

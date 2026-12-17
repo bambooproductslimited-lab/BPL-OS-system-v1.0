@@ -10,6 +10,7 @@ import { StageTag, addDays, followUpClass, followUpText, todayISO } from './crmS
 import { StopBanners, StopTiles } from './crmStop';
 import ChatReading from './ChatReading';
 import { CATEGORIES, CHANNELS, CategoryTag, ChannelDot, CustMark, REASONS, RepSelect, ago, channelLabel, ghsOr, nextStepText, ourAuthor, reasonText, timeOf } from './crmHubShared';
+import '../ToolRoomPage.css'; // styles it uses (the page is loaded on its own)
 
 // One customer, whole (GET /api/crm/profiles/:id): who they are and every
 // way to reach them, their rep, why they need a follow-up, every

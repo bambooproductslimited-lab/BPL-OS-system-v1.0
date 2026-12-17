@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../api/client';
 import { tr } from '../lib/i18n.jsx';
 import './CatalogTools.css';
+import './SquareEstimatesDialog.css'; // styles it uses (the page is loaded on its own)
 
 // Products & Services tools (backend catalogOptions.service.js): an item's
 // options, which make its variations, and many variations' prices, costs

@@ -13,6 +13,7 @@ import './EmployeesPage.css';
 import './ToolRoomPage.css';
 import './PokiRentals.css';
 import { PkBanner } from './PokiFun';
+import './UsersPage.css'; // styles it uses (the page is loaded on its own)
 
 // Repairs and issues logged against a unit; the tenant in it at the time is
 // attached automatically. Where the tenant is liable (a broken window rather

@@ -8,6 +8,7 @@ import SmsSettings from '../components/SmsSettings';
 import EmailSettings from '../components/EmailSettings';
 import './ToolRoomPage.css';
 import './CompanySettingsPage.css';
+import './UsersPage.css'; // styles it uses (the page is loaded on its own)
 
 // Company settings — the few company-wide choices everything else follows,
 // in the same "explains itself" layout as the dashboards

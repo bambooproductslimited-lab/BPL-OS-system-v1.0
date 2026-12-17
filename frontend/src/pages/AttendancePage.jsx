@@ -127,6 +127,8 @@ function aggregateByEmployee(rows) {
 // attendance.service.js's report()) or isn't set for that employee — the
 // CSV/PDF render those as blank rather than 0, so "no rate on file" reads
 // differently from "genuinely zero pay."
+import './EmployeesPage.css'; // styles it uses (the page is loaded on its own)
+import './ItDevicesPage.css'; // styles it uses (the page is loaded on its own)
 function hoursBetween(clockIn, clockOut) {
   if (!clockIn || !clockOut) return 0;
   const [inH, inM] = clockIn.split(':').map(Number);

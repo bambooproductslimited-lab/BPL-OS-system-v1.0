@@ -5,6 +5,8 @@ import { api, API_URL } from '../api/client';
 import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import { shrinkPhoto } from './till/photoShrink';
 import './seventeenth.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Training and certificates (People → Training and certificates; backend
 // training.service.js, migration 0198): who holds which certificate, which

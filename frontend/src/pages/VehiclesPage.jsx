@@ -5,6 +5,8 @@ import { money } from '../lib/currency';
 import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import { shrinkPhoto } from './till/photoShrink';
 import './VehiclesPage.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Vehicles and fuel (Operations → Vehicles and fuel; backend
 // vehicles.service.js, migration 0197): each company's vans, trucks and
