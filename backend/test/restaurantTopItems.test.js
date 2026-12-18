@@ -157,3 +157,24 @@ test('the website reads it open, like the Square page, for the restaurants liste
   assert.equal(r.categories[2].zh, '未分类');
   await assert.rejects(call(null, 'GET', '/api/pos/top-items/public/NOPE'), /no such report/);
 });
+
+test("the till's own sales are voided as tests in one go, up to the last one shown; Square's are not touched", async function () {
+  var pos = require('../src/services/restaurantPos.service');
+  var { buildContext } = require('../src/services/context.service');
+  var kelvin = await buildContext((await pool.query("SELECT id FROM users WHERE email = 'kelvin.duho@bplghana.com'")).rows[0].id);
+  var alice = await buildContext((await pool.query("SELECT id FROM users WHERE email = 'alice.kamau@bplghana.com'")).rows[0].id);
+  await assert.rejects(pos.tillSales(alice, company.id), /restaurant.manage/);
+  var seen = await pos.tillSales(kelvin, company.id);
+  var tillCount = (await pool.query("SELECT count(*)::int AS n FROM restaurant_orders WHERE company_id = $1 AND source <> 'square' AND status = 'completed'", [company.id])).rows[0].n;
+  assert.equal(seen.count, tillCount);
+  assert.ok(seen.count > 0 && seen.total > 0);
+  var squareBefore = (await pool.query("SELECT count(*)::int AS n FROM restaurant_orders WHERE company_id = $1 AND source = 'square' AND status = 'completed'", [company.id])).rows[0].n;
+  // A sale rung up after the list was shown is kept.
+  var later = (await pool.query("SELECT id FROM restaurant_orders WHERE company_id = $1 AND source <> 'square' AND status = 'completed' ORDER BY created_at DESC LIMIT 1", [company.id])).rows[0].id;
+  await pool.query("UPDATE restaurant_orders SET created_at = $2::timestamptz + interval '1 minute' WHERE id = $1", [later, seen.last]);
+  var r = await pos.voidTillSales(kelvin, company.id, seen.last);
+  assert.equal(r.voided, seen.count - 1);
+  assert.equal((await pos.tillSales(kelvin, company.id)).count, 1);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM restaurant_orders WHERE company_id = $1 AND source = 'square' AND status = 'completed'", [company.id])).rows[0].n, squareBefore);
+  assert.ok((await pool.query("SELECT 1 FROM audit_logs WHERE action = 'restaurant.orders.void_till' AND entity_id = $1", [company.id])).rows[0]);
+});

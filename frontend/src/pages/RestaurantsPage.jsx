@@ -446,6 +446,26 @@ function RestaurantsView({ practice, onPractice }) {
       await Promise.all([load(), loadPractice(), loadDrawers(), loadOrders()]);
     } catch (err) { setError(err.message); } finally { setClearingPractice(false); }
   }
+  // The sales rung up on this OS's till (not Square's), and voiding them as
+  // the tests they were before practice mode kept practice apart.
+  const [tillSales, setTillSales] = useState(null);
+  const [voidingTill, setVoidingTill] = useState(false);
+  const loadTillSales = useCallback(async () => {
+    if (!canManage || !companyId) { setTillSales(null); return; }
+    try { setTillSales(await api.get('/restaurant/orders/till?' + new URLSearchParams({ companyId }).toString())); } catch { setTillSales(null); }
+  }, [canManage, companyId]);
+  useEffect(() => { if (view === 'sales') loadTillSales(); }, [view, loadTillSales]);
+  async function voidTillSales() {
+    const day = (d) => new Date(d).toLocaleDateString(activeIntlLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+    if (!window.confirm(tr("Void {name}'s {n} sales rung up on this till ({amount}, {first} to {last}) as test sales? Square's sales are not touched. A sale voided stays listed as voided.",
+      { name: current.name, n: tillSales.count, amount: money(tillSales.total), first: day(tillSales.first), last: day(tillSales.last) }))) return;
+    setVoidingTill(true);
+    try {
+      const r = await api.post('/restaurant/orders/till/void', { companyId, last: tillSales.last });
+      setToast(tr('{n} till sales voided.', { n: r.voided }));
+      await Promise.all([loadOrders(), load(), loadTillSales()]);
+    } catch (err) { setError(err.message); } finally { setVoidingTill(false); }
+  }
   // Clears this restaurant's own till drawers (test shifts), keeping Square's.
   const [removingDrawers, setRemovingDrawers] = useState(false);
   async function removeTillDrawers() {
@@ -785,7 +805,8 @@ function RestaurantsView({ practice, onPractice }) {
               </Section>
             </div>
           )}
-          <Section id="rs-orders" title={tr('Orders')} sub={tr('Newest first. Press an order for what was on it.')}>
+          <Section id="rs-orders" title={tr('Orders')} sub={tr('Newest first. Press an order for what was on it.')}
+            action={canManage && tillSales && tillSales.count > 0 && <button type="button" className="btn btn-secondary tl-btn rs-danger" disabled={voidingTill} onClick={voidTillSales}>{voidingTill ? tr('Voiding…') : tr("Void the till's test sales ({n})", { n: tillSales.count })}</button>}>
             <div className="rs-filter rsf-filter">
               <label className="tl-label" htmlFor="rs-from">{tr('From')}</label>
               <input id="rs-from" type="date" className="input" value={ordersFrom} onChange={(e) => { setOrdersFrom(e.target.value); setOrdersOffset(0); }} />

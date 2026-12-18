@@ -175,6 +175,13 @@ router.get('/orders', async function (req, res, next) {
     }));
   } catch (e) { next(e); }
 });
+// The till's own sales (not Square's): how many, and voiding them as tests.
+router.get('/orders/till', async function (req, res, next) {
+  try { res.json(await restaurantPosService.tillSales(req.ctx, req.query.companyId)); } catch (e) { next(e); }
+});
+router.post('/orders/till/void', async function (req, res, next) {
+  try { res.json(await restaurantPosService.voidTillSales(req.ctx, req.body.companyId, req.body.last)); } catch (e) { next(e); }
+});
 router.get('/orders/:id', async function (req, res, next) {
   try { res.json(await restaurantPosService.getOrder(req.ctx, req.params.id)); } catch (e) { next(e); }
 });

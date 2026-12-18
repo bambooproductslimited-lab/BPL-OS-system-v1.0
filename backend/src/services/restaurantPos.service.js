@@ -1537,14 +1537,51 @@ async function voidOrder(ctx, id) {
   return withTransaction(async function (client) {
     var res = await client.query("UPDATE restaurant_orders SET status = 'voided' WHERE id = $1 AND status = 'completed' RETURNING *", [id]);
     if (!res.rows[0]) fail('notfound', 'Order not found, or already voided.');
-    // A voided sale is not cooked, and a VIP guest gets their money back.
-    var voided = [];
-    await kitchen.cancelForOrder(client, res.rows[0].company_id, id, voided);
-    await printers().sendVoids(client, res.rows[0].company_id, voided, { by: ctx.employee ? ctx.employee.id : null });
-    await money.onVoid(client, res.rows[0]);
-    await tillMenu.returnForVoid(client, res.rows[0]);
-    await costs().returnForVoid(client, res.rows[0]);
+    await afterVoid(ctx, client, res.rows[0], true);
     return true;
+  });
+}
+// A voided sale is not cooked (the kitchen gets a void slip when `print`),
+// a VIP guest gets their money back, and its stock and costs come back.
+async function afterVoid(ctx, client, order, print) {
+  var voided = [];
+  await kitchen.cancelForOrder(client, order.company_id, order.id, voided);
+  if (print) await printers().sendVoids(client, order.company_id, voided, { by: ctx.employee ? ctx.employee.id : null });
+  await money.onVoid(client, order);
+  await tillMenu.returnForVoid(client, order);
+  await costs().returnForVoid(client, order);
+}
+
+// The till's own sales (rung up on this OS's till, not brought in from
+// Square) at a restaurant: how many, their total, the first and last. For
+// voiding the test sales rung up before practice mode (db/mode.js) kept
+// practice apart.
+async function tillSales(ctx, companyId) {
+  if (!ctx.can('restaurant.manage')) fail('forbidden', 'Your role does not allow this action (restaurant.manage).');
+  if (!companyId) fail('invalid', 'Pick the restaurant.');
+  var r = (await pool.query(
+    "SELECT count(*)::int AS n, coalesce(sum(total), 0) AS total, min(created_at) AS first, max(created_at) AS last FROM restaurant_orders " +
+    "WHERE company_id = $1 AND source <> 'square' AND status = 'completed'", [companyId])).rows[0];
+  return { count: r.n, total: Number(r.total), first: r.first, last: r.last };
+}
+// Voids them all, up to `last` (what tillSales showed, so a sale rung up
+// since is not voided unseen) — quietly: no void slips in the kitchen for
+// sales long gone.
+async function voidTillSales(ctx, companyId, last) {
+  var seen = await tillSales(ctx, companyId);
+  if (!last || isNaN(Date.parse(last))) fail('invalid', 'Say up to when (the last sale shown).');
+  var company = (await pool.query('SELECT id, name FROM companies WHERE id = $1', [companyId])).rows[0];
+  if (!company) fail('notfound', 'Restaurant not found.');
+  return withTransaction(async function (client) {
+    var rows = (await client.query(
+      "UPDATE restaurant_orders SET status = 'voided' WHERE company_id = $1 AND source <> 'square' AND status = 'completed' AND created_at <= $2 RETURNING *",
+      [company.id, new Date(last).toISOString()])).rows;
+    for (var i = 0; i < rows.length; i++) await afterVoid(ctx, client, rows[i], false);
+    var total = rows.reduce(function (a, o) { return a + Number(o.total); }, 0);
+    await audit(client, ctx, 'restaurant.orders.void_till', 'company', company.id,
+      'Voided ' + rows.length + " of the till's own sales at " + company.name + ' (GHS ' + total.toFixed(2) + ') as test sales; ' +
+      (seen.count - rows.length) + ' rung up since kept. Square sales not touched.');
+    return { voided: rows.length, total: Math.round(total * 100) / 100 };
   });
 }
 
@@ -1868,7 +1905,7 @@ async function removeTillDrawers(ctx, companyId) {
 }
 
 module.exports = {
-  removeTillDrawers: removeTillDrawers,
+  removeTillDrawers: removeTillDrawers, tillSales: tillSales, voidTillSales: voidTillSales,
   moveDishes: moveDishes, mergeTabs: mergeTabs, moveTab: moveTab, approve: approve, sendReceipt: sendReceipt, publicReceipt: publicReceipt, phoneDigits: phoneDigits,
   login: login, menuForSession: menuForSession, createOrder: createOrder,
   listOrders: listOrders, getOrder: getOrder, voidOrder: voidOrder,
