@@ -21,12 +21,13 @@ export const MAX_DONE_PHOTOS = 3;
 // of JPEG data URLs taken so far.
 // For a new job or routine: max, the most there may be; camera false: one
 // button, the phone's own choice (its photos, or the camera); required
-// false drops the "required" line; takeLabel and altFor, the words.
+// false drops the "required" line; takeLabel and altFor, the words;
+// label, the line above the buttons (false: none, when the form has its own).
 // A phone or tablet: a finger rather than a mouse.
 function onPhone() {
   try { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch { return false; }
 }
-export function DonePhotoField({ value, onChange, disabled, max = MAX_DONE_PHOTOS, camera = true, required = true, takeLabel, altFor }) {
+export function DonePhotoField({ value, onChange, disabled, max = MAX_DONE_PHOTOS, camera = true, required = true, takeLabel, altFor, label }) {
   const input = useRef(null);
   const library = useRef(null);
   const [phone] = useState(onPhone);
@@ -66,7 +67,7 @@ export function DonePhotoField({ value, onChange, disabled, max = MAX_DONE_PHOTO
       )}
       {!full && camera && (
         <>
-          {!value.length && <span className="dp-label">{required ? tr('Photo of the finished work') : tr('Photos of the finished work (optional)')}</span>}
+          {!value.length && label !== false && <span className="dp-label">{label || (required ? tr('Photo of the finished work') : tr('Photos of the finished work (optional)'))}</span>}
           <div className={'dp-ways' + (both ? ' is-two' : '')}>
             {both && (
               <button type="button" className={'dp-take' + (value.length ? ' is-more' : '')} disabled={disabled || busy} onClick={() => input.current && input.current.click()}>

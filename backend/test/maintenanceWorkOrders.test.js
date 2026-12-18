@@ -32,7 +32,7 @@ test.before(async function () {
 });
 async function cleanUp() {
   // The photos of finished Zq jobs, kept in the database here (no R2 in tests).
-  await pool.query("DELETE FROM stored_files WHERE ('db:' || id) IN (SELECT p->>'key' FROM maint_work_orders w, jsonb_array_elements(w.done_photos) p WHERE w.description LIKE '%Zq%' " +
+  await pool.query("DELETE FROM stored_files WHERE ('db:' || id) IN (SELECT p->>'key' FROM maint_work_orders w, jsonb_array_elements(w.done_photos || w.photos) p WHERE w.description LIKE '%Zq%' " +
     "UNION SELECT p->>'key' FROM maint_routine_log l JOIN maint_routines r ON r.id = l.routine_id, jsonb_array_elements(l.photos) p WHERE r.name LIKE 'Zq%')");
   await pool.query("DELETE FROM maint_work_orders WHERE description LIKE '%Zq%'");
   await pool.query("DELETE FROM maint_routines WHERE name LIKE 'Zq%'");
@@ -70,6 +70,17 @@ test('anyone asks for a job; the managers hear; it is tied to our company by its
   await rejects(mwo.get(nobody, asked.id), 'notfound');
   // They may call off a job they asked for while it waits to be planned.
   assert.equal((await mwo.setStatus(nobody, mine.id, { status: 'cancelled' })).status, 'cancelled');
+});
+
+test('a new job may come with photos of the problem, from a phone camera; four at most', async function () {
+  var wo = await mwo.create(boss, { description: 'Zq broken window', location: 'BPL', photos: [PHOTO, PHOTO, PHOTO, PHOTO, PHOTO] });
+  assert.equal(wo.photos.length, 4, 'up to four kept');
+  var got = await mwo.reportPhotoOf(reader, wo.id, 0);
+  assert.match(got.key, /^db:/);
+  var asked = await mwo.create(nobody, { description: 'Zq door stuck', photos: [PHOTO] });
+  assert.equal(asked.photos.length, 1, 'someone who only asks may send one too');
+  assert.equal((await mwo.create(nobody, { description: 'Zq no photo' })).photos.length, 0);
+  await rejects(mwo.create(boss, { description: 'Zq not a photo', photos: ['data:image/png;base64,bm90IGEgcGhvdG8='] }), 'invalid');
 });
 
 test('one place, one spelling: "Bpl" is BPL, "zq house" is Zq House', async function () {

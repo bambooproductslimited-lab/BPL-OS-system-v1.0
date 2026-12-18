@@ -11,6 +11,9 @@ import { DonePhotoField, DonePhotoStrip } from '../components/DonePhotos';
 import { DAY_PARTS, byDayPartPlace, partIcon, partName, partRank } from '../lib/dayParts.js';
 import './MaintenanceOrders.css';
 
+// Photos of the problem with a new job: as many as the backend keeps.
+const MAX_JOB_PHOTOS = 4;
+
 // Maintenance and IT work orders — the jobs the maintenance team does
 // around our places, as the team kept them in its Google Sheet, the IT work
 // order tracker (backend maintenanceWorkOrders.service.js). The sheet's tabs
@@ -475,6 +478,7 @@ function JobForm({ job, can, myId, employees, places, busy, onSave, onClose }) {
     scheduledOn: job.scheduledOn || '', timeOfDay: job.timeOfDay || '', completedOn: job.completedOn || '', currency: job.currency, estimatedCost: job.estimatedCost === null ? '' : String(job.estimatedCost),
     actualCost: job.actualCost === null ? '' : String(job.actualCost), notes: job.notes
   } : { ...EMPTY, requestedById: myId || '' });
+  const [photos, setPhotos] = useState([]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const full = can.manage;
   const staff = employees.slice().sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
@@ -487,6 +491,8 @@ function JobForm({ job, can, myId, employees, places, busy, onSave, onClose }) {
       currency: f.currency, estimatedCost: f.estimatedCost, actualCost: f.actualCost
     });
     if (full && !job && !f.requestedById && !f.requestedByName) { delete body.requestedById; delete body.requestedByName; }
+    // Photos of the problem: only with a new job.
+    if (!job && photos.length) body.photos = photos;
     onSave(body);
   }
   const personField = (idKey, nameKey, label) => (
@@ -515,6 +521,12 @@ function JobForm({ job, can, myId, employees, places, busy, onSave, onClose }) {
           <input className="input" list="mw-places" value={f.location} maxLength={80} placeholder={tr('Such as BPL, Star Bar, Poki…')} onChange={(e) => set('location', e.target.value)} />
           <datalist id="mw-places">{places.map((p) => <option key={p} value={p} />)}</datalist>
         </label>
+        {!job && (
+          <div className="mw-field"><span>{tr('Photos of the problem (optional)')}</span>
+            <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} max={MAX_JOB_PHOTOS} label={false} required={false}
+              altFor={(n) => tr('Photo {n} of the problem', { n })} />
+          </div>
+        )}
         <div className="mw-field"><span>{tr('Kind of job')} <small className="dk-muted">{tr('pick all that apply')}</small></span>
           <div className="mw-chips">{KINDS.map((k) => <button key={k} type="button" className={'mw-chip' + (f.categories.includes(k) ? ' is-on' : '')} aria-pressed={f.categories.includes(k)} onClick={() => set('categories', toggleKind(f.categories, k))}><span aria-hidden="true">{kindIcon(k)}</span> {kindName(k)}</button>)}</div>
         </div>

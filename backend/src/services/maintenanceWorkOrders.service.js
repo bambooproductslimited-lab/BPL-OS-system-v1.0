@@ -479,16 +479,19 @@ async function create(ctx, body) {
     var currency = text(body.currency || 'GHS', 3).toUpperCase();
     if (!CURRENCIES.test(currency)) fail('invalid', 'Currency must be a three-letter code such as GHS.');
     var ref = await nextRef(client, 'maint_work_orders', 'WO', 1000, 4);
+    // Photos of the problem, taken on a phone or chosen from its library.
+    var shots = await photosFrom(ctx, body.photos, ref.toLowerCase(), MAX_REPORT_PHOTOS);
     var row = (await client.query(
       'INSERT INTO maint_work_orders (ref, requested_on, requested_by_id, requested_by_name, location, company_id, category, description, priority, status, ' +
-      'assigned_to_id, assigned_to_name, scheduled_on, completed_on, currency, estimated_cost, actual_cost, notes, created_by, time_of_day, extra_categories) ' +
-      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *',
+      'assigned_to_id, assigned_to_name, scheduled_on, completed_on, currency, estimated_cost, actual_cost, notes, created_by, time_of_day, extra_categories, photos) ' +
+      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *',
       [ref, requestedOn, asker.id, asker.name, location, (manage && isUuid(body.companyId) ? body.companyId : null) || match(location),
         kinds.main, description, pick(body.priority, PRIORITIES, 'Priority', 'medium'), status,
         who.id, who.name, scheduled, completed, currency,
         manage ? orNull(money(body.estimatedCost, 'Estimated cost')) : null, manage ? orNull(money(body.actualCost, 'Actual cost')) : null,
-        longText(body.notes, 2000), ctx.employee.id, manage ? partOr(body.timeOfDay) || null : null, kinds.extra])).rows[0];
-    await audit(client, ctx, 'maintwo.create', 'maint_work_order', row.id, (manage ? 'Recorded ' : 'Asked for ') + ref + ': ' + text(description, 120));
+        longText(body.notes, 2000), ctx.employee.id, manage ? partOr(body.timeOfDay) || null : null, kinds.extra, JSON.stringify(shots)])).rows[0];
+    await audit(client, ctx, 'maintwo.create', 'maint_work_order', row.id, (manage ? 'Recorded ' : 'Asked for ') + ref +
+      (shots.length ? ', with ' + shots.length + ' photo(s)' : '') + ': ' + text(description, 120));
     await tellAssigned(client, ctx, row);
     // A job asked for by someone who does not plan the jobs: those who do hear.
     if (!manage) {

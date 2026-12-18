@@ -468,7 +468,7 @@ function AddJobSheet({ today, places, crew, busy, onSave, onClose }) {
           </label>
           <div className="mj-field">
             <span>{tr('Photos of the problem (optional)')}</span>
-            <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} max={MAX_ADD_PHOTOS} camera={false} required={false}
+            <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} max={MAX_ADD_PHOTOS} label={false} required={false}
               takeLabel={tr('Add a photo of the problem')} altFor={(n) => tr('Photo {n} of the problem', { n })} />
           </div>
           <label className="mj-field"><span>{tr('Where?')}</span>
@@ -606,7 +606,7 @@ function RoutineForm({ routine, client, crew, today, places, busy, onSave, onSto
               <DonePhotoStrip paths={routinePhotoPaths({ id: routine.id, photos: had }, client.routineBase)} token={client.token}
                 altFor={(n) => tr('Photo {n}', { n })} onRemove={(i) => setDrop((d) => d.concat(had[i].n))} />
             )}
-            <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} max={Math.max(0, MAX_ADD_PHOTOS - had.length)} camera={false} required={false}
+            <DonePhotoField value={photos} onChange={setPhotos} disabled={busy} max={Math.max(0, MAX_ADD_PHOTOS - had.length)} label={false} required={false}
               takeLabel={tr('Add a photo')} altFor={(n) => tr('Photo {n}', { n })} />
           </div>
           <label className="mj-field"><span>{tr('How it is done (optional)')}</span>
