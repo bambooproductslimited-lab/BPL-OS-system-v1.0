@@ -1,5 +1,6 @@
 var { pool } = require('../db/pool');
 var { fail } = require('../utils/errors');
+function config() { return require('../config'); }
 
 // Top items (the reports website, topitem2.<restaurant's domain>): the
 // till's own answer to the "Top Items" page made from Square
@@ -12,8 +13,9 @@ var { fail } = require('../utils/errors');
 // Square and brought in (restaurantSquareImport, source 'square'), so the
 // numbers carry on from the Square page's. Practice sales never reach a
 // real session (db/mode.js). Gross sales
-// are before discounts (as Square's), net is what was taken. Days are UTC,
-// which is Ghana time. The website is open like the Square page
+// are before discounts (as Square's), net is what was taken. Days and weeks
+// are by the Square account's clock (config.reportTimeZone, New York), as
+// on the Square page. The website is open like the Square page
 // (publicReport, for the restaurants in config.reportPublicCompanies); a
 // manager's PIN sign-in (app 'reports', restaurantPos.service.js) reads it
 // too (report).
@@ -74,9 +76,11 @@ function num(v) { return Math.round(Number(v || 0) * 100) / 100; }
 function dayOf(ms) { return new Date(ms).toISOString().slice(0, 10); }
 
 // The weeks to show: `count` completed weeks, ending `back` weeks before
-// the last completed one.
-function weeksOf(count, back, now) {
-  var today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+// the last completed one, by the Square account's clock
+// (config.reportTimeZone): a week is over when it is over there.
+function weeksOf(count, back, now, tz) {
+  var local = new Intl.DateTimeFormat('en-CA', { timeZone: tz || config().reportTimeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  var today = Date.parse(local + 'T00:00:00Z');
   var thisWeek = today - ((new Date(today).getUTCDay() - WEEK_STARTS + 7) % 7) * DAY;
   var end = thisWeek - back * 7 * DAY;
   var weeks = [];
@@ -100,7 +104,7 @@ async function report(token, q) {
 async function publicReport(code, q) {
   var t = trackedOf(code);
   var canon = t ? t.code : String(code || '').trim().toUpperCase();
-  var open = require('../config').reportPublicCompanies;
+  var open = config().reportPublicCompanies;
   if (open.indexOf(canon) < 0 && open.indexOf(String(code || '').trim().toUpperCase()) < 0) fail('notfound', 'There is no such report.');
   var codes = t ? t.codes : [canon];
   var rows = (await pool.query('SELECT id, code FROM companies WHERE upper(code) = ANY($1::text[])' + (t && t.name ? ' OR name ~* $2' : ''),
@@ -135,24 +139,21 @@ async function build(companyId, q) {
   var co = (await pool.query('SELECT name, code FROM companies WHERE id = $1', [companyId])).rows[0] || {};
   var canon = canonOf(co.code, co.name);
   var GROSS = 'coalesce(i.gross, greatest(i.line_total, i.unit_price * i.qty))';
-  // As Square's reports count: a sale from Square once paid, on the day it
-  // was paid; one still open (not paid) or called off, not at all. Sales
-  // saved before Square's state was kept (no square_state) count as they
-  // were until the next import fills it in. The till's own, when rung up.
-  // (q.by 'opened' dates Square sales when opened, q.count 'all' counts open ones too: to compare with Square's page.)
-  var AT = q.by === 'opened' ? 'o.created_at' : "(CASE WHEN o.source = 'square' THEN coalesce(o.paid_at, o.created_at) ELSE o.created_at END)";
-  var shift = Math.max(-14, Math.min(14, parseInt(q.shift, 10) || 0));
-  if (shift) AT = '(' + AT + " + interval '" + shift + " hours')";
-  var PAID = q.count === 'all' || q.count === 'every' ? '' : "AND (o.source <> 'square' OR o.square_state IS NULL OR o.square_state = 'COMPLETED') ";
-  if (q.source === 'square') PAID += "AND o.source = 'square' "; else if (q.source === 'till') PAID += "AND o.source <> 'square' ";
+  // As the Square page counts: a sale on the day it was rung up (a Square
+  // ticket when it was opened) by the Square account's clock, New York
+  // time (config.reportTimeZone), not Ghana's: counted so, the Square sales
+  // came out the same as Star Bar's and Bamboo Garden's Square pages to the
+  // cedi. A Square sale called off there is voided here
+  // (restaurantSquareImport) and left out.
+  var AT = "(o.created_at AT TIME ZONE '" + config().reportTimeZone.replace(/'/g, '') + "')";
   var rows = (await pool.query(
     'SELECT floor(extract(epoch FROM (' + AT + ' - $2::date)) / 604800)::int AS wk, m.category, ' +
     "  coalesce(i.menu_item_id::text, 'name:' || i.name) AS key, coalesce(m.name, i.name) AS name, " +
     '  sum(i.qty) AS qty, sum(' + GROSS + ') AS gross, sum(i.line_total) AS net ' +
     'FROM restaurant_order_items i JOIN restaurant_orders o ON o.id = i.order_id LEFT JOIN restaurant_menu_items m ON m.id = i.menu_item_id ' +
-    "WHERE o.company_id = $1 AND " + (q.count === 'every' ? "o.status IN ('completed', 'voided') " : "o.status = 'completed' ") + PAID +
-    // (paid at or after it was opened: the opening time narrows the search)
-    "  AND o.created_at >= $2::date - interval '60 days' AND o.created_at < $3::date AND " + AT + ' >= $2::date AND ' + AT + ' < $3::date ' +
+    "WHERE o.company_id = $1 AND o.status = 'completed' " +
+    // (a day either side by Ghana's clock narrows the search)
+    "  AND o.created_at >= $2::date - interval '1 day' AND o.created_at < $3::date + interval '1 day' AND " + AT + ' >= $2::date AND ' + AT + ' < $3::date ' +
     'GROUP BY 1, 2, 3, 4', [companyId, span.from, span.until])).rows;
 
   var cats = {};

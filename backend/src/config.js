@@ -89,6 +89,10 @@ module.exports = {
   // The restaurants whose top items report the website shows to anyone with
   // its address, as the Square one is (restaurantTopItems publicReport):
   // their company codes. REPORT_PUBLIC_COMPANIES replaces the list.
+  // The clock the top items report keeps days and weeks by: the Square
+  // accounts' (New York time, not Ghana's), as their Square Top Items pages
+  // do — so the till's figures for Square's sales are the same as theirs.
+  reportTimeZone: (process.env.REPORT_TIME_ZONE || 'America/New_York').trim(),
   reportPublicCompanies: (process.env.REPORT_PUBLIC_COMPANIES || 'SBR,BGN').split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean),
   // The sales team's own app (frontend: npm run build:sales): Sales &
   // CRM alone, signed in with the person's OS account. It calls the OS's API

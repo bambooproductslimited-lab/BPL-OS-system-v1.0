@@ -55,14 +55,18 @@ async function call(token, method, path, body) {
 }
 
 test('weeks run Thursday to Wednesday and end with the last completed one', function () {
-  // Thursday 17 Dec 2026: the week that just ended is 10–16 Dec.
+  // Thursday 17 Dec 2026, just after midnight in New York (the Square
+  // account's clock): the week that just ended is 10–16 Dec.
   var s = topItems.weeksOf(4, 0, new Date('2026-12-17T05:00:00Z'));
   assert.deepEqual(s.weeks[0], { from: '2026-11-19', to: '2026-11-25' });
   assert.deepEqual(s.weeks[3], { from: '2026-12-10', to: '2026-12-16' });
   assert.equal(s.until, '2026-12-17');
   // Wednesday 16 Dec: that week is not over yet.
   assert.equal(topItems.weeksOf(1, 0, new Date('2026-12-16T23:00:00Z')).weeks[0].to, '2026-12-09');
-  assert.equal(topItems.weeksOf(1, 1, new Date('2026-12-17T01:00:00Z')).weeks[0].to, '2026-12-09');
+  // 4am on Thursday in Ghana is still Wednesday evening in New York.
+  assert.equal(topItems.weeksOf(1, 0, new Date('2026-12-17T04:00:00Z')).weeks[0].to, '2026-12-09');
+  assert.equal(topItems.weeksOf(1, 1, new Date('2026-12-17T06:00:00Z')).weeks[0].to, '2026-12-09');
+  assert.equal(topItems.weeksOf(1, 0, new Date('2026-12-17T04:00:00Z'), 'UTC').weeks[0].to, '2026-12-16');
 });
 
 test('a manager signs in for the report; a cashier cannot, and the sign-in opens nothing on the till', async function () {
@@ -83,23 +87,23 @@ test('a manager signs in for the report; a cashier cannot, and the sign-in opens
 test('the report: categories by gross sales, week by week, best sellers first, Square sales counted too', async function () {
   var till = (await call(null, 'POST', '/api/pos/login', { pin: BOSS })).token;
   await call(till, 'POST', '/api/pos/drawer/open', { startingCash: 0 });
-  // sq: a Square sale as Square has it — { state, paid: the day it was paid } (paid at noon).
-  async function sale(items, day, source, sq) {
+  // at: the hour (UTC, Ghana's) it was rung up, noon by default; voided: called off.
+  async function sale(items, day, source, at, voided) {
     var o = await call(till, 'POST', '/api/pos/orders', { items: items, paymentMethod: 'cash', cashTendered: 10000 });
-    await pool.query('UPDATE restaurant_orders SET created_at = $2::date + interval \'12 hours\', source = $3 WHERE id = $1', [o.id, day, source || 'manual']);
-    if (sq) await pool.query("UPDATE restaurant_orders SET square_state = $2, paid_at = $3::date + interval '12 hours' WHERE id = $1", [o.id, sq.state, sq.paid || null]);
+    await pool.query("UPDATE restaurant_orders SET created_at = $2::date + make_interval(hours => $4), source = $3, status = $5 WHERE id = $1",
+      [o.id, day, source || 'manual', at === undefined ? 12 : at, voided ? 'voided' : 'completed']);
   }
-  function dayBefore(d) { return new Date(new Date(d + 'T00:00:00Z').getTime() - 86400000).toISOString().slice(0, 10); }
   var span = topItems.weeksOf(4, 0, new Date());
   var w1 = span.weeks[0].from, w4 = span.weeks[3].to;
   await sale([{ menuItemId: fish, qty: 2 }, { menuItemId: beer, qty: 5 }], w1);
   await sale([{ menuItemId: fish, qty: 1 }, { menuItemId: odd, qty: 1 }], w4);
   await sale([{ menuItemId: beer, qty: 50 }], w4, 'square');           // brought in from Square
-  // As Square counts: opened the week before, paid in week 1 — week 1;
-  await sale([{ menuItemId: beer, qty: 2 }], dayBefore(w1), 'square', { state: 'COMPLETED', paid: w1 });
-  // still open (not paid), or paid only this week — not at all.
-  await sale([{ menuItemId: beer, qty: 30 }], w4, 'square', { state: 'OPEN' });
-  await sale([{ menuItemId: beer, qty: 9 }], w4, 'square', { state: 'COMPLETED', paid: span.until });
+  // Days by New York time, as the Square page: 2am in Ghana on the first
+  // day is still the evening before there — not in the weeks; 2am on the
+  // day after the last is still its last day — week 4.
+  await sale([{ menuItemId: beer, qty: 3 }], w1, 'square', 2);
+  await sale([{ menuItemId: beer, qty: 2 }], span.until, 'square', 2);
+  await sale([{ menuItemId: beer, qty: 30 }], w4, 'square', 12, true);  // called off in Square
   await sale([{ menuItemId: beer, qty: 7 }], span.until);              // this week: not over yet
 
   var token = (await call(null, 'POST', '/api/pos/login', { pin: BOSS, app: 'reports' })).token;
@@ -109,16 +113,16 @@ test('the report: categories by gross sales, week by week, best sellers first, S
   assert.deepEqual(kitchen.weeks.map(function (w) { return w.gross; }), [200, 0, 0, 100]);
   assert.equal(kitchen.gross, 300);
   assert.deepEqual(kitchen.top, [{ rank: 1, name: 'Zqt grilled fish', qty: 3, gross: 300 }]);
-  assert.deepEqual(bar.weeks.map(function (w) { return w.gross; }), [140, 0, 0, 1000], 'the Square sales count when paid; this week\'s, not over, does not');
+  assert.deepEqual(bar.weeks.map(function (w) { return w.gross; }), [100, 0, 0, 1040], 'the Square sales count by New York days; this week\'s, not over, does not');
   assert.deepEqual(bar.top, [{ rank: 1, name: 'Zqt beer', qty: 57, gross: 1140 }]);
   assert.equal(kitchen.weeks[0].discountPct, 0);
   assert.equal(kitchen.weeks[3].change, null, 'no change on a week with no sales');
-  assert.deepEqual(r.totals.map(function (w) { return w.gross; }), [340, 0, 0, 1105]);
+  assert.deepEqual(r.totals.map(function (w) { return w.gross; }), [300, 0, 0, 1145]);
   assert.equal(r.gross, 1445);
 
-  // A week further back: nothing.
+  // Further back: only the sale rung up on the evening before week 1 (New York time).
   var before = await call(token, 'GET', '/api/pos/top-items?back=4');
-  assert.equal(before.categories.length, 0);
+  assert.deepEqual(before.categories.map(function (c) { return [c.name, c.gross]; }), [['Zqt Bar', 60]]);
   assert.equal(before.weeks[3].to < r.weeks[0].from, true);
 });
 
