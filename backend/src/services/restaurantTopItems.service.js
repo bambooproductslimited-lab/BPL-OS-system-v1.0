@@ -44,9 +44,22 @@ var NAMES = {
   '广东快餐': ['guangdong-fast-food', 'Guangdong Fast Food', '广东快餐']
 };
 var NONE = ['uncategorized', UNCATEGORIZED, '未分类'];
-// The Square page's order of its sections; any other category after them.
-var ORDER = ['featured-dish', 'uncategorized', 'chinese', 'bar', 'guangdong-chinese', 'japanese', 'breakfast', 'service', 'thai', 'bbq'];
-function nameOf(category) {
+// Each restaurant's Square page names some sections its own way, and lists
+// them in its own order; any other category comes after them.
+var PAGES = {
+  BGN: { chinese: 'chinese-ktn', japanese: 'japanese-ktn', thai: 'thai-ktn', korean: 'korean-ktn' }
+};
+var ORDERS = {
+  SBR: ['featured-dish', 'uncategorized', 'chinese', 'bar', 'guangdong-chinese', 'japanese', 'breakfast', 'service', 'thai', 'bbq'],
+  BGN: ['uncategorized', 'chinese-ktn', 'bar', 'japanese-ktn', 'breakfast', 'service', 'thai-ktn', 'bbq', 'korean-ktn']
+};
+function nameOf(category, code) {
+  var n = named(category);
+  var own = PAGES[code] && PAGES[code][n.page];
+  if (own) n.page = own;
+  return n;
+}
+function named(category) {
   var raw = category ? String(category).replace(/\s+/g, ' ').trim() : '';
   if (!raw || raw.toLowerCase() === 'general' || raw.toLowerCase() === 'uncategorized') return { raw: UNCATEGORIZED, page: NONE[0], en: NONE[1], zh: NONE[2] };
   var known = NAMES[raw.toLowerCase()];
@@ -113,7 +126,7 @@ async function build(companyId, q) {
   rows.forEach(function (r) {
     var w = Number(r.wk);
     if (w < 0 || w >= count) return;
-    var n = nameOf(r.category), name = n.page;
+    var n = nameOf(r.category, co.code), name = n.page;
     var c = cats[name] || (cats[name] = { name: n.raw, page: n.page, en: n.en, zh: n.zh, weeks: span.weeks.map(function () { return { gross: 0, net: 0, qty: 0 }; }), items: {} });
     var gross = Number(r.gross), net = Number(r.net), qty = Number(r.qty);
     c.weeks[w].gross += gross; c.weeks[w].net += net; c.weeks[w].qty += qty;
@@ -143,7 +156,8 @@ async function build(companyId, q) {
     };
   }).sort(function (a, b) { return b.gross - a.gross || a.name.localeCompare(b.name); });
   // The sections in the Square page's order (the worksheet above stays by sales).
-  var rank = function (c) { var i = ORDER.indexOf(c.page); return i < 0 ? ORDER.length : i; };
+  var order = ORDERS[co.code] || ORDERS.SBR;
+  var rank = function (c) { var i = order.indexOf(c.page); return i < 0 ? order.length : i; };
   var sections = categories.slice().sort(function (a, b) { return rank(a) - rank(b); }).map(function (c) { return c.page; });
 
   return {

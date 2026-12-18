@@ -11,10 +11,11 @@ import './TopItemsPage.css';
 // address, as the Square page is.
 
 const COMPANY = import.meta.env.VITE_REPORT_COMPANY || 'SBR';
-const LANG_KEY = 'sb-topitems-language';
+// Where each restaurant's Square page keeps the language picked.
+const LANG_KEY = { SBR: 'sb-topitems-language', BGN: 'bg-topitems-language' }[COMPANY] || 'topitems-language';
 const SITE_TITLE = typeof document !== 'undefined' ? document.title : 'Top Items';
 // The restaurant's name as the Square page writes it.
-const BRAND = { SBR: { en: 'Star Bar 小凉亭', zh: '小凉亭' } };
+const BRAND = { SBR: { en: 'Star Bar 小凉亭', zh: '小凉亭' }, BGN: { en: 'Bamboo Garden', zh: '竹林餐厅' } };
 // The page's words, in each language, as on the Square page (which keeps "to" in the dates in Chinese too).
 const WORDS = {
   en: {

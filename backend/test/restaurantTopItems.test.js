@@ -121,6 +121,11 @@ test('categories are named as on the Square page', function () {
   assert.equal(n('广东 Chinese Ktn').page, 'guangdong-chinese');
   assert.equal(n('Featured Dish').zh, '特色菜');
   assert.deepEqual([n(null).page, n('').page, n('General').page], ['uncategorized', 'uncategorized', 'uncategorized']);
+  // Bamboo Garden's page names its kitchens' sections its own way.
+  assert.equal(n('中式 Chinese Ktn', 'BGN').page, 'chinese-ktn');
+  assert.equal(n('泰式 Thai Ktn', 'BGN').page, 'thai-ktn');
+  assert.equal(n('吧台 Bar', 'BGN').page, 'bar');
+  assert.equal(n('中式 Chinese Ktn', 'SBR').page, 'chinese');
   assert.deepEqual(n('越南 Vietnam Ktn'), { raw: '越南 Vietnam Ktn', page: 'vietnam-kitchen', en: 'Vietnam Kitchen', zh: '越南' });
 });
 
