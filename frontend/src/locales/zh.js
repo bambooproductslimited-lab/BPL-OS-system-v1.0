@@ -19941,4 +19941,5 @@ export default {
   "Remove {name}'s {n} drawer reports from this till? Square's drawer reports stay. This cannot be undone.": "要从收银机删除{name}的 {n} 份钱箱报告吗？Square 的钱箱报告会保留。此操作无法撤销。",
   "{n} till drawer reports removed.": "已删除 {n} 份收银机钱箱报告。",
   "Remove the till's drawers ({n})": "删除收银机的钱箱报告（{n}）",
+  "Square did not share its staff list, so drawer reports have no names. Give the restaurant's Square access the Employees read permission, then import again.": "Square 未提供员工名单，因此钱箱报告没有姓名。请为该餐厅的 Square 访问权限开启“员工读取”权限，然后重新导入。",
 };

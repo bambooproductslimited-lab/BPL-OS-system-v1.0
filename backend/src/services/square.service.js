@@ -167,10 +167,16 @@ function createClient(creds) {
     return paginateGet('/v2/cash-drawers/shifts/' + encodeURIComponent(shiftId) + '/events', { location_id: locationId, limit: 200 }, 'cash_drawer_shift_events');
   }
   // The people on the account, for the names on each drawer.
-  function listTeamMembers(locationIds) {
-    var body = { limit: 200 };
-    if (locationIds && locationIds.length) body.query = { filter: { location_ids: locationIds } };
-    return paginatePost('/v2/team-members/search', body, 'team_members');
+  // Everyone on the Square account, past staff included (a drawer from last
+  // year may have been opened by someone who has since left), not only
+  // those assigned to one location: the owner and "all locations" staff are
+  // often not matched by a location filter.
+  function listTeamMembers() {
+    return paginatePost('/v2/team-members/search', { limit: 200 }, 'team_members');
+  }
+  async function getTeamMember(id) {
+    var data = await squareRequest('GET', '/v2/team-members/' + encodeURIComponent(id));
+    return data.team_member || null;
   }
 
   return {
@@ -178,6 +184,7 @@ function createClient(creds) {
     getCashDrawerShift: getCashDrawerShift,
     listCashDrawerShiftEvents: listCashDrawerShiftEvents,
     listTeamMembers: listTeamMembers,
+    getTeamMember: getTeamMember,
     listLocations: listLocations,
     listAllCustomers: listAllCustomers,
     listAllCatalogItems: listAllCatalogItems,

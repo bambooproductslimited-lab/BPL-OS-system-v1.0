@@ -693,6 +693,7 @@ export default function RestaurantsPage() {
           {squareRunning && <p className="dk-muted tl-small">{tr('This runs on the server — you can leave this page and come back; it keeps going.')}</p>}
           {squareJob.status === 'failed' && squareJob.message && <p className="rs-square-err">{squareJob.message}</p>}
           {squareJob.status === 'interrupted' && <p className="dk-muted tl-small">{tr('The server restarted while it was running. Press Import from Square to carry on from the last order saved — nothing is imported twice.')}</p>}
+          {(squareJob.errors || []).some((e) => e.type === 'team') && <p className="tl-small" style={{ color: "var(--rsf-bad)" }}>{tr("Square did not share its staff list, so drawer reports have no names. Give the restaurant's Square access the Employees read permission, then import again.")}</p>}
           {squareJob.errorCount > 0 && <p className="dk-muted tl-small">{tr('{n} record(s) could not be imported; the first was: {msg}', { n: squareJob.errorCount, msg: (squareJob.errors[0] || {}).message || '—' })}</p>}
           {!squareRunning && squareJob.status === 'done' && (
             <p className="dk-muted tl-small">

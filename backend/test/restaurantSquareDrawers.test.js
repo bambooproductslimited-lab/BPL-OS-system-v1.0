@@ -131,3 +131,21 @@ test("removing the till's own drawers keeps Square's drawer reports", async func
     await pool.query('DELETE FROM employees WHERE id = $1', [emp]);
   }
 });
+
+test('a counted drawer saved without names is read again, and staff missing from the team list are looked up', async function () {
+  await pool.query("UPDATE restaurant_square_drawers SET opened_by = '', closed_by = '' WHERE company_id = $1 AND external_id = 'ZQD-SHIFT-1'", [company.id]);
+  var looked = [];
+  imp.setClientFactoryForTests(function () {
+    var c = fakeClient();
+    c.listTeamMembers = async function () { return [{ id: 'ZQD-TM-1', given_name: 'Zqd', family_name: 'Ama' }]; };
+    c.getTeamMember = async function (id) { looked.push(id); return id === 'ZQD-TM-2' ? { id: id, given_name: 'Zqd', family_name: 'Kofi' } : null; };
+    return c;
+  });
+  detailCalls = 0;
+  await imp.startImport(kelvin, company.id, { wait: true });
+  assert.equal(detailCalls, 1); // only the unnamed one; the other is counted and named
+  assert.deepEqual(looked, ['ZQD-TM-2']); // once, though it appears twice
+  var h = await pos.drawerHistory(company.id, { from: '2021-04-01', to: '2021-04-01' });
+  assert.equal(h.drawers[0].cashierName, 'Zqd Ama');
+  assert.equal(h.drawers[0].closedBy, 'Zqd Kofi');
+});

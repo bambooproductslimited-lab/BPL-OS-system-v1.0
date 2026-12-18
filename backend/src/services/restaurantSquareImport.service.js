@@ -391,7 +391,7 @@ function drawerFromSquare(shift, events, names) {
   return {
     externalId: shift.id, locationId: shift.location_id || '', state: shift.state || 'CLOSED',
     openedAt: shift.opened_at, endedAt: shift.ended_at || null, closedAt: shift.closed_at || null,
-    openedBy: who(shift.opening_team_member_id || shift.opening_employee_id),
+    openedBy: who(shift.opening_team_member_id || shift.opening_employee_id || (shift.team_member_ids || [])[0]),
     endedBy: who(shift.ending_team_member_id || shift.ending_employee_id),
     closedBy: who(shift.closing_team_member_id || shift.closing_employee_id),
     deviceName: (shift.device && shift.device.name) || '', description: shift.description || '',
@@ -420,6 +420,19 @@ async function upsertDrawer(companyId, d) {
 // Every shift at the restaurant's location(s); a later import starts two
 // days before the last one saved (or at the oldest still open then), and a
 // shift saved once Square had closed it is not fetched again.
+function memberName(m) { return [m.given_name, m.family_name].filter(Boolean).join(' ').trim(); }
+// Someone the team list did not include (it can leave some out) is looked up
+// on their own, once per import; one Square cannot find stays unnamed.
+async function nameMissing(client, names, ids) {
+  if (!client.getTeamMember) return;
+  for (var i = 0; i < ids.length; i++) {
+    var id = ids[i];
+    if (!id || Object.prototype.hasOwnProperty.call(names, id)) continue;
+    names[id] = '';
+    try { var m = await client.getTeamMember(id); if (m) names[id] = memberName(m); } catch (e) { /* stays unnamed */ }
+  }
+}
+
 async function importDrawers(company, client, locationIds, full, counts, keepError, heartbeat) {
   var begin = new Date('2013-01-01T00:00:00Z');
   var known = {};
@@ -427,14 +440,16 @@ async function importDrawers(company, client, locationIds, full, counts, keepErr
     var b = (await pool.query(
       "SELECT least(min(opened_at) FILTER (WHERE state <> 'CLOSED'), max(opened_at) - interval '2 days') AS at FROM restaurant_square_drawers WHERE company_id = $1", [company.id])).rows[0].at;
     if (b) begin = new Date(b);
-    (await pool.query("SELECT external_id FROM restaurant_square_drawers WHERE company_id = $1 AND state = 'CLOSED'", [company.id])).rows.forEach(function (r) { known[r.external_id] = true; });
+    // A counted shift is not fetched again, unless it was saved without the
+    // names of who opened and counted it: then it is read again for them.
+    (await pool.query("SELECT external_id FROM restaurant_square_drawers WHERE company_id = $1 AND state = 'CLOSED' AND opened_by <> ''", [company.id])).rows.forEach(function (r) { known[r.external_id] = true; });
   }
   var names = {};
   if (client.listTeamMembers) {
     try {
-      (await client.listTeamMembers(locationIds)).forEach(function (m) { names[m.id] = [m.given_name, m.family_name].filter(Boolean).join(' ').trim(); });
+      (await client.listTeamMembers(locationIds)).forEach(function (m) { names[m.id] = memberName(m); });
     } catch (e) {
-      keepError({ type: 'drawers', externalId: null, message: "Square's team could not be read, so drawer reports were saved without names: " + e.message });
+      keepError({ type: 'team', externalId: null, message: "Square's team could not be read, so drawer reports were saved without names: " + e.message });
     }
   }
   var last = Date.now();
@@ -447,6 +462,9 @@ async function importDrawers(company, client, locationIds, full, counts, keepErr
         var shift = (await client.getCashDrawerShift(locationIds[li], sum.id)) || sum;
         if (!shift.location_id) shift.location_id = locationIds[li];
         var events = client.listCashDrawerShiftEvents ? await client.listCashDrawerShiftEvents(locationIds[li], sum.id) : [];
+        await nameMissing(client, names, [shift.opening_team_member_id, shift.ending_team_member_id, shift.closing_team_member_id,
+          shift.opening_employee_id, shift.ending_employee_id, shift.closing_employee_id].concat(shift.team_member_ids || [],
+          events.map(function (e) { return e.team_member_id || e.employee_id; })));
         await upsertDrawer(company.id, drawerFromSquare(shift, events, names));
         counts.drawersImported++;
       } catch (e) {
