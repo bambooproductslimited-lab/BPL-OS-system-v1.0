@@ -142,6 +142,7 @@ async function build(companyId, q) {
   // (q.by 'opened' dates Square sales when opened, q.count 'all' counts open ones too: to compare with Square's page.)
   var AT = q.by === 'opened' ? 'o.created_at' : "(CASE WHEN o.source = 'square' THEN coalesce(o.paid_at, o.created_at) ELSE o.created_at END)";
   var PAID = q.count === 'all' ? '' : "AND (o.source <> 'square' OR o.square_state IS NULL OR o.square_state = 'COMPLETED') ";
+  if (q.source === 'square') PAID += "AND o.source = 'square' "; else if (q.source === 'till') PAID += "AND o.source <> 'square' ";
   var rows = (await pool.query(
     'SELECT floor(extract(epoch FROM (' + AT + ' - $2::date)) / 604800)::int AS wk, m.category, ' +
     "  coalesce(i.menu_item_id::text, 'name:' || i.name) AS key, coalesce(m.name, i.name) AS name, " +
