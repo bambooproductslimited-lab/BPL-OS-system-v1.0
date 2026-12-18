@@ -143,14 +143,14 @@ async function build(companyId, q) {
   var AT = q.by === 'opened' ? 'o.created_at' : "(CASE WHEN o.source = 'square' THEN coalesce(o.paid_at, o.created_at) ELSE o.created_at END)";
   var shift = Math.max(-14, Math.min(14, parseInt(q.shift, 10) || 0));
   if (shift) AT = '(' + AT + " + interval '" + shift + " hours')";
-  var PAID = q.count === 'all' ? '' : "AND (o.source <> 'square' OR o.square_state IS NULL OR o.square_state = 'COMPLETED') ";
+  var PAID = q.count === 'all' || q.count === 'every' ? '' : "AND (o.source <> 'square' OR o.square_state IS NULL OR o.square_state = 'COMPLETED') ";
   if (q.source === 'square') PAID += "AND o.source = 'square' "; else if (q.source === 'till') PAID += "AND o.source <> 'square' ";
   var rows = (await pool.query(
     'SELECT floor(extract(epoch FROM (' + AT + ' - $2::date)) / 604800)::int AS wk, m.category, ' +
     "  coalesce(i.menu_item_id::text, 'name:' || i.name) AS key, coalesce(m.name, i.name) AS name, " +
     '  sum(i.qty) AS qty, sum(' + GROSS + ') AS gross, sum(i.line_total) AS net ' +
     'FROM restaurant_order_items i JOIN restaurant_orders o ON o.id = i.order_id LEFT JOIN restaurant_menu_items m ON m.id = i.menu_item_id ' +
-    "WHERE o.company_id = $1 AND o.status = 'completed' " + PAID +
+    "WHERE o.company_id = $1 AND " + (q.count === 'every' ? "o.status IN ('completed', 'voided') " : "o.status = 'completed' ") + PAID +
     // (paid at or after it was opened: the opening time narrows the search)
     "  AND o.created_at >= $2::date - interval '60 days' AND o.created_at < $3::date AND " + AT + ' >= $2::date AND ' + AT + ' < $3::date ' +
     'GROUP BY 1, 2, 3, 4', [companyId, span.from, span.until])).rows;
