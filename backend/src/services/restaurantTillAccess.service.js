@@ -252,6 +252,11 @@ async function need(token, perms) {
 // Whether someone may sign in to the till ('till'), the kitchen screen
 // ('kds') or the delivery screen ('delivery'), for restaurantPos.login.
 async function checkSignIn(companyId, employeeId, app) {
+  // The reports website (topitem2): a manager of this restaurant only.
+  if (app === 'reports') {
+    if (!(await allowedHere(companyId, employeeId, 'settings'))) fail('forbidden', 'Only a manager of this restaurant opens the reports.');
+    return accessOf(companyId, employeeId);
+  }
   var a = await accessOf(companyId, employeeId);
   var perm = app === 'kds' ? 'kds' : app === 'delivery' ? 'delivery' : 'till';
   if (!a.can[perm]) fail('forbidden', REFUSED[perm]);
@@ -777,7 +782,7 @@ async function activityReport(token, p, ip) {
 module.exports = {
   approver: approver,
   TILL_METHODS: TILL_METHODS, CURRENCIES: CURRENCIES, FULFILLMENTS: FULFILLMENTS, ROLES: ROLES, PERMISSIONS: PERMISSIONS, DEFAULTS: DEFAULTS, cashierOnDuty: cashierOnDuty,
-  settingsOf: settingsOf, accessOf: accessOf, need: need, settingsManager: settingsManager, checkSignIn: checkSignIn, profile: profile, tableOut: tableOut,
+  settingsOf: settingsOf, accessOf: accessOf, need: need, settingsManager: settingsManager, allowedHere: allowedHere, checkSignIn: checkSignIn, profile: profile, tableOut: tableOut,
   refundApprover: refundApprover, openSettings: openSettings, saveSettings: saveSettings, cleanSettings: cleanSettings,
   settingsCustomers: settingsCustomers, activityReport: activityReport, salesReport: salesReport, monthlyReport: monthlyReport, kitchenScreens: kitchenScreens,
   drawers: drawers, disputes: disputes, accounts: accounts, menu: menu, stock: stock, purchasing: purchasing, closeDay: closeDay, rota: rota, rotaToday: rotaToday, rotaSwaps: rotaSwaps, timecards: timecards, staffOf: staffOf

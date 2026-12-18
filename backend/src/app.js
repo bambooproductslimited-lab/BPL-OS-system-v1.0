@@ -97,7 +97,7 @@ app.use('/api/feeds/attendance', attendanceFeedsRoutes.browsers);
 // The OS, and the sales team's own app (config.salesSiteOrigins).
 var appCors = cors({ origin: config.corsOrigin.concat(config.salesSiteOrigins), credentials: true });
 // The till and the kitchen screen on their own websites reach their API only.
-var posCors = cors({ origin: config.corsOrigin.concat(config.restaurantSiteOrigins), credentials: true });
+var posCors = cors({ origin: config.corsOrigin.concat(config.restaurantSiteOrigins, config.reportSiteOrigins), credentials: true });
 // Bamboo Products' customer website (config.bplSiteOrigins) reaches its
 // public pages only: the shop, the bookings and a shared document's page.
 var bplCors = cors({ origin: config.corsOrigin.concat(config.salesSiteOrigins, config.bplSiteOrigins), credentials: true });

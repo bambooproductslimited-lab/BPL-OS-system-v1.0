@@ -14,10 +14,17 @@ var printers = require('../services/restaurantPrinters.service');
 
 var router = express.Router();
 
+// A sign-in to the reports website (app 'reports', topitem2) reads the
+// reports and nothing else: it is not a till session.
+var REPORT_PATHS = ['/top-items', '/logout'];
 function posAuth(req, res, next) {
   var header = req.headers.authorization || '';
   var token = header.indexOf('Bearer ') === 0 ? header.slice(7) : null;
   req.posToken = token;
+  var claims = token ? require('jsonwebtoken').decode(token) : null;
+  if (claims && claims.app === 'reports' && REPORT_PATHS.indexOf(req.path) < 0) {
+    return res.status(403).json({ error: { code: 'forbidden', message: 'This sign-in opens the reports only.' } });
+  }
   next();
 }
 
@@ -300,6 +307,11 @@ router.post('/tabs/:id/fire', posAuth, async function (req, res, next) {
 // and what is ready to take out, for the till (restaurantKitchen.service.js).
 router.get('/kds', posAuth, async function (req, res, next) {
   try { res.json(await kitchen.board(req.posToken, req.query)); } catch (e) { next(e); }
+});
+// Top items by category, week by week, from the till's own sales
+// (restaurantTopItems.service.js): the reports website, signed in by a manager.
+router.get('/top-items', posAuth, async function (req, res, next) {
+  try { res.json(await require('../services/restaurantTopItems.service').report(req.posToken, req.query)); } catch (e) { next(e); }
 });
 // The kitchen screen's reports (restaurantTicketTimes.service.js kdsReport).
 router.get('/kds/reports', posAuth, async function (req, res, next) {

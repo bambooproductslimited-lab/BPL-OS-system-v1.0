@@ -50,7 +50,7 @@ var POS_TOKEN_EXPIRES_IN = '12h';
 var practiceSafe = null;
 async function login(pin, ip, app, screenToken, practice) {
   if (!practice) return signIn(pin, ip, app, screenToken, false);
-  if (app === 'kds' || app === 'delivery') fail('invalid', 'Practice is on the till only.');
+  if (app === 'kds' || app === 'delivery' || app === 'reports') fail('invalid', 'Practice is on the till only.');
   // Practice relies on the database keeping practice apart (migration
   // 0249); a database user that is let past those rules would mix them.
   if (practiceSafe === null) {
@@ -79,13 +79,15 @@ async function signIn(pin, ip, app, screenToken, practice) {
   // Their role decides whether they use the till or the kitchen screen.
   await access.checkSignIn(emp.company_id, emp.id, app);
   var screen = app === 'kds' ? await screens.forSignIn(screenToken, emp.company_id, emp.id) : null;
+  var reports = app === 'reports';
   var where = app === 'kds' || app === 'delivery' ? app : 'till';
-  await activity.log(pool, { companyId: emp.company_id, employeeId: emp.id, app: where, action: where + '.signin',
-    summary: emp.first_name + ' ' + emp.last_name + ' signed in to the ' + (screen ? 'kitchen screen ' + screen.name + '.' : where === 'delivery' ? 'delivery screen.' : 'till.'),
+  await activity.log(pool, { companyId: emp.company_id, employeeId: emp.id, app: reports ? 'settings' : where, action: reports ? 'reports.signin' : where + '.signin',
+    summary: emp.first_name + ' ' + emp.last_name + ' signed in to the ' + (screen ? 'kitchen screen ' + screen.name + '.' : reports ? 'top items report.' : where === 'delivery' ? 'delivery screen.' : 'till.'),
     refType: screen ? 'screen' : null, refId: screen ? screen.id : null });
   var claims = { posEmployeeId: emp.id, posCompanyId: emp.company_id };
   if (practice) claims.practice = true;
   if (where === 'delivery') claims.app = 'delivery';
+  if (reports) claims.app = 'reports';
   if (screen) claims.kdsScreenId = screen.id;
   var token = jwt.sign(claims, config.jwt.secret, { expiresIn: POS_TOKEN_EXPIRES_IN });
   return {
@@ -107,11 +109,11 @@ async function signOut(token, reason) {
   var session = verifyPosToken(token);
   var emp = (await pool.query('SELECT first_name, last_name FROM employees WHERE id = $1', [session.posEmployeeId])).rows[0];
   if (!emp) return { signedOut: true };
-  var kds = !!session.kdsScreenId, dl = session.app === 'delivery', idle = reason === 'idle';
-  var app = kds ? 'kds' : dl ? 'delivery' : 'till';
-  var where = kds ? 'kitchen screen' : dl ? 'delivery screen' : 'till';
-  var drawer = kds || dl ? null : (await pool.query("SELECT id FROM restaurant_drawer_sessions WHERE cashier_id = $1 AND status = 'open'", [session.posEmployeeId])).rows[0];
-  await activity.log(pool, { companyId: session.posCompanyId, employeeId: session.posEmployeeId, app: app, action: app + '.signout',
+  var kds = !!session.kdsScreenId, dl = session.app === 'delivery', rp = session.app === 'reports', idle = reason === 'idle';
+  var app = kds ? 'kds' : dl ? 'delivery' : rp ? 'settings' : 'till';
+  var where = kds ? 'kitchen screen' : dl ? 'delivery screen' : rp ? 'top items report' : 'till';
+  var drawer = kds || dl || rp ? null : (await pool.query("SELECT id FROM restaurant_drawer_sessions WHERE cashier_id = $1 AND status = 'open'", [session.posEmployeeId])).rows[0];
+  await activity.log(pool, { companyId: session.posCompanyId, employeeId: session.posEmployeeId, app: app, action: (rp ? 'reports' : app) + '.signout',
     summary: emp.first_name + ' ' + emp.last_name + (idle ? ' was signed out after the ' + where + ' went unused' : ' signed out of the ' + where) + (drawer ? '; their cash drawer stays open.' : '.'),
     refType: drawer ? 'drawer' : (kds ? 'screen' : null), refId: drawer ? drawer.id : (kds ? session.kdsScreenId : null), details: { reason: idle ? 'idle' : 'manual', drawerOpen: !!drawer } });
   return { signedOut: true, drawerOpen: !!drawer };

@@ -81,6 +81,11 @@ module.exports = {
   // replaces the list.
   restaurantSiteOrigins: (process.env.RESTAURANT_SITE_ORIGINS || 'https://pos.starbartema.com,https://kds.starbartema.com,https://delivery.starbartema.com,https://online.starbartema.com')
     .split(',').map(function (s) { return s.trim().replace(/\/+$/, ''); }).filter(Boolean),
+  // The restaurants' reports website (frontend: npm run build:topitem), signed
+  // in with a manager's PIN: it calls the till's API (/api/pos) like the
+  // till. REPORT_SITE_ORIGINS replaces the list.
+  reportSiteOrigins: (process.env.REPORT_SITE_ORIGINS || 'https://topitem2.starbartema.com,https://topitem2.bamboogarden.biz')
+    .split(',').map(function (s) { return s.trim().replace(/\/+$/, ''); }).filter(Boolean),
   // The sales team's own app (frontend: npm run build:sales): Sales &
   // CRM alone, signed in with the person's OS account. It calls the OS's API
   // like the OS does (its account's permissions apply); links in emails and

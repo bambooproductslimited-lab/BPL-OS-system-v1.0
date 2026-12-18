@@ -6,6 +6,7 @@
 //   kds      → dist-kds/        the kitchen screen    (kds.starbartema.com)
 //   delivery → dist-delivery/   deliveries and riders (delivery.starbartema.com)
 //   online   → dist-online/     customers order       (online.starbartema.com)
+//   topitem  → dist-topitem/    top items report      (topitem2.starbartema.com)
 //
 // Each is one page opened with a staff PIN, on the same API as the OS
 // (VITE_API_URL from .env.production) — the API lets these addresses reach
@@ -62,6 +63,12 @@ const SITES = {
     description: 'Website orders to accept, food to send out with a rider, and the riders on a live map.',
     files: ICONS,
     env: {}, map: true, where: true
+  },
+  topitem: {
+    name: BRAND.name + ' Top Items', shortName: 'Top Items',
+    description: 'Top items from the till: sales by menu category, week by week, for the managers.',
+    files: ICONS,
+    env: {}
   },
   online: {
     name: BRAND.name + ' · Order online', shortName: BRAND.name,

@@ -1,0 +1,59 @@
+/* Top items from the till (TopItemsPage.jsx): laid out like the Square
+   "Top Items" page it stands beside, so the two read the same way. */
+.ti {
+  --ti-ink: #10261d; --ti-muted: #63756e; --ti-line: #d6e0d9; --ti-paper: #f6f6f0; --ti-card: #fff; --ti-accent: #8a4d16; --ti-total: #f1f3ee; --ti-bad: #b3261e;
+  min-height: 100vh; background: var(--ti-paper); color: var(--ti-ink); font: 16px Georgia, 'Songti SC', serif;
+}
+@media (prefers-color-scheme: dark) {
+  .ti { --ti-ink: #e8efe9; --ti-muted: #9aaba3; --ti-line: #2c3a33; --ti-paper: #101814; --ti-card: #17211c; --ti-accent: #e0a467; --ti-total: #1d2a23; --ti-bad: #ff8a80; }
+}
+.ti *, .ti *::before, .ti *::after { box-sizing: border-box; }
+.ti-shell { max-width: 1040px; margin: auto; padding: 26px; }
+.ti-head { border-bottom: 2px solid var(--ti-ink); padding-bottom: 18px; margin-bottom: 30px; }
+.ti-meta { margin: 0; font: 12px/1.4 Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--ti-muted); }
+.ti h1 { font-size: clamp(30px, 5vw, 54px); letter-spacing: -.045em; margin: 8px 0 5px; font-weight: 700; }
+.ti h2 { font-size: clamp(24px, 3.4vw, 32px); letter-spacing: -.035em; margin: 0 0 8px; font-weight: 700; }
+.ti-lang { float: right; background: transparent; border: 1px solid var(--ti-ink); border-radius: 99px; color: var(--ti-ink); cursor: pointer; font: 600 13px Arial, sans-serif; padding: 8px 12px; }
+.ti-lang:hover { background: var(--ti-ink); color: var(--ti-paper); }
+.ti-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; font: 13px Arial, sans-serif; }
+.ti-tools button { font: 600 13px Arial, sans-serif; color: var(--ti-ink); background: var(--ti-card); border: 1px solid var(--ti-line); border-radius: 8px; padding: 7px 11px; cursor: pointer; }
+.ti-tools button:disabled { opacity: .45; cursor: default; }
+.ti-who { margin-left: auto; color: var(--ti-muted); }
+.ti nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.ti nav a { font: 600 13px Arial, sans-serif; color: var(--ti-ink); padding: 9px 12px; border: 1px solid var(--ti-line); text-decoration: none; border-radius: 99px; }
+.ti nav a:hover, .ti nav a[aria-current='page'] { background: var(--ti-ink); color: var(--ti-paper); border-color: var(--ti-ink); }
+.ti-card { background: var(--ti-card); border: 1px solid var(--ti-line); padding: 22px; margin-bottom: 16px; }
+.ti-scroll { overflow-x: auto; }
+.ti table { width: 100%; border-collapse: collapse; margin-top: 14px; font: 14px Arial, sans-serif; }
+.ti th, .ti td { padding: 12px 8px; border-bottom: 1px solid var(--ti-line); text-align: left; }
+.ti th { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ti-muted); font-weight: 700; }
+.ti td a { color: var(--ti-ink); }
+.ti-ws th:not(:first-child), .ti-ws td:not(:first-child) { text-align: right; white-space: nowrap; }
+.ti-ws th:first-child, .ti-ws td:first-child { white-space: nowrap; }
+.ti-ws th:last-child, .ti-ws td:last-child { border-left: 1px solid var(--ti-line); font-weight: 700; background: var(--ti-total); }
+.ti-ws tfoot td { border-top: 2px solid var(--ti-ink); border-bottom: 0; font-weight: 700; background: var(--ti-total); }
+.ti-ws tfoot td:last-child { color: var(--ti-accent); }
+.ti-weeks th:nth-child(n+3), .ti-weeks td:nth-child(n+3), .ti-items th:nth-child(n+3), .ti-items td:nth-child(n+3) { text-align: right; white-space: nowrap; }
+.ti-muted { color: var(--ti-muted); font: 14px/1.5 Arial, sans-serif; }
+.ti-empty { margin: 18px 0 4px; }
+.ti-error { color: var(--ti-bad); font: 14px Arial, sans-serif; }
+.ti-foot { padding: 22px 0; color: var(--ti-muted); font: 12px/1.6 Arial, sans-serif; }
+/* The PIN */
+.ti-gate { max-width: 520px; }
+.ti-pin-card { text-align: center; }
+.ti-pin { display: flex; justify-content: center; gap: 14px; margin: 22px 0 8px; }
+.ti-pin span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ti-ink); }
+.ti-pin span.is-on { background: var(--ti-ink); }
+.ti-pin.is-bad span { border-color: var(--ti-bad); }
+.ti-pin-note { min-height: 20px; margin: 0 0 16px; color: var(--ti-muted); font: 13px Arial, sans-serif; }
+.ti-pin-note.is-bad { color: var(--ti-bad); }
+.ti-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 300px; margin: auto; }
+.ti-keypad button { font: 600 22px Arial, sans-serif; color: var(--ti-ink); background: var(--ti-paper); border: 1px solid var(--ti-line); border-radius: 12px; padding: 14px 0; cursor: pointer; }
+.ti-keypad button.is-muted { font-size: 14px; color: var(--ti-muted); }
+.ti-keypad button:active { background: var(--ti-line); }
+@media (max-width: 620px) {
+  .ti-shell { padding: 18px 16px; }
+  .ti-card { padding: 16px; }
+  .ti table { font-size: 13px; }
+  .ti th, .ti td { padding: 10px 4px; }
+}
