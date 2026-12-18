@@ -92,6 +92,7 @@ test('the report: categories by gross sales, week by week, best sellers first, S
     var o = await call(till, 'POST', '/api/pos/orders', { items: items, paymentMethod: 'cash', cashTendered: 10000 });
     await pool.query("UPDATE restaurant_orders SET created_at = $2::date + make_interval(hours => $4), source = $3, status = $5 WHERE id = $1",
       [o.id, day, source || 'manual', at === undefined ? 12 : at, voided ? 'voided' : 'completed']);
+    return o.id;
   }
   var span = topItems.weeksOf(4, 0, new Date());
   var w1 = span.weeks[0].from, w4 = span.weeks[3].to;
@@ -104,6 +105,8 @@ test('the report: categories by gross sales, week by week, best sellers first, S
   await sale([{ menuItemId: beer, qty: 3 }], w1, 'square', 2);
   await sale([{ menuItemId: beer, qty: 2 }], span.until, 'square', 2);
   await sale([{ menuItemId: beer, qty: 30 }], w4, 'square', 12, true);  // called off in Square
+  var open = await sale([{ menuItemId: beer, qty: 40 }], w4, 'square');  // a ticket still open (not paid)
+  await pool.query("UPDATE restaurant_orders SET square_state = 'OPEN' WHERE id = $1", [open]);
   await sale([{ menuItemId: beer, qty: 7 }], span.until);              // this week: not over yet
 
   var token = (await call(null, 'POST', '/api/pos/login', { pin: BOSS, app: 'reports' })).token;

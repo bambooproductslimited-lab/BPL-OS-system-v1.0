@@ -143,15 +143,15 @@ async function build(companyId, q) {
   // ticket when it was opened) by the Square account's clock, New York
   // time (config.reportTimeZone), not Ghana's: counted so, the Square sales
   // came out the same as Star Bar's and Bamboo Garden's Square pages to the
-  // cedi. A Square sale called off there is voided here
-  // (restaurantSquareImport) and left out.
+  // cedi. A Square ticket still open (not paid) is left out, as there; one
+  // called off is voided here (restaurantSquareImport) and left out too.
   var AT = "(o.created_at AT TIME ZONE '" + config().reportTimeZone.replace(/'/g, '') + "')";
   var rows = (await pool.query(
     'SELECT floor(extract(epoch FROM (' + AT + ' - $2::date)) / 604800)::int AS wk, m.category, ' +
     "  coalesce(i.menu_item_id::text, 'name:' || i.name) AS key, coalesce(m.name, i.name) AS name, " +
     '  sum(i.qty) AS qty, sum(' + GROSS + ') AS gross, sum(i.line_total) AS net ' +
     'FROM restaurant_order_items i JOIN restaurant_orders o ON o.id = i.order_id LEFT JOIN restaurant_menu_items m ON m.id = i.menu_item_id ' +
-    "WHERE o.company_id = $1 AND o.status = 'completed' " +
+    "WHERE o.company_id = $1 AND o.status = 'completed' AND (o.source <> 'square' OR o.square_state IS DISTINCT FROM 'OPEN') " +
     // (a day either side by Ghana's clock narrows the search)
     "  AND o.created_at >= $2::date - interval '1 day' AND o.created_at < $3::date + interval '1 day' AND " + AT + ' >= $2::date AND ' + AT + ' < $3::date ' +
     'GROUP BY 1, 2, 3, 4', [companyId, span.from, span.until])).rows;
