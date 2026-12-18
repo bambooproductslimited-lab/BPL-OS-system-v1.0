@@ -8,9 +8,10 @@ var { fail } = require('../utils/errors');
 // week, the change on the week before, the share given away in discounts,
 // and its best sellers ranked by gross sales.
 //
-// Only the till's own sales count: those rung up on Square and brought in
-// (restaurantSquareImport, source 'square') are on the Square page already,
-// and practice sales never reach a real session (db/mode.js). Gross sales
+// Every sale on the books counts: the till's own, and those rung up on
+// Square and brought in (restaurantSquareImport, source 'square'), so the
+// numbers carry on from the Square page's. Practice sales never reach a
+// real session (db/mode.js). Gross sales
 // are before discounts (as Square's), net is what was taken. Days are UTC,
 // which is Ghana time. The website is open like the Square page
 // (publicReport, for the restaurants in config.reportPublicCompanies); a
@@ -104,7 +105,7 @@ async function build(companyId, q) {
     "  coalesce(i.menu_item_id::text, 'name:' || i.name) AS key, coalesce(m.name, i.name) AS name, " +
     '  sum(i.qty) AS qty, sum(' + GROSS + ') AS gross, sum(i.line_total) AS net ' +
     'FROM restaurant_order_items i JOIN restaurant_orders o ON o.id = i.order_id LEFT JOIN restaurant_menu_items m ON m.id = i.menu_item_id ' +
-    "WHERE o.company_id = $1 AND o.status = 'completed' AND o.source <> 'square' AND o.created_at >= $2::date AND o.created_at < $3::date " +
+    "WHERE o.company_id = $1 AND o.status = 'completed' AND o.created_at >= $2::date AND o.created_at < $3::date " +
     'GROUP BY 1, 2, 3, 4', [companyId, span.from, span.until])).rows;
 
   var cats = {};

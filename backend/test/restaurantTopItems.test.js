@@ -2,8 +2,8 @@
 // website topitem2): a manager signs in with their PIN; a cashier cannot;
 // the sign-in reads the report and opens nothing on the till. The report
 // covers completed Thursday-to-Wednesday weeks, by menu category, with each
-// category's best sellers by gross sales; sales brought in from Square are
-// left out. Test data uses the ZQT company code.
+// category's best sellers by gross sales; sales brought in from Square
+// count too. Test data uses the ZQT company code.
 var test = require('node:test');
 var assert = require('node:assert/strict');
 var app = require('../src/app');
@@ -80,7 +80,7 @@ test('a manager signs in for the report; a cashier cannot, and the sign-in opens
   await call(s.token, 'POST', '/api/pos/logout', {});
 });
 
-test('the report: categories by gross sales, week by week, best sellers first, Square sales left out', async function () {
+test('the report: categories by gross sales, week by week, best sellers first, Square sales counted too', async function () {
   var till = (await call(null, 'POST', '/api/pos/login', { pin: BOSS })).token;
   await call(till, 'POST', '/api/pos/drawer/open', { startingCash: 0 });
   async function sale(items, day, source) {
@@ -91,21 +91,22 @@ test('the report: categories by gross sales, week by week, best sellers first, S
   var w1 = span.weeks[0].from, w4 = span.weeks[3].to;
   await sale([{ menuItemId: fish, qty: 2 }, { menuItemId: beer, qty: 5 }], w1);
   await sale([{ menuItemId: fish, qty: 1 }, { menuItemId: odd, qty: 1 }], w4);
-  await sale([{ menuItemId: beer, qty: 50 }], w4, 'square');           // on the Square page already
+  await sale([{ menuItemId: beer, qty: 50 }], w4, 'square');           // brought in from Square
   await sale([{ menuItemId: beer, qty: 7 }], span.until);              // this week: not over yet
 
   var token = (await call(null, 'POST', '/api/pos/login', { pin: BOSS, app: 'reports' })).token;
   var r = await call(token, 'GET', '/api/pos/top-items');
-  assert.deepEqual(r.categories.map(function (c) { return c.name; }), ['Zqt Kitchen', 'Zqt Bar', 'Uncategorized']);
-  var kitchen = r.categories[0], bar = r.categories[1];
+  assert.deepEqual(r.categories.map(function (c) { return c.name; }), ['Zqt Bar', 'Zqt Kitchen', 'Uncategorized']);
+  var kitchen = r.categories[1], bar = r.categories[0];
   assert.deepEqual(kitchen.weeks.map(function (w) { return w.gross; }), [200, 0, 0, 100]);
   assert.equal(kitchen.gross, 300);
   assert.deepEqual(kitchen.top, [{ rank: 1, name: 'Zqt grilled fish', qty: 3, gross: 300 }]);
-  assert.equal(bar.gross, 100, 'the Square sale and this week\'s are not counted');
+  assert.deepEqual(bar.weeks.map(function (w) { return w.gross; }), [100, 0, 0, 1000], 'the Square sale counts; this week\'s, not over, does not');
+  assert.deepEqual(bar.top, [{ rank: 1, name: 'Zqt beer', qty: 55, gross: 1100 }]);
   assert.equal(kitchen.weeks[0].discountPct, 0);
   assert.equal(kitchen.weeks[3].change, null, 'no change on a week with no sales');
-  assert.deepEqual(r.totals.map(function (w) { return w.gross; }), [300, 0, 0, 105]);
-  assert.equal(r.gross, 405);
+  assert.deepEqual(r.totals.map(function (w) { return w.gross; }), [300, 0, 0, 1105]);
+  assert.equal(r.gross, 1405);
 
   // A week further back: nothing.
   var before = await call(token, 'GET', '/api/pos/top-items?back=4');
@@ -128,8 +129,8 @@ test('the website reads it open, like the Square page, for the restaurants liste
   require('../src/config').reportPublicCompanies.push('ZQT');
   var r = await call(null, 'GET', '/api/pos/top-items/public/zqt');
   assert.equal(r.company.code, 'ZQT');
-  assert.deepEqual(r.categories.map(function (c) { return c.page; }), ['zqt-kitchen', 'zqt-bar', 'uncategorized']);
-  assert.deepEqual(r.sections, ['uncategorized', 'zqt-kitchen', 'zqt-bar']);
+  assert.deepEqual(r.categories.map(function (c) { return c.page; }), ['zqt-bar', 'zqt-kitchen', 'uncategorized']);
+  assert.deepEqual(r.sections, ['uncategorized', 'zqt-bar', 'zqt-kitchen']);
   assert.equal(r.categories[2].zh, '未分类');
   await assert.rejects(call(null, 'GET', '/api/pos/top-items/public/NOPE'), /no such report/);
 });
