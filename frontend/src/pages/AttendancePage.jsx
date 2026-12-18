@@ -1007,7 +1007,7 @@ export default function AttendancePage() {
 
       {syncOpen && (
         <div className="dialog-backdrop" onClick={() => setSyncOpen(false)}>
-          <div className="dialog employees-dialog" style={{ gridTemplateColumns: '1fr', maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>
+          <div className="dialog employees-dialog" style={{ gridTemplateColumns: 'minmax(0, 1fr)', maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>
             <h2 className="employees-dialog-title">{tr('Sync attendance from TimeStation')}</h2>
             <p className="dialog-body">
               {tr('Pulls clock in/out shifts for every employee linked to TimeStation (set via "Sync from TimeStation" on the Employees page) over the date range below. TimeStation wins for anyone it covers — this replaces any existing attendance record for those dates, including manual corrections. Employees not linked to TimeStation are untouched.')}
@@ -1115,7 +1115,7 @@ export default function AttendancePage() {
 
       {lateOpen && (
         <div className="dialog-backdrop" onClick={() => setLateOpen(false)}>
-          <div className="dialog employees-dialog" style={{ gridTemplateColumns: '1fr', maxWidth: 940 }} onClick={(e) => e.stopPropagation()}>
+          <div className="dialog employees-dialog" style={{ gridTemplateColumns: 'minmax(0, 1fr)', maxWidth: 940 }} onClick={(e) => e.stopPropagation()}>
             <h2 className="employees-dialog-title">{tr('Lateness')}</h2>
             <p className="dialog-body">
               {tr('Who arrived after their own shift start plus the grace period, over the range below. Anyone with no shift assigned is listed but kept out of the totals — there is no shift to measure them against, so their minutes are counted from the company-wide cutoff and mean nothing.')}
@@ -1241,10 +1241,10 @@ export default function AttendancePage() {
         const canSeePay = reportData && reportData.canViewPay;
         return (
           <div className="dialog-backdrop" onClick={() => setReportOpen(false)}>
-            <div className="dialog employees-dialog" style={{ gridTemplateColumns: '1fr', maxWidth: 900 }} onClick={(e) => e.stopPropagation()}>
+            <div className="dialog employees-dialog" style={{ gridTemplateColumns: 'minmax(0, 1fr)', maxWidth: 900 }} onClick={(e) => e.stopPropagation()}>
               <h2 className="employees-dialog-title">{tr('Attendance report')}</h2>
               <p className="dialog-body">
-                {tr('A TimeStation-style timesheet for the date range and company/department below, scoped to what you can already see — everyone in the picked scope if you have company-wide access, otherwise just your own record. One row per employee, one column per day, hours computed from clock in/out.')}
+                {tr('The hours each person worked, day by day, from their clock-in and clock-out times: one row per person, one column per day. Pick the dates and who to include. You see the people your role lets you see, or only yourself.')}
               </p>
               <div className="field">
                 <label>{tr('Period')}</label>
@@ -1299,7 +1299,7 @@ export default function AttendancePage() {
                     )}
                     {showDetailTable && (
                       <div className="itdevices-import-scroll">
-                        <table className="table itdevices-import-table">
+                        <table className="table itdevices-import-table" style={{ whiteSpace: 'nowrap' }}>
                           <thead>
                             <tr>
                               <th>{tr('Employee ID')}</th><th>{tr('Title')}</th><th>{tr('Employee')}</th><th>{tr('Department')}</th>

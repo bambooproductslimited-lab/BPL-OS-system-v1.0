@@ -150,6 +150,11 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 1px 3px rgba(31, 38, 80, .08), 0 36px 90px -28px rgba(31, 38, 80, .5);
 }
 :root[data-theme='glass'] .on-sheet { color: var(--on-ink); border-radius: 28px 28px 0 0; }
+/* A pop-up holds a form to read and fill in: frosted, yet nearly solid, so
+   a dark card behind it (the attendance ring, a green hero) does not show
+   through the words. */
+:root[data-theme='glass'] .dialog,
+:root[data-theme='glass'] .sb-sheet { background: var(--gl-sheen), rgba(255, 255, 255, .92); }
 /* Back from paying at the table, and "How was your visit?" on the receipt: frosted, over the menu. */
 :root[data-theme='glass'] .tp-done,
 :root[data-theme='glass'] .fbk {

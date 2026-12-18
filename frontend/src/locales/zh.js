@@ -2876,7 +2876,7 @@ export default {
   "A third option": "第三个方案",
   "a thirtieth of the month": "月租的三十分之一",
   "A till's own printer — on USB, Bluetooth, or built in like the iMin Swan 2's — is set up on that till: More → Printer.": "收银机自己的打印机（USB、蓝牙或像 iMin Swan 2 那样内置的）在该收银机上设置：更多 → 打印机。",
-  "A TimeStation-style timesheet for the date range and company/department below, scoped to what you can already see — everyone in the picked scope if you have company-wide access, otherwise just your own record. One row per employee, one column per day, hours computed from clock in/out.": "类似 TimeStation 的考勤表，涵盖下方所选的日期范围与公司/部门，并限定在您已有权限查看的范围内 — 若您拥有全公司权限，则显示所选范围内的所有人，否则仅显示您本人的记录。每位员工一行，每天一列，工时由上下班打卡时间计算得出。",
+  "The hours each person worked, day by day, from their clock-in and clock-out times: one row per person, one column per day. Pick the dates and who to include. You see the people your role lets you see, or only yourself.": "每人每天的工作时长，按上下班打卡时间计算：每人一行，每天一列。选择日期和要包括的人员。您只能看到您的角色允许查看的人员，或只能看到自己。",
   "a tip of {amount}": "小费 {amount}",
   "A tone for each new ticket": "每张新单响一声",
   "A tool or piece of equipment going out with someone, with the day it should come back, and coming back in, with the condition it came back in.": "工具或设备由某人借出（记录应归还日期），以及归还入库（记录归还时的状况）。",
