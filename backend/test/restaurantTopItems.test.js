@@ -127,6 +127,9 @@ test('categories are named as on the Square page', function () {
   assert.equal(n('吧台 Bar', 'BGN').page, 'bar');
   assert.equal(n('中式 Chinese Ktn', 'SBR').page, 'chinese');
   assert.deepEqual(n('越南 Vietnam Ktn'), { raw: '越南 Vietnam Ktn', page: 'vietnam-kitchen', en: 'Vietnam Kitchen', zh: '越南' });
+  // The live system's codes stand for the same restaurants ('SB' is Star Bar).
+  var c = topItems.canonOf;
+  assert.deepEqual([c('SB'), c('SBR'), c('BG1'), c('BGN'), c('XX', 'Bamboo Garden'), c('ZQT')], ['SBR', 'SBR', 'BGN', 'BGN', 'BGN', 'ZQT']);
 });
 
 test('the website reads it open, like the Square page, for the restaurants listed only', async function () {

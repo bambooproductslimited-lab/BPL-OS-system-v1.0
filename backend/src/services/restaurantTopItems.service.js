@@ -98,11 +98,32 @@ async function report(token, q) {
 // the Square page — only for the restaurants listed in
 // config.reportPublicCompanies.
 async function publicReport(code, q) {
-  code = String(code || '').toUpperCase();
-  if (require('../config').reportPublicCompanies.indexOf(code) < 0) fail('notfound', 'There is no such report.');
-  var co = (await pool.query('SELECT id FROM companies WHERE code = $1', [code])).rows[0];
+  var t = trackedOf(code);
+  var canon = t ? t.code : String(code || '').trim().toUpperCase();
+  var open = require('../config').reportPublicCompanies;
+  if (open.indexOf(canon) < 0 && open.indexOf(String(code || '').trim().toUpperCase()) < 0) fail('notfound', 'There is no such report.');
+  var codes = t ? t.codes : [canon];
+  var rows = (await pool.query('SELECT id, code FROM companies WHERE upper(code) = ANY($1::text[])' + (t && t.name ? ' OR name ~* $2' : ''),
+    t && t.name ? [codes, t.name.source] : [codes])).rows;
+  // The code asked for first, then its aliases, then a match by name.
+  var rank = function (r) { var i = codes.indexOf(String(r.code).toUpperCase()); return i < 0 ? codes.length : i; };
+  var co = rows.sort(function (x, y) { return rank(x) - rank(y); })[0];
   if (!co) fail('notfound', 'There is no such report.');
   return build(co.id, q);
+}
+
+// The restaurant's codes and name as the marketing tracker knows them
+// (Star Bar Restaurant is 'SB' on the live system, 'SBR' in the demo data).
+function trackedOf(code, name) {
+  var want = String(code || '').trim().toUpperCase();
+  var all = require('./marketingChannels').TRACKED;
+  return all.find(function (x) { return x.codes.indexOf(want) >= 0; }) ||
+    (name ? all.find(function (x) { return x.name && x.name.test(name); }) : null) || null;
+}
+// The code the Square page's names and order are kept under (SBR, BGN).
+function canonOf(code, name) {
+  var t = trackedOf(code, name);
+  return t ? t.code : String(code || '').toUpperCase();
 }
 
 async function build(companyId, q) {
@@ -112,6 +133,7 @@ async function build(companyId, q) {
   var span = weeksOf(count, back, new Date());
 
   var co = (await pool.query('SELECT name, code FROM companies WHERE id = $1', [companyId])).rows[0] || {};
+  var canon = canonOf(co.code, co.name);
   var GROSS = 'coalesce(i.gross, greatest(i.line_total, i.unit_price * i.qty))';
   var rows = (await pool.query(
     'SELECT floor(extract(epoch FROM (o.created_at - $2::date)) / 604800)::int AS wk, m.category, ' +
@@ -126,7 +148,7 @@ async function build(companyId, q) {
   rows.forEach(function (r) {
     var w = Number(r.wk);
     if (w < 0 || w >= count) return;
-    var n = nameOf(r.category, co.code), name = n.page;
+    var n = nameOf(r.category, canon), name = n.page;
     var c = cats[name] || (cats[name] = { name: n.raw, page: n.page, en: n.en, zh: n.zh, weeks: span.weeks.map(function () { return { gross: 0, net: 0, qty: 0 }; }), items: {} });
     var gross = Number(r.gross), net = Number(r.net), qty = Number(r.qty);
     c.weeks[w].gross += gross; c.weeks[w].net += net; c.weeks[w].qty += qty;
@@ -156,7 +178,7 @@ async function build(companyId, q) {
     };
   }).sort(function (a, b) { return b.gross - a.gross || a.name.localeCompare(b.name); });
   // The sections in the Square page's order (the worksheet above stays by sales).
-  var order = ORDERS[co.code] || ORDERS.SBR;
+  var order = ORDERS[canon] || ORDERS.SBR;
   var rank = function (c) { var i = order.indexOf(c.page); return i < 0 ? order.length : i; };
   var sections = categories.slice().sort(function (a, b) { return rank(a) - rank(b); }).map(function (c) { return c.page; });
 
@@ -170,4 +192,4 @@ async function build(companyId, q) {
   };
 }
 
-module.exports = { report: report, publicReport: publicReport, weeksOf: weeksOf, nameOf: nameOf };
+module.exports = { report: report, publicReport: publicReport, weeksOf: weeksOf, nameOf: nameOf, canonOf: canonOf };
