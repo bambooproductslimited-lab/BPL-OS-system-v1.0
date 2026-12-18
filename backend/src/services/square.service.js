@@ -132,11 +132,15 @@ function createClient(creds) {
   // `since` on — so a long history can be saved a page at a time instead of
   // held in memory at once, and a later import can pick up where the last
   // one stopped. Returns { orders, cursor } (no cursor on the last page).
+  // opts.changed: `since` is when Square last changed the order (so a sale
+  // paid, added to or called off since then comes again), and CANCELED
+  // orders come too, for the import to void its copy.
   async function searchOrdersPage(locationIds, opts) {
     opts = opts || {};
-    var filter = { state_filter: { states: ['OPEN', 'COMPLETED'] } };
-    if (opts.since) filter.date_time_filter = { created_at: { start_at: new Date(opts.since).toISOString() } };
-    var body = { location_ids: locationIds, limit: opts.limit || 200, query: { filter: filter, sort: { sort_field: 'CREATED_AT', sort_order: 'ASC' } } };
+    var field = opts.changed ? 'updated_at' : 'created_at';
+    var filter = { state_filter: { states: opts.changed ? ['OPEN', 'COMPLETED', 'CANCELED'] : ['OPEN', 'COMPLETED'] } };
+    if (opts.since) { filter.date_time_filter = {}; filter.date_time_filter[field] = { start_at: new Date(opts.since).toISOString() }; }
+    var body = { location_ids: locationIds, limit: opts.limit || 200, query: { filter: filter, sort: { sort_field: field.toUpperCase(), sort_order: 'ASC' } } };
     if (opts.cursor) body.cursor = opts.cursor;
     var data = await squareRequest('POST', '/v2/orders/search', body);
     return { orders: data.orders || [], cursor: data.cursor || null };

@@ -336,8 +336,16 @@ async function upsertOrder(ctx, company, order, cashierId, menuItemIdByVariation
   // COMPLETED one; restaurant_orders' status column only ever distinguishes
   // completed from voided, and Square voids/cancellations are excluded
   // upstream (square.service.js's searchAllOrders never returns CANCELED).
-  var status = 'completed';
+  // A sale called off in Square (CANCELED) voids the copy saved while it
+  // was open; one never saved is left out. Square's reports count a sale
+  // once it is paid (COMPLETED), on the day it was paid (closed_at): kept
+  // as square_state and paid_at for the top items report.
+  var state = String(order.state || 'COMPLETED').toUpperCase();
+  var status = state === 'CANCELED' ? 'voided' : 'completed';
   var createdAt = order.created_at || new Date().toISOString();
+  var paidAt = state === 'COMPLETED' ? (order.closed_at || order.updated_at || createdAt) : null;
+  var changedAt = order.updated_at || createdAt;
+  if (state === 'CANCELED' && !(await pool.query('SELECT 1 FROM restaurant_orders WHERE external_id = $1', [order.id])).rows[0]) return null;
   var paymentMethod = orderPaymentMethod(order);
   var meta = orderMeta(order);
 
@@ -345,15 +353,16 @@ async function upsertOrder(ctx, company, order, cashierId, menuItemIdByVariation
     // A guest set on the sale before (in the OS, or by the guest CRM) stays.
     var res = await client.query(
       "INSERT INTO restaurant_orders (company_id, order_no, cashier_id, subtotal, total, payment_method, status, created_at, external_id, source, " +
-      "  source_name, fulfillment, customer_name, customer_phone, square_customer_id, ticket_name, guest_id) " +
-      "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'square',$10,$11,$12,$13,$14,$15,$16) " +
+      "  source_name, fulfillment, customer_name, customer_phone, square_customer_id, ticket_name, guest_id, square_state, paid_at, square_updated_at) " +
+      "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'square',$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) " +
       "ON CONFLICT (external_id) WHERE external_id IS NOT NULL DO UPDATE SET " +
+      "status = EXCLUDED.status, square_state = EXCLUDED.square_state, paid_at = EXCLUDED.paid_at, square_updated_at = EXCLUDED.square_updated_at, " +
       "subtotal = EXCLUDED.subtotal, total = EXCLUDED.total, payment_method = EXCLUDED.payment_method, created_at = EXCLUDED.created_at, " +
       "source_name = EXCLUDED.source_name, fulfillment = EXCLUDED.fulfillment, customer_name = EXCLUDED.customer_name, customer_phone = EXCLUDED.customer_phone, " +
       "square_customer_id = EXCLUDED.square_customer_id, ticket_name = EXCLUDED.ticket_name, guest_id = COALESCE(restaurant_orders.guest_id, EXCLUDED.guest_id) " +
       "RETURNING id",
       [company.id, orderNo, cashierId, subtotal, total, paymentMethod, status, createdAt, order.id,
-        meta.sourceName, meta.fulfillment, meta.customerName, meta.customerPhone, meta.squareCustomerId, meta.ticketName, guestId || null]
+        meta.sourceName, meta.fulfillment, meta.customerName, meta.customerPhone, meta.squareCustomerId, meta.ticketName, guestId || null, state, paidAt, changedAt]
     );
     var orderId = res.rows[0].id;
     await client.query('DELETE FROM restaurant_order_items WHERE order_id = $1', [orderId]);
@@ -598,12 +607,16 @@ async function runJob(ctx, jobId, company, creds, client, full) {
       if (it % 100 === 99) await save('menu');
     }
 
-    // Where to start: from the last Square order already saved (less a day),
-    // unless a full re-import was asked for.
+    // Where to start: from when Square last changed a sale already saved
+    // (less a day), so sales paid, added to or called off since come again,
+    // unless a full re-import was asked for — or sales saved before Square's
+    // state was kept (migration 0250) are still without it: then all of
+    // them, once, to fill it in.
     var since = null;
     if (!full) {
-      var lastSaved = (await pool.query("SELECT max(created_at) AS at FROM restaurant_orders WHERE company_id = $1 AND source = 'square'", [company.id])).rows[0].at;
-      if (lastSaved) since = new Date(new Date(lastSaved).getTime() - 86400000);
+      var last = (await pool.query(
+        "SELECT max(square_updated_at) AS at, bool_or(square_updated_at IS NULL) AS old FROM restaurant_orders WHERE company_id = $1 AND source = 'square'", [company.id])).rows[0];
+      if (last.at && !last.old) since = new Date(new Date(last.at).getTime() - 86400000);
     }
     await pool.query('UPDATE restaurant_import_jobs SET orders_since = $2 WHERE id = $1', [jobId, since]);
     await save('orders');
@@ -621,14 +634,13 @@ async function runJob(ctx, jobId, company, creds, client, full) {
 
     var cursor = null;
     do {
-      var page = await client.searchOrdersPage(locationIds, { cursor: cursor, since: since });
+      var page = await client.searchOrdersPage(locationIds, { cursor: cursor, since: since, changed: true });
       for (var oi = 0; oi < page.orders.length; oi++) {
         var order = page.orders[oi];
         try {
-          var guestId = await guestForOrder(company, orderMeta(order), customers, guestCache);
-          await upsertOrder(ctx, company, order, cashierId, menuItemIdByVariation, variationRowIdByVariation, true, guestId);
-          counts.ordersImported++;
-          if (order.created_at) counts.lastOrderAt = order.created_at;
+          var guestId = order.state === 'CANCELED' ? null : await guestForOrder(company, orderMeta(order), customers, guestCache);
+          if (await upsertOrder(ctx, company, order, cashierId, menuItemIdByVariation, variationRowIdByVariation, true, guestId)) counts.ordersImported++;
+          if (order.created_at && !(counts.lastOrderAt && counts.lastOrderAt > order.created_at)) counts.lastOrderAt = order.created_at;
         } catch (e) {
           counts.ordersSkipped++;
           keepError({ type: 'order', externalId: order.id, message: e.message });

@@ -30,9 +30,11 @@ function fakeClient(opts) {
     searchOrdersPage: async function (locs, o) {
       if (opts.fail) throw new Error('Square API error on POST /v2/orders/search: zqi test outage');
       seen.push(o.since ? new Date(o.since).toISOString() : null);
-      var list = ORDERS.filter(function (x) { return !o.since || new Date(x.created_at) >= new Date(o.since); });
-      var at = o.cursor ? Number(o.cursor) : 0;
-      return { orders: list.slice(at, at + 2), cursor: at + 2 < list.length ? String(at + 2) : null };
+      var at = function (x) { return new Date(o.changed ? x.updated_at || x.created_at : x.created_at); };
+      var list = ORDERS.filter(function (x) { return (!o.since || at(x) >= new Date(o.since)) && (o.changed || x.state !== 'CANCELED'); })
+        .sort(function (a, b) { return at(a) - at(b); });
+      var from = o.cursor ? Number(o.cursor) : 0;
+      return { orders: list.slice(from, from + 2), cursor: from + 2 < list.length ? String(from + 2) : null };
     }
   };
 }
@@ -87,6 +89,33 @@ test('runs page by page, then only fetches from the last saved order, and a full
   assert.equal(job.fullImport, true);
   assert.equal(job.orders.imported, 5);
   assert.equal(await savedOrders(), 5);
+});
+
+test('a sale changed in Square since it was saved comes again: paid, added to, or called off', async function () {
+  imp.setClientFactoryForTests(function () { return fakeClient(); });
+  function line(n) { return { name: 'Zqi jollof', quantity: String(n), catalog_object_id: 'ZQI-VAR-1', base_price_money: { amount: 1000 }, total_money: { amount: n * 1000 } }; }
+  ORDERS.push({ id: 'ZQI-TAB', state: 'OPEN', created_at: '2021-03-05T20:00:00Z', updated_at: '2021-03-05T20:00:00Z', total_money: { amount: 1000 }, line_items: [line(1)] });
+  ORDERS.push({ id: 'ZQI-GONE', state: 'OPEN', created_at: '2021-03-05T21:00:00Z', updated_at: '2021-03-05T21:00:00Z', total_money: { amount: 2000 }, line_items: [line(2)] });
+  await imp.startImport(kelvin, company.id, { wait: true });
+  var row = async function (id) {
+    return (await pool.query("SELECT o.status, o.square_state, o.paid_at, (SELECT sum(qty)::int FROM restaurant_order_items WHERE order_id = o.id) AS qty FROM restaurant_orders o WHERE external_id = $1", [id])).rows[0];
+  };
+  assert.deepEqual(await row('ZQI-TAB'), { status: 'completed', square_state: 'OPEN', paid_at: null, qty: 1 });
+
+  // Days later: the tab got a second plate and was paid; the other was called off.
+  ORDERS[ORDERS.length - 2] = { id: 'ZQI-TAB', state: 'COMPLETED', created_at: '2021-03-05T20:00:00Z', updated_at: '2021-03-09T01:00:00Z', closed_at: '2021-03-09T01:00:00Z', total_money: { amount: 2000 }, line_items: [line(2)] };
+  ORDERS[ORDERS.length - 1] = { id: 'ZQI-GONE', state: 'CANCELED', created_at: '2021-03-05T21:00:00Z', updated_at: '2021-03-09T02:00:00Z', total_money: { amount: 2000 }, line_items: [line(2)] };
+  ORDERS.push({ id: 'ZQI-NEVER', state: 'CANCELED', created_at: '2021-03-09T03:00:00Z', updated_at: '2021-03-09T03:00:00Z', total_money: { amount: 1000 }, line_items: [line(1)] });
+  seen.length = 0;
+  await imp.startImport(kelvin, company.id, { wait: true });
+  assert.equal(seen[0], '2021-03-04T21:00:00.000Z', 'from a day before Square last changed a saved sale');
+  var tab = await row('ZQI-TAB');
+  assert.equal(tab.square_state, 'COMPLETED');
+  assert.equal(new Date(tab.paid_at).toISOString(), '2021-03-09T01:00:00.000Z');
+  assert.equal(tab.qty, 2);
+  assert.equal((await row('ZQI-GONE')).status, 'voided');
+  assert.equal(await row('ZQI-NEVER'), undefined, 'a sale called off before it was ever saved is left out');
+  ORDERS.splice(5);
 });
 
 test('one import at a time; a stopped job shows as interrupted; failures are recorded', async function () {

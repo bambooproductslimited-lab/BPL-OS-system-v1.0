@@ -83,15 +83,23 @@ test('a manager signs in for the report; a cashier cannot, and the sign-in opens
 test('the report: categories by gross sales, week by week, best sellers first, Square sales counted too', async function () {
   var till = (await call(null, 'POST', '/api/pos/login', { pin: BOSS })).token;
   await call(till, 'POST', '/api/pos/drawer/open', { startingCash: 0 });
-  async function sale(items, day, source) {
+  // sq: a Square sale as Square has it — { state, paid: the day it was paid } (paid at noon).
+  async function sale(items, day, source, sq) {
     var o = await call(till, 'POST', '/api/pos/orders', { items: items, paymentMethod: 'cash', cashTendered: 10000 });
     await pool.query('UPDATE restaurant_orders SET created_at = $2::date + interval \'12 hours\', source = $3 WHERE id = $1', [o.id, day, source || 'manual']);
+    if (sq) await pool.query("UPDATE restaurant_orders SET square_state = $2, paid_at = $3::date + interval '12 hours' WHERE id = $1", [o.id, sq.state, sq.paid || null]);
   }
+  function dayBefore(d) { return new Date(new Date(d + 'T00:00:00Z').getTime() - 86400000).toISOString().slice(0, 10); }
   var span = topItems.weeksOf(4, 0, new Date());
   var w1 = span.weeks[0].from, w4 = span.weeks[3].to;
   await sale([{ menuItemId: fish, qty: 2 }, { menuItemId: beer, qty: 5 }], w1);
   await sale([{ menuItemId: fish, qty: 1 }, { menuItemId: odd, qty: 1 }], w4);
   await sale([{ menuItemId: beer, qty: 50 }], w4, 'square');           // brought in from Square
+  // As Square counts: opened the week before, paid in week 1 — week 1;
+  await sale([{ menuItemId: beer, qty: 2 }], dayBefore(w1), 'square', { state: 'COMPLETED', paid: w1 });
+  // still open (not paid), or paid only this week — not at all.
+  await sale([{ menuItemId: beer, qty: 30 }], w4, 'square', { state: 'OPEN' });
+  await sale([{ menuItemId: beer, qty: 9 }], w4, 'square', { state: 'COMPLETED', paid: span.until });
   await sale([{ menuItemId: beer, qty: 7 }], span.until);              // this week: not over yet
 
   var token = (await call(null, 'POST', '/api/pos/login', { pin: BOSS, app: 'reports' })).token;
@@ -101,12 +109,12 @@ test('the report: categories by gross sales, week by week, best sellers first, S
   assert.deepEqual(kitchen.weeks.map(function (w) { return w.gross; }), [200, 0, 0, 100]);
   assert.equal(kitchen.gross, 300);
   assert.deepEqual(kitchen.top, [{ rank: 1, name: 'Zqt grilled fish', qty: 3, gross: 300 }]);
-  assert.deepEqual(bar.weeks.map(function (w) { return w.gross; }), [100, 0, 0, 1000], 'the Square sale counts; this week\'s, not over, does not');
-  assert.deepEqual(bar.top, [{ rank: 1, name: 'Zqt beer', qty: 55, gross: 1100 }]);
+  assert.deepEqual(bar.weeks.map(function (w) { return w.gross; }), [140, 0, 0, 1000], 'the Square sales count when paid; this week\'s, not over, does not');
+  assert.deepEqual(bar.top, [{ rank: 1, name: 'Zqt beer', qty: 57, gross: 1140 }]);
   assert.equal(kitchen.weeks[0].discountPct, 0);
   assert.equal(kitchen.weeks[3].change, null, 'no change on a week with no sales');
-  assert.deepEqual(r.totals.map(function (w) { return w.gross; }), [300, 0, 0, 1105]);
-  assert.equal(r.gross, 1405);
+  assert.deepEqual(r.totals.map(function (w) { return w.gross; }), [340, 0, 0, 1105]);
+  assert.equal(r.gross, 1445);
 
   // A week further back: nothing.
   var before = await call(token, 'GET', '/api/pos/top-items?back=4');
