@@ -12,13 +12,49 @@ var { fail } = require('../utils/errors');
 // (restaurantSquareImport, source 'square') are on the Square page already,
 // and practice sales never reach a real session (db/mode.js). Gross sales
 // are before discounts (as Square's), net is what was taken. Days are UTC,
-// which is Ghana time. A manager of the restaurant signs in for it with
-// their PIN (app 'reports', restaurantPos.service.js).
+// which is Ghana time. The website is open like the Square page
+// (publicReport, for the restaurants in config.reportPublicCompanies); a
+// manager's PIN sign-in (app 'reports', restaurantPos.service.js) reads it
+// too (report).
+//
+// Categories are named as on the Square page: the till's menu categories
+// came from Square ("吧台 Bar", "中式 Chinese Ktn"…), shown there as an
+// English and a Chinese name ("Bar" / "吧台"), each with its own page
+// (bar.html), in Square's order; dishes in no category are "Uncategorized".
 
 var DAY = 86400000;
 var WEEK_STARTS = 4; // Thursday
 var UNCATEGORIZED = 'Uncategorized';
 var TOP = 20;
+
+// The till's category → [page, English, Chinese], as on the Square page.
+var NAMES = {
+  'featured dish': ['featured-dish', 'Featured Dish', '特色菜'],
+  '中式 chinese ktn': ['chinese', 'Chinese Kitchen', '中式厨房'],
+  '吧台 bar': ['bar', 'Bar', '吧台'],
+  '广东 chinese ktn': ['guangdong-chinese', 'Guangdong Kitchen', '广东厨房'],
+  '日式 japanese ktn': ['japanese', 'Japanese Kitchen', '日式厨房'],
+  '早餐师傅 breakfast': ['breakfast', 'Breakfast', '早餐'],
+  '服务 service': ['service', 'Service', '服务'],
+  '泰式 thai ktn': ['thai', 'Thai Kitchen', '泰式厨房'],
+  '烧烤类 bbq': ['bbq', 'BBQ', '烧烤'],
+  '韩式 korean ktn': ['korean', 'Korean Kitchen', '韩式厨房'],
+  '热菜类 hot dish': ['hot-dish', 'Hot Dish', '热菜'],
+  '广东快餐': ['guangdong-fast-food', 'Guangdong Fast Food', '广东快餐']
+};
+var NONE = ['uncategorized', UNCATEGORIZED, '未分类'];
+// The Square page's order of its sections; any other category after them.
+var ORDER = ['featured-dish', 'uncategorized', 'chinese', 'bar', 'guangdong-chinese', 'japanese', 'breakfast', 'service', 'thai', 'bbq'];
+function nameOf(category) {
+  var raw = category ? String(category).replace(/\s+/g, ' ').trim() : '';
+  if (!raw || raw.toLowerCase() === 'general' || raw.toLowerCase() === 'uncategorized') return { raw: UNCATEGORIZED, page: NONE[0], en: NONE[1], zh: NONE[2] };
+  var known = NAMES[raw.toLowerCase()];
+  if (known) return { raw: raw, page: known[0], en: known[1], zh: known[2] };
+  var zh = (raw.match(/[\u3000-\u9fff\uf900-\ufaff]+/g) || []).join('');
+  var en = raw.replace(/[\u3000-\u9fff\uf900-\ufaff]+/g, ' ').replace(/\bKtn\b/i, 'Kitchen').replace(/\s+/g, ' ').trim();
+  var page = en.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'category-' + Buffer.from(raw).toString('hex').slice(0, 12);
+  return { raw: raw, page: page, en: en || raw, zh: zh || en || raw };
+}
 
 function num(v) { return Math.round(Number(v || 0) * 100) / 100; }
 function dayOf(ms) { return new Date(ms).toISOString().slice(0, 10); }
@@ -38,15 +74,30 @@ function weeksOf(count, back, now) {
 }
 
 async function report(token, q) {
-  q = q || {};
   var session = require('./restaurantPos.service').verifyPosToken(token);
   var access = require('./restaurantTillAccess.service');
   if (!(await access.allowedHere(session.posCompanyId, session.posEmployeeId, 'settings'))) fail('forbidden', 'Only a manager of this restaurant opens the reports.');
+  return build(session.posCompanyId, q);
+}
+
+// The website's report, by the restaurant's code (SBR), open to anyone like
+// the Square page — only for the restaurants listed in
+// config.reportPublicCompanies.
+async function publicReport(code, q) {
+  code = String(code || '').toUpperCase();
+  if (require('../config').reportPublicCompanies.indexOf(code) < 0) fail('notfound', 'There is no such report.');
+  var co = (await pool.query('SELECT id FROM companies WHERE code = $1', [code])).rows[0];
+  if (!co) fail('notfound', 'There is no such report.');
+  return build(co.id, q);
+}
+
+async function build(companyId, q) {
+  q = q || {};
   var count = Math.min(Math.max(parseInt(q.weeks, 10) || 4, 1), 12);
   var back = Math.min(Math.max(parseInt(q.back, 10) || 0, 0), 104);
   var span = weeksOf(count, back, new Date());
 
-  var co = (await pool.query('SELECT name, code FROM companies WHERE id = $1', [session.posCompanyId])).rows[0] || {};
+  var co = (await pool.query('SELECT name, code FROM companies WHERE id = $1', [companyId])).rows[0] || {};
   var GROSS = 'coalesce(i.gross, greatest(i.line_total, i.unit_price * i.qty))';
   var rows = (await pool.query(
     'SELECT floor(extract(epoch FROM (o.created_at - $2::date)) / 604800)::int AS wk, m.category, ' +
@@ -54,15 +105,15 @@ async function report(token, q) {
     '  sum(i.qty) AS qty, sum(' + GROSS + ') AS gross, sum(i.line_total) AS net ' +
     'FROM restaurant_order_items i JOIN restaurant_orders o ON o.id = i.order_id LEFT JOIN restaurant_menu_items m ON m.id = i.menu_item_id ' +
     "WHERE o.company_id = $1 AND o.status = 'completed' AND o.source <> 'square' AND o.created_at >= $2::date AND o.created_at < $3::date " +
-    'GROUP BY 1, 2, 3, 4', [session.posCompanyId, span.from, span.until])).rows;
+    'GROUP BY 1, 2, 3, 4', [companyId, span.from, span.until])).rows;
 
   var cats = {};
   var totals = span.weeks.map(function () { return { gross: 0, net: 0, qty: 0 }; });
   rows.forEach(function (r) {
     var w = Number(r.wk);
     if (w < 0 || w >= count) return;
-    var name = r.category && String(r.category).trim() ? String(r.category).trim() : UNCATEGORIZED;
-    var c = cats[name] || (cats[name] = { name: name, weeks: span.weeks.map(function () { return { gross: 0, net: 0, qty: 0 }; }), items: {} });
+    var n = nameOf(r.category), name = n.page;
+    var c = cats[name] || (cats[name] = { name: n.raw, page: n.page, en: n.en, zh: n.zh, weeks: span.weeks.map(function () { return { gross: 0, net: 0, qty: 0 }; }), items: {} });
     var gross = Number(r.gross), net = Number(r.net), qty = Number(r.qty);
     c.weeks[w].gross += gross; c.weeks[w].net += net; c.weeks[w].qty += qty;
     totals[w].gross += gross; totals[w].net += net; totals[w].qty += qty;
@@ -84,21 +135,24 @@ async function report(token, q) {
       .sort(function (a, b) { return b.gross - a.gross || b.qty - a.qty || a.name.localeCompare(b.name); });
     var gross = c.weeks.reduce(function (s, x) { return s + x.gross; }, 0);
     return {
-      name: c.name,
+      name: c.name, page: c.page, en: c.en, zh: c.zh,
       weeks: c.weeks.map(function (x, i) { return week(x, i ? c.weeks[i - 1] : null); }),
       gross: num(gross), distinct: items.length,
       top: items.slice(0, TOP).map(function (it, i) { return { rank: i + 1, name: it.name, qty: it.qty, gross: it.gross }; })
     };
   }).sort(function (a, b) { return b.gross - a.gross || a.name.localeCompare(b.name); });
+  // The sections in the Square page's order (the worksheet above stays by sales).
+  var rank = function (c) { var i = ORDER.indexOf(c.page); return i < 0 ? ORDER.length : i; };
+  var sections = categories.slice().sort(function (a, b) { return rank(a) - rank(b); }).map(function (c) { return c.page; });
 
   return {
     company: { name: co.name || '', code: co.code || '' },
     from: span.from, to: span.weeks[span.weeks.length - 1].to, weeks: span.weeks, back: back,
-    categories: categories,
+    categories: categories, sections: sections,
     totals: totals.map(function (x, i) { return week(x, i ? totals[i - 1] : null); }),
     gross: num(totals.reduce(function (s, x) { return s + x.gross; }, 0)),
     generatedAt: new Date().toISOString()
   };
 }
 
-module.exports = { report: report, weeksOf: weeksOf };
+module.exports = { report: report, publicReport: publicReport, weeksOf: weeksOf, nameOf: nameOf };

@@ -68,7 +68,8 @@ const SITES = {
     name: BRAND.name + ' Top Items', shortName: 'Top Items',
     description: 'Top items from the till: sales by menu category, week by week, for the managers.',
     files: ICONS,
-    env: {}
+    env: { VITE_REPORT_COMPANY: BRAND.company },
+    pages: true // its sections at their own addresses (bar.html), as on the Square page
   },
   online: {
     name: BRAND.name + ' · Order online', shortName: BRAND.name,
@@ -143,7 +144,7 @@ DirectoryIndex index.html
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
-  RewriteCond %{REQUEST_FILENAME} !-f
+${conf.pages ? '  RewriteCond %{REQUEST_FILENAME} !-f\n  RewriteRule ^[A-Za-z0-9-]+\\.html$ /index.html [L]\n' : ''}  RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{REQUEST_URI} !\\.[A-Za-z0-9]+$
   RewriteRule . /index.html [L]

@@ -112,3 +112,24 @@ test('the report: categories by gross sales, week by week, best sellers first, S
   assert.equal(before.categories.length, 0);
   assert.equal(before.weeks[3].to < r.weeks[0].from, true);
 });
+
+test('categories are named as on the Square page', function () {
+  var n = topItems.nameOf;
+  assert.deepEqual(n('吧台 Bar'), { raw: '吧台 Bar', page: 'bar', en: 'Bar', zh: '吧台' });
+  assert.deepEqual(n('中式 Chinese Ktn'), { raw: '中式 Chinese Ktn', page: 'chinese', en: 'Chinese Kitchen', zh: '中式厨房' });
+  assert.equal(n('广东 Chinese Ktn').page, 'guangdong-chinese');
+  assert.equal(n('Featured Dish').zh, '特色菜');
+  assert.deepEqual([n(null).page, n('').page, n('General').page], ['uncategorized', 'uncategorized', 'uncategorized']);
+  assert.deepEqual(n('越南 Vietnam Ktn'), { raw: '越南 Vietnam Ktn', page: 'vietnam-kitchen', en: 'Vietnam Kitchen', zh: '越南' });
+});
+
+test('the website reads it open, like the Square page, for the restaurants listed only', async function () {
+  await assert.rejects(call(null, 'GET', '/api/pos/top-items/public/ZQT'), /no such report/);
+  require('../src/config').reportPublicCompanies.push('ZQT');
+  var r = await call(null, 'GET', '/api/pos/top-items/public/zqt');
+  assert.equal(r.company.code, 'ZQT');
+  assert.deepEqual(r.categories.map(function (c) { return c.page; }), ['zqt-kitchen', 'zqt-bar', 'uncategorized']);
+  assert.deepEqual(r.sections, ['uncategorized', 'zqt-kitchen', 'zqt-bar']);
+  assert.equal(r.categories[2].zh, '未分类');
+  await assert.rejects(call(null, 'GET', '/api/pos/top-items/public/NOPE'), /no such report/);
+});

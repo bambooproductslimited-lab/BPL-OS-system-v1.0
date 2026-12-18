@@ -86,6 +86,10 @@ module.exports = {
   // till. REPORT_SITE_ORIGINS replaces the list.
   reportSiteOrigins: (process.env.REPORT_SITE_ORIGINS || 'https://topitem2.starbartema.com,https://topitem2.bamboogarden.biz')
     .split(',').map(function (s) { return s.trim().replace(/\/+$/, ''); }).filter(Boolean),
+  // The restaurants whose top items report the website shows to anyone with
+  // its address, as the Square one is (restaurantTopItems publicReport):
+  // their company codes. REPORT_PUBLIC_COMPANIES replaces the list.
+  reportPublicCompanies: (process.env.REPORT_PUBLIC_COMPANIES || 'SBR,BGN').split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean),
   // The sales team's own app (frontend: npm run build:sales): Sales &
   // CRM alone, signed in with the person's OS account. It calls the OS's API
   // like the OS does (its account's permissions apply); links in emails and

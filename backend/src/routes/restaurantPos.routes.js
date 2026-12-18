@@ -313,6 +313,10 @@ router.get('/kds', posAuth, async function (req, res, next) {
 router.get('/top-items', posAuth, async function (req, res, next) {
   try { res.json(await require('../services/restaurantTopItems.service').report(req.posToken, req.query)); } catch (e) { next(e); }
 });
+// The same, open like the Square page, by the restaurant's code (SBR).
+router.get('/top-items/public/:code', async function (req, res, next) {
+  try { res.json(await require('../services/restaurantTopItems.service').publicReport(req.params.code, req.query)); } catch (e) { next(e); }
+});
 // The kitchen screen's reports (restaurantTicketTimes.service.js kdsReport).
 router.get('/kds/reports', posAuth, async function (req, res, next) {
   try { res.json(await require('../services/restaurantTicketTimes.service').kdsReport(req.posToken, req.query)); } catch (e) { next(e); }

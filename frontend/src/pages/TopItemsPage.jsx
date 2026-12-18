@@ -1,248 +1,178 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { posFetch } from '../lib/posApi';
-import { tr } from '../lib/i18n.jsx';
-import { useI18n } from '../lib/i18nContext.js';
 import './TopItemsPage.css';
 
 // Top items from the till (topitem2.<restaurant's domain>; built by
-// tools/build-site.mjs topitem): the till's own answer to the "Top Items"
-// page made from Square (topitem.<domain>), laid out the same way so the
-// two can be read side by side. An overview of every menu category's gross
-// sales over the last four completed weeks (Thursday to Wednesday), then a
-// page per category: its weeks, the change on the week before, the share
-// given in discounts, and its top 20 items. A manager of the restaurant
-// opens it with their PIN (restaurantTopItems.service.js); the sign-in reads
-// this report and nothing else, and is kept on this device for the day.
+// tools/build-site.mjs topitem): the same page as the "Top Items" report
+// made from Square (topitem.<domain>) — its layout, wording, English and
+// Chinese, sections in its order and at its addresses (bar.html…) — with
+// the numbers from the till's own sales, read live
+// (restaurantTopItems.service.js publicReport). Open to anyone with the
+// address, as the Square page is.
 
-const SESSION_KEY = 'bamboo-topitems-session';
-// The language button, each language written in itself (as on the Square page).
-const OTHER = { en: { label: '中文', aria: '切换到简体中文' }, zh: { label: 'English', aria: 'Switch to English' } };
-const PIN_LENGTH = 4;
+const COMPANY = import.meta.env.VITE_REPORT_COMPANY || 'SBR';
+const LANG_KEY = 'sb-topitems-language';
+const SITE_TITLE = typeof document !== 'undefined' ? document.title : 'Top Items';
+// The restaurant's name as the Square page writes it.
+const BRAND = { SBR: { en: 'Star Bar 小凉亭', zh: '小凉亭' } };
+// The page's words, in each language, as on the Square page (which keeps "to" in the dates in Chinese too).
+const WORDS = {
+  en: {
+    report: 'Manager report', topItems: 'Top Items', to: ' to ', weeksNote: 'Last 4 completed business weeks', sections: 'Report sections', overview: 'Overview',
+    worksheet: '4-week worksheet by category', worksheetNote: 'Gross sales in GHS. Row totals at right, weekly totals at bottom.',
+    category: 'Category', week: 'Week', total: 'Total', weeklyTotal: 'Weekly total', weekN: (n) => 'Week ' + n,
+    fourWeek: (name) => name + ' — 4-week sales', businessDates: 'Business dates', gross: 'Gross sales', wow: 'WoW change', discount: 'Discount %',
+    top20: 'Top 20 items', topNote: (amount, n) => 'Gross sales: GHS ' + amount + ' · ' + n + ' distinct items', rank: 'Rank', item: 'Item', qty: 'Quantity',
+    generated: (at) => 'Generated ' + at, loading: 'Loading…', toggle: '中文', toggleLabel: '切换到简体中文'
+  },
+  zh: {
+    report: '管理报表', topItems: '畅销商品', to: ' to ', weeksNote: '最近4个完整营业周', sections: '报表栏目', overview: '总览',
+    worksheet: '四周分类工作表', worksheetNote: '销售总额（GHS）。右侧为分类合计，底部为每周合计。',
+    category: '分类', week: '周', total: '合计', weeklyTotal: '每周合计', weekN: (n) => '第' + n + '周',
+    fourWeek: (name) => name + ' · 四周销售', businessDates: '营业日期', gross: '销售总额', wow: '环比变化', discount: '折扣率',
+    top20: '前20畅销商品', topNote: (amount, n) => '销售总额：GHS ' + amount + ' · ' + n + ' 个商品', rank: '排名', item: '商品', qty: '数量',
+    generated: (at) => '生成时间 ' + at, loading: '加载中…', toggle: 'English', toggleLabel: 'Switch to English'
+  }
+};
 
-function readSession() {
-  try {
-    const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
-    return s && s.token && s.until > Date.now() ? s : null;
-  } catch { return null; }
-}
-function saveSession(s) {
-  try {
-    if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
-    else localStorage.removeItem(SESSION_KEY);
-  } catch { /* private window: signed in for this visit only */ }
-}
 const amount = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (n) => (n === null || n === undefined ? '—' : n.toFixed(1) + '%');
 const change = (n) => (n === null || n === undefined ? '—' : (n > 0 ? '+' : '') + n.toFixed(1) + '%');
-const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'category';
 const range = (w) => w.from + ' – ' + w.to;
+function pageOf(path) {
+  const m = /^\/([A-Za-z0-9-]+)\.html$/.exec(path || '');
+  return m && m[1] !== 'index' ? m[1] : '';
+}
+function readLang() {
+  try { return localStorage.getItem(LANG_KEY) === 'zh' ? 'zh' : 'en'; } catch { return 'en'; }
+}
 
 export default function TopItemsPage() {
-  const { locale, setLocale } = useI18n();
-  const [session, setSession] = useState(readSession);
-  const [pin, setPin] = useState('');
-  const [signingIn, setSigningIn] = useState(false);
-  const [pinError, setPinError] = useState(null);
-  const [back, setBack] = useState(0);
+  const [lang, setLang] = useState(readLang);
+  const [page, setPage] = useState(() => pageOf(window.location.pathname));
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [page, setPage] = useState(() => decodeURIComponent((window.location.hash || '').slice(1)));
+  const w = WORDS[lang];
 
   useEffect(() => {
-    const onHash = () => { setPage(decodeURIComponent((window.location.hash || '').slice(1))); window.scrollTo(0, 0); };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.body.classList.add('ti-body');
+  }, [lang]);
+  useEffect(() => {
+    const onPop = () => setPage(pageOf(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  useEffect(() => {
+    let gone = false;
+    posFetch('GET', '/pos/top-items/public/' + COMPANY)
+      .then((r) => { if (!gone) setData(r); })
+      .catch((e) => { if (!gone) setError(e.message); });
+    return () => { gone = true; };
   }, []);
 
-  const signOut = useCallback(() => {
-    const s = session;
-    saveSession(null); setSession(null); setData(null);
-    if (s) posFetch('POST', '/pos/logout', s.token, {}).catch(() => {});
-  }, [session]);
-
-  useEffect(() => {
-    if (!session) return undefined;
-    let gone = false;
-    setLoading(true); setError(null);
-    posFetch('GET', '/pos/top-items?weeks=4&back=' + back, session.token)
-      .then((r) => { if (!gone) setData(r); })
-      .catch((e) => {
-        if (gone) return;
-        if (e.status === 401 || e.status === 403) { saveSession(null); setSession(null); setPinError(e.message); } else setError(e.message);
-      })
-      .finally(() => { if (!gone) setLoading(false); });
-    return () => { gone = true; };
-  }, [session, back]);
-
-  async function signIn(full) {
-    setSigningIn(true); setPinError(null);
-    try {
-      const s = await posFetch('POST', '/pos/login', null, { pin: full, app: 'reports' });
-      const kept = { token: s.token, name: s.employeeName, company: s.companyName, until: Date.now() + 11 * 3600000 };
-      saveSession(kept); setSession(kept);
-    } catch (e) {
-      setPinError(e.message);
-    } finally {
-      setPin(''); setSigningIn(false);
-    }
-  }
-  function tap(d) {
-    if (signingIn) return;
-    const next = (pin + d).slice(0, PIN_LENGTH);
-    setPin(next);
-    if (next.length === PIN_LENGTH) signIn(next);
-  }
-  useEffect(() => {
-    if (session) return undefined;
-    const onKey = (e) => {
-      if (/^[0-9]$/.test(e.key)) tap(e.key);
-      else if (e.key === 'Backspace') setPin((p) => p.slice(0, -1));
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-
-  const langButton = (
-    <button type="button" className="ti-lang" onClick={() => setLocale(locale === 'zh' ? 'en' : 'zh')}
-      aria-label={OTHER[locale === 'zh' ? 'zh' : 'en'].aria}>{OTHER[locale === 'zh' ? 'zh' : 'en'].label}</button>
-  );
-
-  if (!session) {
-    return (
-      <main className="ti">
-        <div className="ti-shell ti-gate">
-          <header className="ti-head">
-            {langButton}
-            <p className="ti-meta">{tr('Manager report')}</p>
-            <h1>{tr('Top Items')}</h1>
-            <p className="ti-meta">{tr('From the till\'s own sales')}</p>
-          </header>
-          <section className="ti-card ti-pin-card">
-            <h2>{tr('Enter your manager PIN')}</h2>
-            <p className="ti-muted">{tr('The same 4-digit PIN you use on the till. Only a manager of the restaurant can open this report.')}</p>
-            <div className={'ti-pin' + (pinError ? ' is-bad' : '')} aria-label={tr('PIN')}>
-              {Array.from({ length: PIN_LENGTH }).map((_, i) => <span key={i} className={i < pin.length ? 'is-on' : ''} />)}
-            </div>
-            <p className={'ti-pin-note' + (pinError ? ' is-bad' : '')} role="status">{signingIn ? tr('Checking…') : pinError || tr('Tap your PIN or type it.')}</p>
-            <div className="ti-keypad">
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} type="button" disabled={signingIn} onClick={() => tap(d)}>{d}</button>)}
-              <button type="button" className="is-muted" disabled={signingIn} onClick={() => setPin('')}>{tr('Clear')}</button>
-              <button type="button" disabled={signingIn} onClick={() => tap('0')}>0</button>
-              <button type="button" className="is-muted" disabled={signingIn} onClick={() => setPin(pin.slice(0, -1))} aria-label={tr('Backspace')}>⌫</button>
-            </div>
-          </section>
-        </div>
-      </main>
-    );
-  }
-
   const cats = data ? data.categories : [];
-  const current = cats.find((c) => slug(c.name) === page) || null;
+  const current = cats.find((c) => c.page === page) || null;
+  useEffect(() => {
+    document.title = (current ? current.name : 'Top Items') + ' | ' + SITE_TITLE;
+  }, [current]);
+
+  function go(e, to) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    window.history.pushState(null, '', to);
+    setPage(pageOf(to));
+    window.scrollTo(0, 0);
+  }
+  function toggle() {
+    const next = lang === 'en' ? 'zh' : 'en';
+    try { localStorage.setItem(LANG_KEY, next); } catch { /* this visit only */ }
+    setLang(next);
+  }
+  const nameOf = (c) => (lang === 'zh' ? c.zh : c.en);
+  const brand = BRAND[COMPANY] || (data ? { en: data.company.name, zh: data.company.name } : { en: '', zh: '' });
+  const sections = data ? data.sections.map((p) => cats.find((c) => c.page === p)).filter(Boolean) : [];
   const weeks = data ? data.weeks : [];
-  const title = current ? current.name : tr('Top Items');
-  const subtitle = data ? data.from + ' – ' + data.to + ' · ' + (back ? tr('4 completed business weeks, {n} weeks back', { n: back }) : tr('Last 4 completed business weeks')) : '';
+  const generated = data ? data.generatedAt.replace(/Z$/, '+00:00') : '';
 
   return (
-    <main className="ti">
-      <div className="ti-shell">
-        <header className="ti-head">
-          {langButton}
-          <p className="ti-meta">{(data && data.company.name) || session.company} · {tr('Manager report')} · {tr('Till sales')}</p>
-          <h1>{title}</h1>
-          <p className="ti-meta">{subtitle}</p>
-          <div className="ti-tools">
-            <button type="button" onClick={() => setBack(back + 4)} disabled={loading}>← {tr('Earlier')}</button>
-            <button type="button" onClick={() => setBack(Math.max(0, back - 4))} disabled={loading || !back}>{tr('Later')} →</button>
-            <span className="ti-who">{session.name}</span>
-            <button type="button" onClick={signOut}>{tr('Sign out')}</button>
-          </div>
-          {cats.length > 0 && (
-            <nav aria-label={tr('Report sections')}>
-              <a href="#" aria-current={current ? undefined : 'page'} onClick={(e) => { e.preventDefault(); window.location.hash = ''; setPage(''); }}>{tr('Overview')}</a>
-              {cats.map((c) => <a key={c.name} href={'#' + slug(c.name)} aria-current={current === c ? 'page' : undefined}>{c.name}</a>)}
-            </nav>
-          )}
-        </header>
-
-        {error && <p className="ti-error" role="alert">{error}</p>}
-        {!data && loading && <p className="ti-muted">{tr('Loading…')}</p>}
-
-        {data && !current && (
-          <section className="ti-card ti-ws">
-            <h2>{tr('4-week worksheet by category')}</h2>
-            <p className="ti-meta">{tr('Gross sales in GHS. Row totals at right, weekly totals at bottom.')}</p>
-            {cats.length === 0 ? <p className="ti-muted ti-empty">{tr('No sales on the till in these weeks.')}</p> : (
-              <div className="ti-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>{tr('Category')}</th>
-                      {weeks.map((w, i) => <th key={w.from}>{tr('Week {n}', { n: i + 1 })}<br /><span className="ti-meta">{range(w)}</span></th>)}
-                      <th>{tr('Total')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {cats.map((c) => (
-                      <tr key={c.name}>
-                        <td><a href={'#' + slug(c.name)}>{c.name}</a></td>
-                        {c.weeks.map((w, i) => <td key={i}>{amount(w.gross)}</td>)}
-                        <td>{amount(c.gross)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td>{tr('Weekly total')}</td>
-                      {data.totals.map((w, i) => <td key={i}>{amount(w.gross)}</td>)}
-                      <td>{amount(data.gross)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            )}
-          </section>
-        )}
-
-        {data && current && (
-          <>
-            <section className="ti-card">
-              <h2>{tr('{name} — 4-week sales', { name: current.name })}</h2>
-              <div className="ti-scroll">
-                <table className="ti-weeks">
-                  <thead>
-                    <tr><th>{tr('Week')}</th><th>{tr('Business dates')}</th><th>{tr('Gross sales')}</th><th>{tr('WoW change')}</th><th>{tr('Discount %')}</th></tr>
-                  </thead>
-                  <tbody>
-                    {current.weeks.map((w, i) => (
-                      <tr key={i}><td>{tr('Week {n}', { n: i + 1 })}</td><td>{range(weeks[i])}</td><td>GHS {amount(w.gross)}</td><td>{i ? change(w.change) : '—'}</td><td>{pct(w.discountPct)}</td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-            <section className="ti-card">
-              <h2>{tr('Top 20 items')}</h2>
-              <p className="ti-meta">{tr('Gross sales: GHS {amount} · {n} distinct items', { amount: amount(current.gross), n: current.distinct })}</p>
-              <div className="ti-scroll">
-                <table className="ti-items">
-                  <thead><tr><th>{tr('Rank')}</th><th>{tr('Item')}</th><th>{tr('Quantity')}</th><th>{tr('Gross sales')}</th></tr></thead>
-                  <tbody>
-                    {current.top.map((it) => <tr key={it.rank}><td>{it.rank}</td><td>{it.name}</td><td>{it.qty}</td><td>GHS {amount(it.gross)}</td></tr>)}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </>
-        )}
-
+    <main className="ti ti-shell">
+      <header>
+        <button type="button" className="lang-toggle" aria-label={w.toggleLabel} onClick={toggle}>{w.toggle}</button>
+        <div className="eyebrow">{brand[lang] ? brand[lang] + ' · ' + w.report : w.report}</div>
+        <h1>{current ? nameOf(current) : w.topItems}</h1>
+        <div className="meta">{data ? data.from + w.to + data.to + ' · ' + w.weeksNote : error || w.loading}</div>
         {data && (
-          <footer className="ti-foot">
-            {tr('Sales rung up on the till; sales brought in from Square are not counted. Gross sales are before discounts.')}<br />
-            {tr('Generated {at}', { at: new Date(data.generatedAt).toLocaleString('en-GB', { timeZone: 'UTC' }) + ' GMT' })}
-          </footer>
+          <nav aria-label={w.sections}>
+            <a href="index.html" aria-current={current ? undefined : 'page'} onClick={(e) => go(e, '/index.html')}>{w.overview}</a>
+            {sections.map((c) => (
+              <a key={c.page} href={c.page + '.html'} aria-current={current === c ? 'page' : undefined} onClick={(e) => go(e, '/' + c.page + '.html')}>{nameOf(c)}</a>
+            ))}
+          </nav>
         )}
-      </div>
+      </header>
+
+      {data && !current && (
+        <section className="ws">
+          <h2>{w.worksheet}</h2>
+          <div className="meta">{w.worksheetNote}</div>
+          <table>
+            <thead>
+              <tr>
+                <th>{w.category}</th>
+                {weeks.map((wk, i) => <th key={wk.from}>{w.weekN(i + 1)}<br /><span className="meta">{range(wk)}</span></th>)}
+                <th>{w.total}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cats.map((c) => (
+                <tr key={c.page}>
+                  <td><a href={c.page + '.html'} onClick={(e) => go(e, '/' + c.page + '.html')}>{nameOf(c)}</a></td>
+                  {c.weeks.map((x, i) => <td key={i}>{amount(x.gross)}</td>)}
+                  <td>{amount(c.gross)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>{w.weeklyTotal}</td>
+                {data.totals.map((x, i) => <td key={i}>{amount(x.gross)}</td>)}
+                <td>{amount(data.gross)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </section>
+      )}
+
+      {data && current && (
+        <>
+          <section>
+            <h2>{w.fourWeek(nameOf(current))}</h2>
+            <table>
+              <thead>
+                <tr><th>{w.week}</th><th>{w.businessDates}</th><th>{w.gross}</th><th>{w.wow}</th><th>{w.discount}</th></tr>
+              </thead>
+              <tbody>
+                {current.weeks.map((x, i) => (
+                  <tr key={i}><td>{w.weekN(i + 1)}</td><td>{range(weeks[i])}</td><td>GHS {amount(x.gross)}</td><td>{i ? change(x.change) : '—'}</td><td>{pct(x.discountPct === null ? 0 : x.discountPct)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+          <section>
+            <h2>{w.top20}</h2>
+            <div className="meta">{w.topNote(amount(current.gross), current.distinct)}</div>
+            <table>
+              <thead><tr><th>{w.rank}</th><th>{w.item}</th><th>{w.qty}</th><th>{w.gross}</th></tr></thead>
+              <tbody>
+                {current.top.map((it) => <tr key={it.rank}><td>{it.rank}</td><td>{it.name}</td><td>{it.qty}</td><td>GHS {amount(it.gross)}</td></tr>)}
+              </tbody>
+            </table>
+          </section>
+        </>
+      )}
+
+      {data && <footer>{w.generated(generated)}</footer>}
     </main>
   );
 }
