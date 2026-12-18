@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { tr, msg, activeIntlLocale } from '../lib/i18n.jsx';
 import './DateRangePicker.css';
 
@@ -30,7 +31,7 @@ export const PRESETS = [
 
 // Matches .drp-panel's width in the stylesheet; used to right-align the panel
 // against its trigger without letting it run off the left of the window.
-const PANEL_WIDTH = 280;
+const PANEL_WIDTH = 330;
 
 function fmt(iso) {
   if (!iso) return '';
@@ -42,10 +43,13 @@ export default function DateRangePicker({ value, onChange, showAllTime }) {
   const [customFrom, setCustomFrom] = useState(value.from || '');
   const [customTo, setCustomTo] = useState(value.to || '');
   const wrapRef = useRef(null);
+  const panelRef = useRef(null);
   const [rect, setRect] = useState(null);
 
   useEffect(() => {
-    function onDocClick(e) { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); }
+    function onDocClick(e) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target) && !(panelRef.current && panelRef.current.contains(e.target))) setOpen(false);
+    }
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
@@ -58,11 +62,15 @@ export default function DateRangePicker({ value, onChange, showAllTime }) {
   // overflow-x: auto to stop wide tables dragging the page sideways — an
   // overflow value makes an element a clipping box, and the panel's left half
   // was cut off inside it: "Today" read "oday". Fixed positioning is not
-  // clipped by a scrolling ancestor, so it cannot happen again wherever the
-  // control is placed.
+  // clipped by a scrolling ancestor — but inside a pop-up it still was: the
+  // glass theme's pop-up blurs what is behind it (backdrop-filter), and that
+  // makes it the box a fixed panel is placed in, so the Period list in the
+  // attendance report opened at the pop-up's corner, cut off after "Today".
+  // The panel is drawn at the page's top level (a portal), so neither can
+  // happen wherever the control is placed.
   useEffect(() => {
     if (!open) return undefined;
-    function measure() { if (wrapRef.current) setRect(wrapRef.current.getBoundingClientRect()); }
+    function measure() { var b = wrapRef.current && wrapRef.current.querySelector('.drp-trigger'); if (b) setRect(b.getBoundingClientRect()); }
     measure();
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
@@ -95,14 +103,15 @@ export default function DateRangePicker({ value, onChange, showAllTime }) {
         <span className="drp-trigger-label">{value.label ? tr(value.label) : (fmt(value.from) + ' – ' + fmt(value.to))}</span>
         <span className="drp-trigger-caret">▾</span>
       </button>
-      {open && (
+      {open && createPortal(
         <div
+          ref={panelRef}
           className="drp-panel"
           style={rect ? {
             top: rect.bottom + 4,
-            // Right-aligned to the trigger, as before, but never pushed off
-            // the left edge of the window by its own width.
-            left: Math.max(8, Math.min(rect.right - PANEL_WIDTH, window.innerWidth - PANEL_WIDTH - 8)),
+            // Under the button, from its left edge; from its right edge when
+            // that would run off the window; never off either side.
+            left: Math.max(8, rect.left + PANEL_WIDTH <= window.innerWidth - 8 ? rect.left : Math.min(rect.right - PANEL_WIDTH, window.innerWidth - PANEL_WIDTH - 8)),
           } : undefined}
         >
           <div className="drp-presets">
@@ -128,7 +137,8 @@ export default function DateRangePicker({ value, onChange, showAllTime }) {
               <button type="button" className="btn btn-primary drp-apply-btn" onClick={applyCustom}>{tr('Apply')}</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
