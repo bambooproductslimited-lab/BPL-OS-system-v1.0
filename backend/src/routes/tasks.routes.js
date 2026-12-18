@@ -4,6 +4,7 @@ var { requireAuth } = require('../middleware/auth');
 var { allowlistFilter } = require('../lib/uploadFilters');
 var tasksService = require('../services/tasks.service');
 var woImport = require('../services/workOrderImport.service');
+var woRoutines = require('../services/woRoutines.service');
 var fileStore = require('../lib/fileStore');
 
 // Work orders (the tasks table, migration 0136).
@@ -29,6 +30,30 @@ router.post('/manager', async function (req, res, next) {
 // Several WOs into a project at once, or out of their project: { ids, projectId }.
 router.post('/project', async function (req, res, next) {
   try { res.json(await tasksService.setProject(req.ctx, req.body.ids, req.body.projectId || null)); } catch (e) { next(e); }
+});
+
+// Routines (woRoutines.service.js): work that comes round every so many
+// days, each board its own (?board=bpl|marketing).
+router.get('/routines', async function (req, res, next) {
+  try { res.json(await woRoutines.list(req.ctx, req.query.board)); } catch (e) { next(e); }
+});
+router.post('/routines', async function (req, res, next) {
+  try { res.status(201).json(await woRoutines.save(req.ctx, null, req.body)); } catch (e) { next(e); }
+});
+router.patch('/routines/:id', async function (req, res, next) {
+  try { res.json(await woRoutines.save(req.ctx, req.params.id, req.body)); } catch (e) { next(e); }
+});
+router.delete('/routines/:id', async function (req, res, next) {
+  try { res.json(await woRoutines.remove(req.ctx, req.params.id)); } catch (e) { next(e); }
+});
+router.post('/routines/:id/done', async function (req, res, next) {
+  try { res.json(await woRoutines.done(req.ctx, req.params.id, req.body)); } catch (e) { next(e); }
+});
+router.post('/routines/:id/order', async function (req, res, next) {
+  try { res.status(201).json(await woRoutines.order(req.ctx, req.params.id)); } catch (e) { next(e); }
+});
+router.post('/routines/:id/archive', async function (req, res, next) {
+  try { res.json(await woRoutines.archive(req.ctx, req.params.id, !!req.body.archived)); } catch (e) { next(e); }
 });
 
 // The WO sheet: preview what a workbook holds, then import it.

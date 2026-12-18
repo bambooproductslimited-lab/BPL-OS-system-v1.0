@@ -129,6 +129,7 @@ var SELECT_WO =
   '(SELECT json_build_object(\'id\', pr.id, \'name\', pr.name) FROM products pr WHERE t.item_code <> \'\' AND lower(pr.sku) = lower(t.item_code) LIMIT 1) AS product, ' +
   '(SELECT array_agg(employee_id) FROM task_assignees ta WHERE ta.task_id = t.id) AS assignee_ids, ' +
   '(SELECT count(*)::int FROM task_comments tc WHERE tc.task_id = t.id) AS comment_count, ' +
+  '(SELECT json_build_object(\'ref\', rt.ref, \'name\', rt.name) FROM wo_routines rt WHERE rt.id = t.routine_id) AS routine, ' +
   "(SELECT coalesce(json_agg(json_build_object('productId', si.product_id, 'qty', si.qty, 'addedOn', si.added_on, 'name', pr.name, 'sku', pr.sku, 'unit', pr.unit) " +
   "ORDER BY pr.sheet_order NULLS LAST, pr.sku), '[]') FROM task_stock_items si JOIN products pr ON pr.id = si.product_id WHERE si.task_id = t.id) AS stock_items " +
   'FROM tasks t LEFT JOIN projects p ON p.id = t.project_id LEFT JOIN companies fc ON fc.id = t.for_company_id ' +
@@ -175,6 +176,8 @@ function shape(r, people) {
     plannedDays: r.due_date && issued ? daysBetween(issued, r.due_date) : null,
     onTime: doneDay && r.due_date ? doneDay <= r.due_date : null,
     imported: !!r.sheet_stamp, commentCount: r.comment_count || 0,
+    // The routine that made it (woRoutines.service.js), and whether it made it by itself.
+    routineId: r.routine_id || null, routine: r.routine || null, autoMade: !!r.auto_made,
     // Items it makes for the daily stock sheet; addedOn once they are on it.
     stockItems: (r.stock_items || []).map(function (x) { return { productId: x.productId, name: x.name, sku: x.sku, unit: x.unit || '', qty: Number(x.qty), addedOn: x.addedOn || null }; }),
     // Photos of the finished work (GET /api/tasks/:id/photos/:n).
@@ -384,6 +387,10 @@ async function setStatus(ctx, id, status, body) {
     }
     // The stock sheet: on when completed, back off when a completed WO is reopened.
     if (status === 'completed') added = await woStock.addToSheet(client, ctx, me);
+    // A routine's work order completed: the routine is done that day, and its next day moves on.
+    if (status === 'completed' && task.row.routine_id) {
+      await require('./woRoutines.service').markDone(client, ctx, task.row.routine_id, given ? given.date : todayISO(), '', id);
+    }
     else if (task.status === 'completed') removed = await woStock.takeOffSheet(client, ctx, me);
     if (added.length) await woStock.notifyTold(client, ctx, me, added, 'added');
     if (removed.length) await woStock.notifyTold(client, ctx, me, removed, 'removed');

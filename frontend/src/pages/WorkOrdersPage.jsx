@@ -19,6 +19,7 @@ import {
 } from './WorkOrdersFun.jsx';
 import WorkOrdersDays from './WorkOrdersDays';
 import WorkOrdersPresent from './WorkOrdersPresent';
+import WoRoutines from './WoRoutines';
 import MaintenanceOrders from './MaintenanceOrders';
 import './EmployeesPage.css';
 import './WorkOrdersPage.css';
@@ -524,6 +525,8 @@ function WorkshopOrders({ board = 'bpl' }) {
   const [newOpen, setNewOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
+  // The banner's "+ New routine" (WoRoutines.jsx opens its form when this changes).
+  const [newRoutine, setNewRoutine] = useState(0);
   const [pmDialog, setPmDialog] = useState(null); // { wos, remember }
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState(null);
@@ -957,6 +960,7 @@ function WorkshopOrders({ board = 'bpl' }) {
             <button type="button" role="radio" aria-checked={scope === 'all'} className={scope === 'all' ? 'is-on' : ''} onClick={() => pickScope('all')}>{tr('Everything I can see')}</button>
           </div>
           {canManage && <button type="button" className="btn btn-primary" onClick={() => openNew()}>{tr('+ New work order')}</button>}
+          {canManage && <button type="button" className="btn btn-secondary" onClick={() => { setNewRoutine((n) => n + 1); jump('wo-routines'); }}>{tr('+ New routine')}</button>}
           {canManage && !isMk && <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button>}
           <button type="button" className="btn btn-secondary wo-present-btn" onClick={() => setPresenting(true)} title={tr('This week’s completed and pending work orders as slides, for the Saturday meeting')}>
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
@@ -1210,6 +1214,9 @@ function WorkshopOrders({ board = 'bpl' }) {
         )}
       </Section>
 
+      <WoRoutines board={board} canManage={canManage} myId={myId} employees={employees} options={options} newSignal={newRoutine} tasks={tasks}
+        onOpenWo={(id) => openDetail({ id })} onChanged={load} onSay={setToast} />
+
       <Glossary items={[
         [woStatusLabel('discussing'), tr('Still being talked over with whoever asked (the sheet’s “Discussing” and “Awaiting WO”). Nothing is made yet.')],
         [woStatusLabel('not_started'), tr('The WO is issued to the team; work has not begun.')],
@@ -1378,6 +1385,7 @@ function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelet
       {d.status === 'completed' && canManage && !printOnly && onCompletedOn && <button type="button" className="wo-link-btn" onClick={onCompletedOn}>{tr('Change date')}</button>}
       {d.completedOnReason && <span className="wo-done-on-note">{tr('Date given by {name}: {reason}', { name: d.completedOnSetBy || '—', reason: d.completedOnReason })}</span>}
     </> : null],
+    [tr('Routine'), d.routine ? <span>🔁 <b>{d.routine.ref}</b> {d.routine.name}{d.autoMade ? <span className="dk-muted"> · {tr('made by itself as its day came close')}</span> : null}</span> : null],
     [tr('Week'), (() => { const w = woWeek(d); return w ? <span title={weekTitle(w)}><b>{w.n}</b> <span className="dk-muted">· {weekSpan(w)}{w.closed ? '' : ' · ' + tr('the week it was issued; it takes the week it is closed in')}</span></span> : null; })()],
     [tr('Days to close'), d.daysToClose !== null ? <>{d.daysToClose} {d.onTime === true && <Status tone="good">{tr('On time')}</Status>}{d.onTime === false && <Status tone="warn">{tr('Late')}</Status>}</> : d.daysOpen !== null ? tr('{n} so far', { n: d.daysOpen }) : null],
     [tr('Labour'), d.workers || d.workDays ? tr('{w} workers × {d} days', { w: d.workers || '—', d: d.workDays || '—' }) : null]
