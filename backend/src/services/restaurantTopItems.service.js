@@ -141,6 +141,8 @@ async function build(companyId, q) {
   // were until the next import fills it in. The till's own, when rung up.
   // (q.by 'opened' dates Square sales when opened, q.count 'all' counts open ones too: to compare with Square's page.)
   var AT = q.by === 'opened' ? 'o.created_at' : "(CASE WHEN o.source = 'square' THEN coalesce(o.paid_at, o.created_at) ELSE o.created_at END)";
+  var shift = Math.max(-14, Math.min(14, parseInt(q.shift, 10) || 0));
+  if (shift) AT = '(' + AT + " + interval '" + shift + " hours')";
   var PAID = q.count === 'all' ? '' : "AND (o.source <> 'square' OR o.square_state IS NULL OR o.square_state = 'COMPLETED') ";
   if (q.source === 'square') PAID += "AND o.source = 'square' "; else if (q.source === 'till') PAID += "AND o.source <> 'square' ";
   var rows = (await pool.query(
