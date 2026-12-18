@@ -1,6 +1,7 @@
 var jwt = require('jsonwebtoken');
 var { pool, withTransaction } = require('../db/pool');
 var { fail } = require('../utils/errors');
+var { audit } = require('../utils/audit');
 var { V } = require('../utils/validate');
 var config = require('../config');
 var pinAuth = require('../lib/pinAuth');
@@ -1805,9 +1806,13 @@ async function listDrawerSessions(ctx, companyId, opts) {
   if (sqIds.length) {
     (await pool.query('SELECT * FROM restaurant_square_drawers WHERE id = ANY($1::uuid[])', [sqIds])).rows.forEach(function (r) { byId[r.id] = squareDrawerReport(r); });
   }
+  // How many of this restaurant's drawers are the till's own (not Square's).
+  var tillCount = companyId
+    ? Number((await pool.query('SELECT count(*) AS n FROM restaurant_drawer_sessions WHERE company_id = $1', [companyId])).rows[0].n)
+    : null;
   return {
     sessions: page.map(function (p) { return byId[p.id]; }).filter(Boolean),
-    total: total, limit: limit, offset: offset
+    total: total, tillCount: tillCount, limit: limit, offset: offset
   };
 }
 
@@ -1826,7 +1831,24 @@ async function getDrawerSession(ctx, id) {
   return Object.assign({ cashierName: r.first_name + ' ' + r.last_name }, report);
 }
 
+// Clears a restaurant's own till drawers (the drawers opened on this OS's
+// till), leaving Square's drawer reports. Used once the test shifts are no
+// longer wanted. Sales are not touched: a drawer report only reads them.
+async function removeTillDrawers(ctx, companyId) {
+  if (!ctx.can('restaurant.manage')) fail('forbidden', 'Your role does not allow this action (restaurant.manage).');
+  if (!companyId) fail('invalid', 'Pick the restaurant.');
+  var company = (await pool.query('SELECT id, name FROM companies WHERE id = $1', [companyId])).rows[0];
+  if (!company) fail('notfound', 'Restaurant not found.');
+  return withTransaction(async function (client) {
+    var gone = await client.query('DELETE FROM restaurant_drawer_sessions WHERE company_id = $1 RETURNING id', [company.id]);
+    await audit(client, ctx, 'restaurant.drawers.remove_till', 'company', company.id,
+      'Removed ' + gone.rowCount + " of the till's own drawer reports for " + company.name + " (Square's drawer reports kept).");
+    return { removed: gone.rowCount };
+  });
+}
+
 module.exports = {
+  removeTillDrawers: removeTillDrawers,
   moveDishes: moveDishes, mergeTabs: mergeTabs, moveTab: moveTab, approve: approve, sendReceipt: sendReceipt, publicReceipt: publicReceipt, phoneDigits: phoneDigits,
   login: login, menuForSession: menuForSession, createOrder: createOrder,
   listOrders: listOrders, getOrder: getOrder, voidOrder: voidOrder,

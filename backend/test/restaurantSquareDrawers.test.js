@@ -106,3 +106,28 @@ test('a later import does not fetch a counted shift again, and updates one count
   assert.equal(h.drawers[0].difference, 0);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM restaurant_square_drawers WHERE company_id = $1', [company.id])).rows[0].n, 2);
 });
+
+test("removing the till's own drawers keeps Square's drawer reports", async function () {
+  var dept = (await pool.query("SELECT id FROM departments WHERE code = 'ZQDK'")).rows[0].id;
+  var emp = (await pool.query("INSERT INTO employees (code, first_name, last_name, email, department_id, hire_date, status, employment_type) VALUES ('ZQD-TILL', 'Zqd', 'Till', 'zqd-till@example.com', $1, current_date, 'active', 'permanent') RETURNING id", [dept])).rows[0].id;
+  try {
+    var s = (await pool.query("INSERT INTO restaurant_drawer_sessions (company_id, cashier_id, opened_at, closed_at, starting_cash, closing_actual_cash, status) VALUES ($1, $2, '2021-04-03T08:00:00Z', '2021-04-03T17:00:00Z', 100, 100, 'closed') RETURNING id", [company.id, emp])).rows[0];
+    await pool.query("INSERT INTO restaurant_drawer_movements (session_id, direction, amount, note) VALUES ($1, 'in', 5, 'Zqd test')", [s.id]);
+    var before = await pos.listDrawerSessions(kelvin, company.id, { limit: 10 });
+    assert.equal(before.total, 3);
+    assert.equal(before.tillCount, 1);
+
+    assert.deepEqual(await pos.removeTillDrawers(kelvin, company.id), { removed: 1 });
+    var list = await pos.listDrawerSessions(kelvin, company.id, { limit: 10 });
+    assert.equal(list.total, 2);
+    assert.equal(list.tillCount, 0);
+    assert.ok(list.sessions.every(function (x) { return x.source === 'square'; }));
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM restaurant_drawer_movements WHERE session_id = $1', [s.id])).rows[0].n, 0);
+    // Only managers may do it.
+    var noRole = { can: function () { return false; } };
+    await assert.rejects(pos.removeTillDrawers(noRole, company.id), /restaurant.manage/);
+  } finally {
+    await pool.query('DELETE FROM restaurant_drawer_sessions WHERE cashier_id = $1', [emp]);
+    await pool.query('DELETE FROM employees WHERE id = $1', [emp]);
+  }
+});

@@ -19938,4 +19938,7 @@ export default {
   "Counted by {name}": "清点人：{name}",
   "Drawer opened without a sale: {n}": "无销售打开钱箱：{n} 次",
   "From Square.": "来自 Square。",
+  "Remove {name}'s {n} drawer reports from this till? Square's drawer reports stay. This cannot be undone.": "要从收银机删除{name}的 {n} 份钱箱报告吗？Square 的钱箱报告会保留。此操作无法撤销。",
+  "{n} till drawer reports removed.": "已删除 {n} 份收银机钱箱报告。",
+  "Remove the till's drawers ({n})": "删除收银机的钱箱报告（{n}）",
 };

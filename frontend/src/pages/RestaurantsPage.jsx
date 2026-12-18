@@ -419,6 +419,18 @@ export default function RestaurantsPage() {
       await Promise.all([loadOrders(), load()]);
     } catch (err) { setError(err.message); }
   }
+  // Clears this restaurant's own till drawers (test shifts), keeping Square's.
+  const [removingDrawers, setRemovingDrawers] = useState(false);
+  async function removeTillDrawers() {
+    if (!window.confirm(tr("Remove {name}'s {n} drawer reports from this till? Square's drawer reports stay. This cannot be undone.", { name: current.name, n: drawers.tillCount }))) return;
+    setRemovingDrawers(true);
+    try {
+      const r = await api.del('/restaurant/drawer-sessions?' + new URLSearchParams({ companyId }).toString());
+      setToast(tr('{n} till drawer reports removed.', { n: r.removed }));
+      setDrawersOffset(0);
+      await Promise.all([loadDrawers(), load()]);
+    } catch (err) { setError(err.message); } finally { setRemovingDrawers(false); }
+  }
   async function openDrawer(id) {
     setDrawerDetail({ loading: true });
     try { setDrawerDetail({ data: await api.get('/restaurant/drawer-sessions/' + id) }); } catch (err) { setDrawerDetail({ error: err.message }); }
@@ -1007,7 +1019,8 @@ export default function RestaurantsPage() {
 
       {/* ── cash drawers ── */}
       {view === 'drawers' && (
-        <Section id="rs-drawers" title={tr('Cash drawers')} sub={tr('Each shift on the till, as its receipt: the cash that should be in the drawer against what was counted when it closed. Press one for the full report.')}>
+        <Section id="rs-drawers" title={tr('Cash drawers')} sub={tr('Each shift on the till, as its receipt: the cash that should be in the drawer against what was counted when it closed. Press one for the full report.')}
+          action={canManage && drawers.tillCount > 0 && <button type="button" className="btn btn-secondary tl-btn rs-danger" disabled={removingDrawers} onClick={removeTillDrawers}>{removingDrawers ? tr('Removing…') : tr("Remove the till's drawers ({n})", { n: drawers.tillCount })}</button>}>
           {drawers.sessions.length > 0 && (
             <div className="rsf-drawer-sum">
               <span className="rsf-dots" aria-hidden="true">{drawerTones.slice().reverse().map((t, i) => <i key={i} className={'is-' + t} />)}</span>

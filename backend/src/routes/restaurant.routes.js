@@ -189,6 +189,10 @@ router.get('/drawer-sessions', async function (req, res, next) {
     }));
   } catch (e) { next(e); }
 });
+// Removes the restaurant's own till drawers, keeping Square's drawer reports.
+router.delete('/drawer-sessions', async function (req, res, next) {
+  try { res.json(await restaurantPosService.removeTillDrawers(req.ctx, req.query.companyId)); } catch (e) { next(e); }
+});
 router.get('/drawer-sessions/:id', async function (req, res, next) {
   try { res.json(await restaurantPosService.getDrawerSession(req.ctx, req.params.id)); } catch (e) { next(e); }
 });
