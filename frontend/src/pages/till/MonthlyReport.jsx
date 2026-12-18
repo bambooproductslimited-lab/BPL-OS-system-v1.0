@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { posFetch } from '../../lib/posApi';
 import RestaurantReport from '../RestaurantReport';
 import '../RestaurantsPage.css';
+import '../TillSettings.css'; // styles it uses (the page is loaded on its own)
 
 // The monthly report in the till's back office (TillSettings.jsx, Reports):
 // the OS's report (RestaurantReport.jsx) over the sales brought in from

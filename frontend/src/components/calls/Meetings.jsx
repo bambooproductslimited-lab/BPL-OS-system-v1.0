@@ -5,6 +5,7 @@ import CallIcon from './CallIcon';
 import { useCalls } from './CallsContext';
 import './Calls.css';
 import { osOrigin } from '../../lib/osOrigin';
+import '../../pages/MessagesPage.css'; // styles it uses (the page is loaded on its own)
 
 // Meetings booked in a chat (calls.service.js): the booking form, the card
 // the booking leaves in the chat, and the list of what's coming up.

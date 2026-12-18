@@ -14,6 +14,7 @@ import './ToolRoomPage.css';
 import './RestaurantsPage.css';
 import './PokiRentals.css';
 import { LeaseBar, PkBanner, UnitMosaic } from './PokiFun';
+import './UsersPage.css'; // styles it uses (the page is loaded on its own)
 
 // Properties and the units inside them. A unit is the thing that actually
 // gets let — a flat, a room, an office, a shop, a warehouse bay — so this is

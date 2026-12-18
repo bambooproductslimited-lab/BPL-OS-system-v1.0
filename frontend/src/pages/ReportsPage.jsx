@@ -10,6 +10,7 @@ import { formatDate } from '../lib/dates';
 import './ToolRoomPage.css';
 import './EmployeesPage.css';
 import './ReportsPage.css';
+import './PokiRentals.css'; // styles it uses (the page is loaded on its own)
 
 // Reports — how one company did over a period (reports.service.js summary):
 // what it invoiced and collected, what is still owed, what it spent on

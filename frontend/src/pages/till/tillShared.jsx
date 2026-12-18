@@ -1,6 +1,7 @@
 import { Icon } from '../../components/DashKit';
 import { money } from '../../lib/currency';
 import { msg, tr } from '../../lib/i18n.jsx';
+import './till.css'; // styles it uses (the page is loaded on its own)
 
 // What the till's screens share (RestaurantPosPage.jsx, its dialogs, the
 // settings and the kitchen screen): the ways of paying, the currencies, dine

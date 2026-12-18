@@ -7,6 +7,7 @@ import { CURRENCY_LABEL, FULFILLMENT, FulfillmentIcon, MethodGlyph, fmt, fulfill
 import { payName } from './tillOther';
 import { modsWords } from './tillBill';
 import { saveFile } from '../../lib/saveFile';
+import { RefundDialog } from '../TillMoney';
 
 // The till settings' sales report (TillSettings.jsx → Sales): every sale and
 // refund of some days, newest first, and what a manager reads off them —
@@ -24,7 +25,9 @@ function dayISO(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000
 function pct(part, whole) { return whole > 0 ? Math.round((part / whole) * 100) : 0; }
 function hourLabel(h) { return new Date(2000, 0, 1, h).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' }); }
 
-export default function SalesReport({ token, pin, onFail }) {
+// refund (from the till, RestaurantPosPage.jsx): { can, why } — whether the
+// one signed in to the till may refund a sale from here; why not, if not.
+export default function SalesReport({ token, pin, onFail, refund, onAuth }) {
   const today = dayISO(new Date());
   const [range, setRange] = useState('today');
   const [day, setDay] = useState(today);
@@ -38,6 +41,8 @@ export default function SalesReport({ token, pin, onFail }) {
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [refundId, setRefundId] = useState(null); // the sale being refunded
+  const [reload, setReload] = useState(0); // bumped after a refund
   const dates = useMemo(() => {
     const d = new Date();
     if (range === 'today') return { from: today, to: today };
@@ -59,7 +64,7 @@ export default function SalesReport({ token, pin, onFail }) {
       try { const d = await posFetch('POST', '/pos/settings/sales', token, body()); if (live) { setData(d); setOpen(null); } } catch (err) { if (live) onFail(err); }
     }, q ? 300 : 0);
     return () => { live = false; clearTimeout(t); };
-  }, [token, body, q, onFail]);
+  }, [token, body, q, onFail, reload]);
 
   async function more() {
     setBusy(true);
@@ -338,7 +343,14 @@ export default function SalesReport({ token, pin, onFail }) {
                             {r.deliveryAddress && <li className="sr-who">{tr('Delivered to {address}', { address: r.deliveryAddress })}</li>}
                             {r.iou && r.iou.paid && <li className="sr-who">{tr('IOU paid {date} by {method}', { date: new Date(r.iou.paidAt).toLocaleDateString(activeIntlLocale()), method: methodName(r.iou.method) })}</li>}
                           </ul>
-                        ) : (
+                        ) : null}
+                        {r.kind === 'sale' && refund && r.status !== 'voided' && r.source !== 'square' && r.refunded < r.total && (
+                          <div className="sr-refund">
+                            <button type="button" className="btn btn-secondary" disabled={!refund.can} onClick={() => setRefundId(r.id)}>{tr('Refund…')}</button>
+                            <small>{refund.can ? tr('A manager approves it with their PIN.') : refund.why}</small>
+                          </div>
+                        )}
+                        {r.kind !== 'sale' && (
                           <ul className="sr-parts">
                             <li data-m={r.method}><MethodGlyph method={r.method} /><strong>{tr('Given back by {method}', { method: methodName(r.method) })}</strong><span>{money(-r.total)}</span></li>
                             <li className="sr-who">{tr('Why: {reason}', { reason: r.reason })}</li>
@@ -358,6 +370,10 @@ export default function SalesReport({ token, pin, onFail }) {
             <button type="button" className="btn btn-secondary sr-square-dl" disabled={busy} onClick={downloadSquare} title={tr('The same columns as Square\'s Item sales download')}>⬇ {tr('Item sales (Square format)')}</button>
           </div>
         </>
+      )}
+      {refundId && (
+        <RefundDialog token={token} startWith={refundId} onClose={() => setRefundId(null)}
+          onShowReceipt={() => setRefundId(null)} onChanged={() => setReload((n) => n + 1)} onAuth={onAuth || (() => {})} />
       )}
     </section>
   );

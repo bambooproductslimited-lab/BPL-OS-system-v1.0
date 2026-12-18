@@ -12,6 +12,7 @@ import {
 } from '../components/DashKit';
 import { FxAge, FxFacts, FxHero, FxMoneyChart, FxRing } from './finance/FinFun';
 import './FinanceDashboardPage.css';
+import './ToolRoomPage.css'; // styles it uses (the page is loaded on its own)
 
 // Backed by GET /api/reports/finance (reportsService.financeDashboard,
 // report.read), one company at a time like the marketing dashboard: the

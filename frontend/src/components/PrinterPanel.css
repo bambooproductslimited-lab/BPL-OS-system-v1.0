@@ -93,3 +93,11 @@
   background: linear-gradient(135deg, #fbbf24, #f97316); box-shadow: 0 6px 16px rgba(249, 115, 22, .3); }
 .prp-swan .prp-way { background: var(--color-bg); }
 .prp-auto { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; font-size: 13px; line-height: 1.45; color: var(--color-text-muted); background: var(--color-accent-100); border-left: 3px solid var(--color-accent); }
+
+/* The Epson-by-address way: address box, paper chips and Use on one row. */
+.prp-epos-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.prp-epos-row .input { flex: 1 1 140px; min-width: 0; max-width: 200px; font-variant-numeric: tabular-nums; }
+.prp-epos-hint { display: block; margin-top: 4px; color: #dc2626; }
+.prp-epos-steps { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.45; color: var(--color-text-muted, var(--color-text)); }
+.prp-epos-steps li + li { margin-top: 3px; }
+.prp-epos-steps a { word-break: break-all; }

@@ -6,6 +6,8 @@ import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import './seventeenth.css';
 import './eighteenth.css';
 import './nineteenth.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Uniforms and PPE (Operations → Uniforms and PPE; backend ppe.service.js,
 // migration 0200): the store's stock by size; handing them out; what each

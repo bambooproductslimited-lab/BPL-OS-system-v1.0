@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import './seventeenth.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Staff performance reviews (People → Performance reviews; backend
 // reviews.service.js, migration 0198): HR opens a round for the companies it

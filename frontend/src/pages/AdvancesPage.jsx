@@ -4,6 +4,8 @@ import { api } from '../api/client';
 import { money } from '../lib/currency';
 import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import './AdvancesPage.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Salary advances (Finance → Salary advances; backend advances.service.js,
 // migration 0197): staff ask from My space for part of their pay early —

@@ -4,6 +4,8 @@ import { api } from '../api/client';
 import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import './seventeenth.css';
 import './eighteenth.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Visitors and gate passes (Operations → Visitors and gate passes; backend
 // visitors.service.js, migration 0199): the front desk signs visitors in and

@@ -6,6 +6,8 @@ import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import { shrinkPhoto } from './till/photoShrink';
 import './seventeenth.css';
 import './eighteenth.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Health and safety (People → Health and safety; backend safety.service.js,
 // migration 0199): incidents and near misses reported by anyone, from My

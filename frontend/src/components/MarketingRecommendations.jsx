@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api/client';
 import { tr } from '../lib/i18n.jsx';
 import './MarketingRecommendations.css';
+import '../pages/UsersPage.css'; // styles it uses (the page is loaded on its own)
 
 // Shared by MarketingDashboardPage and SocialTrackerPage — both call the
 // same GET /api/marketing/recommendations (marketing.service.js), which

@@ -5,6 +5,8 @@ import { money } from '../lib/currency';
 import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import './seventeenth.css';
 import './eighteenth.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Joiners and leavers (People → Joiners and leavers; backend
 // onboarding.service.js, migration 0199): a checklist for someone's first

@@ -1,5 +1,4 @@
 import { Fragment } from 'react';
-import zh from '../locales/zh';
 
 // Interface languages for Bamboo OS.
 //
@@ -23,7 +22,22 @@ export const LOCALES = [
   { code: 'zh', label: '中文（简体）', intl: 'zh-CN' }
 ];
 
-const CATALOGUES = { zh: zh };
+// Each language's catalogue is downloaded only when someone uses it
+// (I18nProvider waits for it before showing that language). English needs
+// none: the keys are the English. Until one is here, its strings fall back
+// to English rather than failing.
+const CATALOGUES = {};
+const LOADERS = { zh: () => import('../locales/zh') };
+const loading = {};
+export function catalogueReady(code) { return !LOADERS[code] || !!CATALOGUES[code]; }
+export function loadCatalogue(code) {
+  if (catalogueReady(code)) return Promise.resolve();
+  if (!loading[code]) {
+    loading[code] = LOADERS[code]().then((m) => { CATALOGUES[code] = m.default; })
+      .catch((e) => { delete loading[code]; throw e; });
+  }
+  return loading[code];
+}
 export const STORAGE_KEY = 'bamboo-os-locale';
 const DEFAULT_LOCALE = 'en';
 

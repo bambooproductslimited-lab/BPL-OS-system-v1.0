@@ -5,6 +5,8 @@ import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import './seventeenth.css';
 import './eighteenth.css';
 import './nineteenth.css';
+import './MySpacePage.css'; // styles it uses (the page is loaded on its own)
+import './MySpaceFun.css'; // styles it uses (the page is loaded on its own)
 
 // Staff voice (People → Staff voice; backend voice.service.js, migration
 // 0200): the ideas box everyone reads and votes on, answered by whoever runs

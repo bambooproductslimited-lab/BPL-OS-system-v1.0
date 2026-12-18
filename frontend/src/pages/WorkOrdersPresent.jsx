@@ -7,6 +7,7 @@ import { codeLabel } from '../lib/codeLabels.js';
 import { WO_OPEN, WO_STATUSES, woStatusLabel } from '../lib/workOrders.js';
 import { ForBadge, StatusGlyph, addDays, colHint, daysBetween, forName, isoDay, nextLabel, pmOf, shortDate } from './WorkOrdersFun';
 import '../components/SlideKit.css';
+import './crm/SalesPresent.css'; // styles it uses (the page is loaded on its own)
 
 // The Saturday review: the week's work orders as slides on a screen. It
 // opens on the week at a glance (with how it compares to last week and an

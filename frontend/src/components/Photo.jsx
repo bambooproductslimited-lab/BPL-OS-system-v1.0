@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { API_URL, getToken } from '../api/client';
+import './Photo.css';
 
 // Profile and group photos, and chat files. They sit behind sign-in, and an
 // <img src> cannot send the sign-in token, so each is fetched with it and

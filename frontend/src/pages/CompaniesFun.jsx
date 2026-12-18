@@ -2,6 +2,7 @@ import Photo from '../components/Photo';
 import { Icon, avatarColor, initials } from '../components/DashKit';
 import { restaurantLogoUrl } from '../lib/restaurantLogos';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
+import './CompaniesFun.css'; // styles it uses (the page is loaded on its own)
 
 // The Companies page's livelier pieces (DepartmentsPage.jsx): an org-chart
 // banner with how many are in today as a ring, a tile per company with its

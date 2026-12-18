@@ -143,7 +143,7 @@ function OtherWays({ names, onChange }) {
   );
 }
 
-export default function TillSettings({ token, companyName, logoUrl, onClose, onSaved, onAuth, initialTab }) {
+export default function TillSettings({ token, companyName, logoUrl, onClose, onSaved, onAuth, initialTab, refund }) {
   const [step, setStep] = useState('opening'); // opening | pin | edit
   const [pin, setPin] = useState('');
   const [data, setData] = useState(null);
@@ -407,7 +407,7 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
             {tab === 'qr' && <TableQrTab token={token} pin={pin} draft={draft} set={set} onFail={fail} />}
             {tab === 'map' && <FloorMapTab tables={tables} setTables={(t) => { setTables(t); setFlash(null); }} />}
             {tab === 'customers' && <CustomersTab token={token} pin={pin} changes={customers} setChange={setCustomer} onFail={fail} />}
-            {tab === 'sales' && <SalesReport token={token} pin={pin} onFail={fail} />}
+            {tab === 'sales' && <SalesReport token={token} pin={pin} onFail={fail} refund={refund} onAuth={onAuth} />}
             {tab === 'monthly' && <Suspense fallback={<p className="dk-muted">{tr('Loading…')}</p>}><MonthlyReport token={token} pin={pin} companyName={companyName} /></Suspense>}
             {tab === 'drawers' && <DrawersTab token={token} pin={pin} onFail={fail} onActivity={(d) => { setActDrawer(d); setTab('activity'); }} />}
             {tab === 'disputes' && <DisputesTab token={token} pin={pin} onFail={fail} />}

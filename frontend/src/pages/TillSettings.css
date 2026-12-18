@@ -303,6 +303,8 @@
 .sr-items li > span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sr-note { display: block; font-style: italic; color: #b45309; }
 :root[data-theme='dark'] .sr-note { color: #fbbf24; }
+.sr-refund { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border, rgba(127,127,127,.3)); }
+.sr-refund small { opacity: .75; }
 .sr-parts li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sr-parts li[data-m] > .dk-icon, .sr-parts li[data-m] > .tl-glyph { width: 16px; height: 16px; color: var(--m); }
 .sr-parts li[data-m] > .tl-glyph.is-alipay { font-size: 10px; color: #fff; border-radius: 4px; }

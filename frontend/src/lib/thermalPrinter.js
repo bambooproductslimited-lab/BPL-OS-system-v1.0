@@ -929,6 +929,111 @@ export function savedNetworkPrinter() {
   try { var s = JSON.parse(localStorage.getItem(NETWORK_KEY) || 'null'); return s && s.id ? s : null; } catch { return null; }
 }
 
+// ── An Epson printer on the network, by its address (ePOS-Print) ─────────
+// An Epson TM printer with ePOS-Print turned on (its settings page →
+// ePOS-Print) takes prints from a web page over the network: the till
+// posts the receipt's own ESC/POS bytes to the printer's address, with no
+// app and no computer in between — the way for an iPad, which can install
+// nothing. The till is on https, so the printer is reached on https too:
+// its certificate is one it made itself, which the iPad accepts once, by
+// opening the printer's page (eposPage) and going on past the warning.
+// The address and paper are kept on the device.
+var EPOS_KEY = 'bamboo.printer.epos';
+var EPOS_NS = 'http://www.epson-pos.com/schemas/2011/03/epos-print';
+// What the printer answers when it could not print (ePOS-Print's codes).
+var EPOS_WHY = {
+  EPTR_COVER_OPEN: msg('the printer\'s cover is open'), EPTR_REC_EMPTY: msg('the printer is out of paper'),
+  EPTR_AUTOCUTTER: msg('the paper cutter is stuck'), EPTR_MECHANICAL: msg('the printer has a fault'),
+  EPTR_UNRECOVERABLE: msg('the printer has a fault: switch it off and on'), EX_TIMEOUT: msg('the printer did not answer in time'),
+  DeviceNotFound: msg('the printer\'s device ID is not local_printer'), EX_BADPORT: msg('the printer is not connected'),
+  SchemaError: msg('the printer did not understand the print'), PrintSystemError: msg('the printer is busy: try again')
+};
+export function eposPage(address) { return 'https://' + address + '/'; }
+function toHex(byteArray) {
+  var s = '';
+  for (var i = 0; i < byteArray.length; i++) s += (byteArray[i] < 16 ? '0' : '') + byteArray[i].toString(16);
+  return s;
+}
+var eposQueue = Promise.resolve();
+// How each printer is reached: whether this page can read its answers.
+var eposMode = {}; // address -> 'answers' | 'blind'
+function eposXml(hex) {
+  return '<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>' +
+    '<epos-print xmlns="' + EPOS_NS + '">' + (hex ? '<command>' + hex + '</command>' : '') + '</epos-print></s:Body></s:Envelope>';
+}
+function eposPost(url, xml, blind) {
+  return blind
+    ? fetch(url, { method: 'POST', mode: 'no-cors', signal: eposTimeout(25000), headers: { 'Content-Type': 'text/plain' }, body: xml })
+    : fetch(url, {
+      method: 'POST', signal: eposTimeout(25000),
+      headers: { 'Content-Type': 'text/xml; charset=utf-8', 'If-Modified-Since': 'Thu, 01 Jan 1970 00:00:00 GMT', SOAPAction: '""' },
+      body: xml
+    });
+}
+function eposTimeout(ms) {
+  try { return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined; } catch { return undefined; }
+}
+// Sends one print; resolves when the printer says it printed.
+export function eposSend(address, byteArray) {
+  var job = eposQueue.then(async function () {
+    var url = 'https://' + address + '/cgi-bin/epos/service.cgi?devid=local_printer&timeout=20000';
+    var unreachable = function (why) {
+      return new Error(tr('this device cannot reach the printer at {address}. Open the printer\'s page once on this device and accept its warning, and check both are on the same Wi-Fi.', { address: address }) + (why ? ' (' + why + ')' : ''));
+    };
+    // Once per printer: can this page read its answers? An empty print
+    // (nothing comes out) tells — so a receipt is never sent twice.
+    if (!eposMode[address]) {
+      try {
+        await eposPost(url, eposXml(''), false);
+        eposMode[address] = 'answers';
+      } catch (e) {
+        if (e && e.name === 'TimeoutError') throw new Error(tr('the printer at {address} did not answer: check it is switched on and on the same Wi-Fi as this device.', { address: address }));
+        // It will not answer a web page from another site (no CORS) — or
+        // cannot be reached at all; a plain post tells which.
+        try { await eposPost(url, eposXml(''), true); } catch (e2) { throw unreachable((e && e.message) || (e2 && e2.message)); }
+        eposMode[address] = 'blind';
+      }
+    }
+    var xml = eposXml(toHex(plainEscPos(byteArray)));
+    if (eposMode[address] === 'blind') {
+      // The printer prints it; only its reply cannot be read.
+      try { await eposPost(url, xml, true); } catch (e3) { eposMode[address] = null; throw unreachable(e3 && e3.message); }
+      return;
+    }
+    var res;
+    try { res = await eposPost(url, xml, false); } catch (e4) { eposMode[address] = null; throw unreachable(e4 && e4.message); }
+    var text = await res.text().catch(function () { return ''; });
+    if (!res.ok) throw new Error(tr('the printer answered {code}: is ePOS-Print turned on in its settings?', { code: res.status }));
+    var ok = /success="true"/.test(text);
+    if (!ok) {
+      var code = (/code="([^"]*)"/.exec(text) || [])[1] || '';
+      throw new Error(EPOS_WHY[code] ? tr(EPOS_WHY[code]) : tr('the printer could not print ({code})', { code: code || '?' }));
+    }
+  });
+  eposQueue = job.catch(function () { /* the next print goes ahead */ });
+  return job;
+}
+export function eposPrinter(info) {
+  var mm = Number(info.paper) === 58 ? 58 : 80;
+  return {
+    kind: 'epos',
+    address: info.address,
+    paper: mm,
+    lineWidth: mm === 80 ? 42 : LINE_WIDTH_58MM,
+    name: tr('Epson printer at {address}', { address: info.address }),
+    write: async function (byteArray) { await eposSend(info.address, byteArray); },
+    forget: async function () { saveEposPrinter(null); }
+  };
+}
+export function saveEposPrinter(info) {
+  try { if (info) localStorage.setItem(EPOS_KEY, JSON.stringify({ address: info.address, paper: info.paper })); else localStorage.removeItem(EPOS_KEY); } catch { /* kept for this visit only */ }
+}
+export function reconnectEposPrinter() {
+  var s = null;
+  try { s = JSON.parse(localStorage.getItem(EPOS_KEY) || 'null'); } catch { s = null; }
+  return s && kitchenAddressOk(s.address) ? eposPrinter(s) : null;
+}
+
 // ── The kitchen's printer ───────────────────────────────────────────────
 // Kitchen tickets print by themselves as an order goes to the kitchen: on
 // the till's own printer, or on a Star printer in the kitchen on the

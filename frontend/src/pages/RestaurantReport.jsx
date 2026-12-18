@@ -4,6 +4,8 @@ import { Empty, Glossary, Icon, Insights, RankList, Row, Section, Status, jump }
 import { money } from '../lib/currency';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
 import Bars from './RestaurantBars';
+import './ToolRoomPage.css'; // styles it uses (the page is loaded on its own)
+import './EmployeesPage.css'; // styles it uses (the page is loaded on its own)
 
 // The Report view of the Restaurants page: the monthly analysis the
 // restaurant used to build by hand from Square exports in a spreadsheet —

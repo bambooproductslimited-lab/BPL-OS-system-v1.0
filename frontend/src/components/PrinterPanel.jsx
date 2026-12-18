@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { tr } from '../lib/i18n.jsx';
 import {
-  bluetoothSupported, buildTestBytes, deviceModel, iminTill, kitchenAddressOk, kitchenPrinterFor, passPrntComesBack, passPrntDrawer, passPrntPrinter, rawBtPrinter, requestBluetoothPrinter, requestUsbPrinter,
-  saveNetworkPrinter, savePassPrnt, saveRawBt, saveSystemPrinter, setPassPrntComesBack, setPassPrntDrawer, systemPrinter, usbSupported
+  bluetoothSupported, buildTestBytes, deviceModel, eposPage, eposPrinter, iminTill, kitchenAddressOk, kitchenPrinterFor, passPrntComesBack, passPrntDrawer, passPrntPrinter, rawBtPrinter, requestBluetoothPrinter, requestUsbPrinter,
+  saveEposPrinter, saveNetworkPrinter, savePassPrnt, saveRawBt, saveSystemPrinter, setPassPrntComesBack, setPassPrntDrawer, systemPrinter, usbSupported
 } from '../lib/thermalPrinter';
 import './PrinterPanel.css';
 
@@ -26,6 +26,18 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
   const [done, setDone] = useState(null);
   const [own, setOwn] = useState(!!(kitchen && kitchen.address));
   const [address, setAddress] = useState(kitchen ? kitchen.address : '');
+  // An Epson printer on the network, by its address (ePOS-Print).
+  const [eposAddress, setEposAddress] = useState(printer && printer.kind === 'epos' ? printer.address : '');
+  const [eposPaper, setEposPaper] = useState(printer && printer.kind === 'epos' ? printer.paper : 80);
+  // While the Epson is in use, a new address or paper takes over by itself
+  // once it is whole — no need to press Use again.
+  const eposChanged = !!(printer && printer.kind === 'epos' && kitchenAddressOk(eposAddress) &&
+    (printer.address !== eposAddress.trim() || printer.paper !== eposPaper));
+  useEffect(() => {
+    if (!eposChanged) return undefined;
+    const t = setTimeout(() => choose('epos', { address: eposAddress.trim(), paper: eposPaper }), 800);
+    return () => clearTimeout(t);
+  }, [eposChanged, eposAddress, eposPaper]); // eslint-disable-line react-hooks/exhaustive-deps
   const [help, setHelp] = useState(!printer && !(typeof navigator !== 'undefined' && /Android|iPad|iPhone/i.test(navigator.userAgent || '')));
   // Whether PassPRNT comes back by itself after printing: not in a Home
   // Screen app on an iPhone or iPad, where its way back opens Safari
@@ -47,11 +59,13 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
       else if (kind === 'system') next = systemPrinter(arg);
       else if (kind === 'passprnt') next = passPrntPrinter(arg);
       else if (kind === 'rawbt') next = rawBtPrinter(arg);
+      else if (kind === 'epos') next = eposPrinter(arg);
       else next = kind === 'usb' ? await requestUsbPrinter() : await requestBluetoothPrinter();
       saveSystemPrinter(kind === 'system' ? arg : null);
       savePassPrnt(kind === 'passprnt' ? arg : null);
       saveRawBt(kind === 'rawbt' ? arg : null);
       saveNetworkPrinter(kind === 'network' ? arg : null);
+      saveEposPrinter(kind === 'epos' ? arg : null);
       onPrinter(next);
     } catch (e) {
       if (e && e.name !== 'NotFoundError') setError(e.message);
@@ -84,6 +98,7 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
     savePassPrnt(null);
     saveRawBt(null);
     saveNetworkPrinter(null);
+    saveEposPrinter(null);
     onPrinter(null);
   }
   // An Android till (an iMin, a tablet): a USB printer straight from Chrome
@@ -124,6 +139,38 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
         <small>{tr('Small receipt printers on Bluetooth Low Energy. Star\'s Bluetooth printers use classic Bluetooth: choose Star printer, through the PassPRNT app.')}</small>
       </div>
       <div className="prp-way-acts"><button type="button" className="prp-chip" disabled={!!busy || !bluetoothSupported()} onClick={() => choose('bluetooth')}>{busy === 'bluetooth' ? tr('Connecting…') : tr('Connect')}</button></div>
+    </div>
+  );
+  // An Epson printer on the network, by its address: nothing to install
+  // (lib/thermalPrinter.js eposPrinter) — the way for an iPad.
+  const eposOk = kitchenAddressOk(eposAddress);
+  const eposOn = printer && printer.kind === 'epos';
+  const eposWay = (
+    <div key="epos" className={'prp-way prp-epos' + (eposOn ? ' is-on' : '')}>
+      <span className="prp-way-ico" aria-hidden="true">🖨️</span>
+      <div className="prp-way-txt">
+        <strong>{tr('Epson printer on the network, by its address')}{ios && <em className="prp-best">{tr('No app needed')}</em>}</strong>
+        <small>{tr('For an Epson TM printer (such as a TM-T82III or TM-m30) plugged into the router: the receipt goes straight to it. Turn on ePOS-Print in the printer\'s settings page first.')}</small>
+        <div className="prp-epos-row">
+          <input className="input" inputMode="decimal" autoComplete="off" spellCheck={false} placeholder={tr('The printer\'s IP address')} aria-label={tr('The printer\'s IP address')}
+            value={eposAddress} onChange={(e) => setEposAddress(e.target.value.replace(/[^0-9.]/g, '').slice(0, 15))} aria-invalid={!!eposAddress && !eposOk}
+            onKeyDown={(e) => { if (e.key === 'Enter' && eposOk) choose('epos', { address: eposAddress.trim(), paper: eposPaper }); }} />
+          {[80, 58].map((mm) => (
+            <button key={mm} type="button" className={'prp-chip' + (eposPaper === mm ? ' is-on' : '')} onClick={() => setEposPaper(mm)}>{tr('{n} mm', { n: mm })}</button>
+          ))}
+          <button type="button" className={'prp-chip' + (eposOn && printer.address === eposAddress && printer.paper === eposPaper ? ' is-on' : '')} disabled={!!busy || !eposOk}
+            onClick={() => choose('epos', { address: eposAddress.trim(), paper: eposPaper })}>{eposOn && printer.address === eposAddress && printer.paper === eposPaper ? '✓ ' + tr('In use') : tr('Use')}</button>
+        </div>
+        {eposAddress && !eposOk ? <small className="prp-epos-hint">{tr('Four numbers with dots, such as 192.168.1.50.')}</small> : (
+          <ol className="prp-epos-steps">
+            <li>{tr('Hold the printer\'s FEED button while switching it on: the page it prints shows its IP address. Type it above.')}</li>
+            <li>{eposOk
+              ? <>{tr('Once on this device, open the printer\'s page and accept the warning (Show Details, then visit this website), then come back here:')} <a href={eposPage(eposAddress.trim())} target="_blank" rel="noreferrer">{eposPage(eposAddress.trim())}</a></>
+              : tr('Once on this device, open the printer\'s page and accept the warning (Show Details, then visit this website), then come back here.')}</li>
+            <li>{tr('Press Use, then Print a test. This device and the printer must be on the same Wi-Fi network.')}</li>
+          </ol>
+        )}
+      </div>
     </div>
   );
   // A Star printer on the network (a TSP143LAN) or on Bluetooth: through
@@ -215,6 +262,7 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
   const kindText = !printer ? '' : printer.auto ? tr('Set for every till in Till settings → Printers · {n} mm paper', { n: printer.paper }) : printer.kind === 'network' ? tr('On the restaurant\'s network · {n} mm paper', { n: printer.paper }) : printer.kind === 'system' ? tr('Through this computer · {n} mm paper', { n: printer.paper })
     : printer.kind === 'passprnt' ? tr('Through PassPRNT · {n} mm paper', { n: printer.paper })
     : printer.kind === 'rawbt' ? tr('Through RawBT · {n} mm paper', { n: printer.paper })
+    : printer.kind === 'epos' ? tr('Epson ePOS-Print on the network · {n} mm paper', { n: printer.paper })
     : printer.kind === 'usb' ? (printer.star ? tr('USB · Star, printed as a picture') : tr('USB')) : tr('Bluetooth');
   return (
     <div className="dialog-backdrop" onClick={onClose}>
@@ -259,7 +307,7 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
 
         {swan}
         {netWays}
-        <div className="prp-ways">{android ? [passWay, rawWay, usbWay, systemWay, btWay] : ios ? [passWay, usbWay, systemWay, btWay] : [systemWay, usbWay, passWay, btWay]}</div>
+        <div className="prp-ways">{android ? [passWay, eposWay, rawWay, usbWay, systemWay, btWay] : ios ? [eposWay, passWay, usbWay, systemWay, btWay] : [systemWay, eposWay, usbWay, passWay, btWay]}</div>
 
         {!ios && (
           <details className="prp-help" open={help} onToggle={(e) => setHelp(e.currentTarget.open)}>
