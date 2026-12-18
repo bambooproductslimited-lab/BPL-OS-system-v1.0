@@ -97,6 +97,14 @@ var INIT = bytes([ESC, 0x40]);
 var CUT = bytes([GS, 0x56, 65, 0]); // full cut, Epson-compatible
 var FEED = function (n) { return bytes([ESC, 0x64, n]); };
 var CASH_DRAWER_KICK = bytes([ESC, 0x70, 0x00, 0x19, 0xfa]);
+// Practice on the till (backend db/mode.js): what the till prints says so
+// at the top in big letters, and never opens the cash drawer.
+var printPractice = false;
+export function setPrintPractice(on) { printPractice = !!on; }
+function start(opts) {
+  if (!printPractice && !(opts && opts.practice)) return INIT;
+  return [].concat(start(opts), ALIGN_CENTER, BOLD_ON, DOUBLE_ON, line('*** PRACTICE ***'), DOUBLE_OFF, line('NOT A REAL ORDER'), BOLD_OFF, ALIGN_LEFT);
+}
 
 var LINE_WIDTH_58MM = 32; // characters per line on a 58mm printer, standard font
 function twoColumn(left, right, width) {
@@ -215,7 +223,7 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
   opts = opts || {};
   var width = opts.lineWidth || LINE_WIDTH_58MM;
   var out = [];
-  out = out.concat(INIT);
+  out = out.concat(start(opts));
   out = out.concat(ALIGN_CENTER, BOLD_ON, DOUBLE_ON);
   out = out.concat(line(companyName || ''));
   out = out.concat(DOUBLE_OFF, BOLD_OFF);
@@ -281,7 +289,7 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
   out = out.concat(line(''));
   out = out.concat(line(opts.footer === undefined ? 'Thank you!' : opts.footer));
   out = out.concat(FEED(3));
-  if (opts.kickDrawer) out = out.concat(CASH_DRAWER_KICK);
+  if (opts.kickDrawer && !printPractice) out = out.concat(CASH_DRAWER_KICK);
   if (opts.cutAfter !== false) out = out.concat(CUT);
   return out;
 }
@@ -314,7 +322,7 @@ export function buildBillBytes(tab, companyName, opts) {
   opts = opts || {};
   var width = opts.lineWidth || LINE_WIDTH_58MM;
   var bill = tab.bill || {};
-  var out = [].concat(INIT, ALIGN_CENTER, BOLD_ON, DOUBLE_ON, line(companyName || ''), DOUBLE_OFF);
+  var out = [].concat(start(opts), ALIGN_CENTER, BOLD_ON, DOUBLE_ON, line(companyName || ''), DOUBLE_OFF);
   out = out.concat(line('BILL - ' + (tab.tableName || tab.label || '')), BOLD_OFF);
   out = out.concat(line(new Date().toLocaleString()));
   if (tab.waiterName) out = out.concat(line('Served by ' + tab.waiterName));
@@ -355,7 +363,7 @@ export function buildRunnerTicketBytes(ticket, companyName, opts) {
   opts = opts || {};
   var width = opts.lineWidth || LINE_WIDTH_58MM;
   var rule = new Array(width + 1).join('-');
-  var out = [].concat(INIT, ALIGN_CENTER);
+  var out = [].concat(start(opts), ALIGN_CENTER);
   if (companyName) out = out.concat(line(companyName));
   out = out.concat(BOLD_ON, DOUBLE_ON, line('#' + ticket.number + ' READY'), DOUBLE_OFF);
   var kind = FULFILLMENT_EN[ticket.fulfillment] || '';
@@ -393,7 +401,7 @@ export function buildKitchenChitBytes(chit, companyName, opts) {
   opts = opts || {};
   var width = opts.lineWidth || LINE_WIDTH_58MM;
   var rule = new Array(width + 1).join('-');
-  var out = [].concat(INIT, ALIGN_CENTER);
+  var out = [].concat(start(opts), ALIGN_CENTER);
   out = out.concat(BOLD_ON, line(String(chit.station || 'Kitchen').toUpperCase()), BOLD_OFF);
   out = out.concat(BOLD_ON, DOUBLE_ON, line('#' + chit.number), DOUBLE_OFF);
   var where = chit.fulfillment === 'togo' ? 'TO GO' : chit.fulfillment === 'pickup' ? 'COUNTER' : chit.fulfillment === 'delivery' ? 'DELIVERY' : (chit.tableName || chit.label || 'COUNTER');
@@ -436,7 +444,7 @@ export function buildKitchenReportBytes(r, companyName, opts) {
   var qty = function (n) { return String(Math.round(Number(n) * 100) / 100); };
   var day = function (d) { return new Date(d + 'T12:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' }); };
   var T = r.totals || {};
-  var out = [].concat(INIT, ALIGN_CENTER, BOLD_ON, DOUBLE_ON, line('KITCHEN REPORT'), DOUBLE_OFF, BOLD_OFF);
+  var out = [].concat(start(opts), ALIGN_CENTER, BOLD_ON, DOUBLE_ON, line('KITCHEN REPORT'), DOUBLE_OFF, BOLD_OFF);
   out = out.concat(line(companyName || ''), BOLD_ON, line(String(opts.station || 'All stations').toUpperCase()), BOLD_OFF);
   out = out.concat(line(r.from === r.to ? day(r.from) : day(r.from) + ' - ' + day(r.to)), line('Printed ' + new Date().toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
   out = out.concat(ALIGN_LEFT, line(rule), BOLD_ON, line('TICKET TIMES'), BOLD_OFF);
@@ -472,7 +480,7 @@ export function buildDrawerReportBytes(report, companyName, cashierName, opts) {
   opts = opts || {};
   var width = opts.lineWidth || LINE_WIDTH_58MM;
   var out = [];
-  out = out.concat(INIT);
+  out = out.concat(start(opts));
   out = out.concat(ALIGN_LEFT, BOLD_ON);
   out = out.concat(line('Drawer Report: ' + (cashierName || '')));
   out = out.concat(BOLD_OFF);
@@ -514,14 +522,14 @@ export function buildDrawerReportBytes(report, companyName, cashierName, opts) {
 export function buildTestBytes(companyName, opts) {
   opts = opts || {};
   var width = opts.lineWidth || LINE_WIDTH_58MM;
-  var out = [].concat(INIT, ALIGN_CENTER, BOLD_ON, DOUBLE_ON, line(companyName || 'Printer test'), DOUBLE_OFF, BOLD_OFF);
+  var out = [].concat(start(opts), ALIGN_CENTER, BOLD_ON, DOUBLE_ON, line(companyName || 'Printer test'), DOUBLE_OFF, BOLD_OFF);
   out = out.concat(line('Printer test'), line(new Date().toLocaleString()), ALIGN_LEFT);
   out = out.concat(line(new Array(width + 1).join('-')));
   out = out.concat(line(twoColumn('Normal text', 'GHS 12.50', width)), BOLD_ON, line(twoColumn('Bold text', 'GHS 99.00', width)), BOLD_OFF);
   out = out.concat(line(new Array(width + 1).join('-')), ALIGN_CENTER);
   out = out.concat(line('If you can read this, the'), line('printer is set up.'), qrBytes('https://starbartema.com', 6), line(''));
   out = out.concat(FEED(3));
-  if (opts.kickDrawer) out = out.concat(CASH_DRAWER_KICK);
+  if (opts.kickDrawer && !printPractice) out = out.concat(CASH_DRAWER_KICK);
   out = out.concat(CUT);
   return out;
 }

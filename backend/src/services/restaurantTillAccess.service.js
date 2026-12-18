@@ -264,6 +264,7 @@ async function profile(token) {
   var session = posSession(token);
   var a = await accessOf(session.posCompanyId, session.posEmployeeId);
   return {
+    practice: require('../db/mode').isPractice(),
     role: a.role, can: a.can, cashierOnDuty: await cashierOnDuty(session.posCompanyId, session.posEmployeeId),
     settings: {
       paymentMethods: a.settings.paymentMethods, otherMethods: a.settings.otherMethods, currencies: a.settings.currencies, ratesSetAt: a.settings.ratesSetAt, receipt: a.settings.receipt,

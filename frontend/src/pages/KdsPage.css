@@ -315,3 +315,9 @@
 @keyframes kds-shake { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(-14deg); } 20%, 40% { transform: rotate(14deg); } }
 @media (prefers-reduced-motion: reduce) { .kds-ringing, .kds-ringing span { animation: none; } }
 @media (max-width: 560px) { .kds-snd-tones { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kds-ringing { font-size: 15px; padding: 12px 18px; } }
+
+/* A practice ticket from a till in training (backend db/mode.js): cooked
+   like any other, marked so nobody takes it for a customer's order. */
+.kds-ticket.is-practice, .kds-expo.is-practice { outline: 3px dashed #f08a24; outline-offset: -3px; }
+.kds-practice { margin: 0; padding: 5px 10px; background: #f08a24; color: #fff; font-weight: 900; font-size: 13px; letter-spacing: .05em; text-align: center; text-transform: uppercase; }
+.kds-practice-tag { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 6px; background: #f08a24; color: #fff; font-style: normal; font-size: 10.5px; font-weight: 900; text-transform: uppercase; vertical-align: 1px; }

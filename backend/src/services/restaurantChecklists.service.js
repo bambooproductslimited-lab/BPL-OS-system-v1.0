@@ -91,7 +91,7 @@ async function mark(token, p) {
   }
   var run = (await pool.query(
     'INSERT INTO restaurant_checklist_runs (company_id, checklist_id, day, items) VALUES ($1,$2,$3,jsonb_build_object($4::text, $5::jsonb)) ' +
-    'ON CONFLICT (checklist_id, day) DO UPDATE SET items = restaurant_checklist_runs.items || jsonb_build_object($4::text, $5::jsonb) RETURNING *',
+    'ON CONFLICT (checklist_id, practice, day) DO UPDATE SET items = restaurant_checklist_runs.items || jsonb_build_object($4::text, $5::jsonb) RETURNING *',
     [company, l.id, day, it.key, JSON.stringify(entry)])).rows[0];
   if (entry.bad) {
     await activity.log(pool, { companyId: company, employeeId: me.id, app: 'till', action: 'till.checklist_bad',

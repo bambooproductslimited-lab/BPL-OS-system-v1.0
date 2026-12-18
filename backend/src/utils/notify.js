@@ -50,6 +50,8 @@ function schedulePush(notificationId, push, attempt) {
 // arrive now or not at all. data is merged into what the device receives;
 // options go to push.service's sendToEmployee.
 async function notify(db, employeeId, title, body, link, push) {
+  // Practice on the till (db/mode.js) tells no one anything.
+  if (require('../db/mode').isPractice()) return;
   var res = await db.query(
     'INSERT INTO notifications (employee_id, title, body, link) VALUES ($1,$2,$3,$4) RETURNING id',
     [employeeId, title, body || '', link || null]

@@ -191,3 +191,10 @@
 .rr-square { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; font-size: 13px; color: var(--color-text-muted); }
 .rr-square b { padding: 2px 9px; font-size: 11.5px; color: #fff; border-radius: 6px; background: #111827; }
 .ts-monthly .rr { gap: 14px; }
+
+/* The practice view (backend db/mode.js): what staff did when training on
+   the till, never mistaken for the real business. */
+.rs-practice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; border: 2px solid #f08a24; background: rgba(240, 138, 36, .14); }
+.rs-practice-tag { padding: 3px 9px; border-radius: 8px; background: #f08a24; color: #fff; font-weight: 900; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; }
+.rs-practice-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.rs-practice-text small { color: var(--color-text-muted); }

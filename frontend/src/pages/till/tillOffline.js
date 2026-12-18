@@ -29,6 +29,15 @@ const DRAFT = 'bamboo.till.draft.';   // + the restaurant's id
 export const OFFLINE_METHODS = ['cash', 'mobile_money', 'alipay', 'wechat', 'card', 'other'];
 const TIMEOUT_MS = 12000;
 
+// Practice on the till (backend db/mode.js): what practice keeps on this
+// device is kept apart from the real till's — its own cache and draft, and
+// what it queues is sent only while practice is signed in, never as a real
+// sale (and a real one never as practice).
+let practice = false;
+export function setOfflinePractice(on) { practice = !!on; }
+function mine(item) { return !!item.practice === practice; }
+function kept(companyId) { return companyId + (practice ? '.practice' : ''); }
+
 function read(key, dflt) { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? dflt : v; } catch { return dflt; } }
 function write(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } }
 
@@ -62,11 +71,11 @@ export async function serverAnswers() {
 // ── what the till last loaded ──
 export function cacheSave(companyId, part, value) {
   if (!companyId) return;
-  const c = read(CACHE + companyId, {});
+  const c = read(CACHE + kept(companyId), {});
   c[part] = value;
-  write(CACHE + companyId, c);
+  write(CACHE + kept(companyId), c);
 }
-export function cacheLoad(companyId, part) { return companyId ? read(CACHE + companyId, {})[part] : undefined; }
+export function cacheLoad(companyId, part) { return companyId ? read(CACHE + kept(companyId), {})[part] : undefined; }
 
 // ── what waits to be sent ──
 const subs = new Set();
@@ -74,7 +83,7 @@ export function queueList() { return read(QUEUE, []); }
 function queueSave(list) { write(QUEUE, list); subs.forEach((f) => f(list)); }
 export function onQueue(f) { subs.add(f); return () => { subs.delete(f); }; }
 // { kind: 'sale' | 'tab', ref, body, localId?, label, total, snapshot? }
-export function enqueue(item) { queueSave(queueList().concat([{ ...item, at: Date.now(), failed: false, error: null }])); }
+export function enqueue(item) { queueSave(queueList().concat([{ ...item, practice, at: Date.now(), failed: false, error: null }])); }
 function update(ref, patch) { queueSave(queueList().map((x) => (x.ref === ref ? { ...x, ...patch } : x))); }
 export function queueRemove(ref) { queueSave(queueList().filter((x) => x.ref !== ref)); }
 export function retry(ref) { update(ref, { failed: false, error: null }); }
@@ -102,7 +111,7 @@ export function flush(token) {
 async function sendAll(token) {
   let sent = 0;
   for (const item of queueList()) {
-    if (item.failed) continue;
+    if (item.failed || !mine(item)) continue;
     const body = resolveIds(item.body);
     const waitsOn = [body.tabId, body.id].find((id) => isLocal(id));
     if (waitsOn) {
@@ -125,6 +134,6 @@ async function sendAll(token) {
 }
 
 // ── the order being taken ──
-export function draftSave(companyId, d) { if (companyId) write(DRAFT + companyId, d); }
-export function draftLoad(companyId) { return companyId ? read(DRAFT + companyId, null) : null; }
-export function draftClear(companyId) { try { localStorage.removeItem(DRAFT + companyId); } catch { /* nothing kept */ } }
+export function draftSave(companyId, d) { if (companyId) write(DRAFT + kept(companyId), d); }
+export function draftLoad(companyId) { return companyId ? read(DRAFT + kept(companyId), null) : null; }
+export function draftClear(companyId) { try { localStorage.removeItem(DRAFT + kept(companyId)); } catch { /* nothing kept */ } }

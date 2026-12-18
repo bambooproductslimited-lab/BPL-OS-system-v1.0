@@ -58,6 +58,7 @@ function addressList(value, label) {
 // name the email comes from, e.g. the issuing company), attachments
 // ([{ filename, content: Buffer, contentType }]).
 async function send(opts) {
+  if (require('../db/mode').isPractice()) throw require('../db/mode').practiceRefusal();
   if (!configured()) fail('unavailable', 'Email isn\'t set up yet. An administrator adds SMTP_HOST, SMTP_USER and SMTP_PASS on the server (see Company settings → Email).');
   var to = String(opts.to || '').trim();
   if (!isEmail(to)) fail('invalid', 'There is no email address to send to.');

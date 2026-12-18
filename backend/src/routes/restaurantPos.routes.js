@@ -22,7 +22,7 @@ function posAuth(req, res, next) {
 }
 
 router.post('/login', async function (req, res, next) {
-  try { res.json(await restaurantPosService.login(req.body.pin, req.ip, req.body.app, req.body.screenToken)); } catch (e) { next(e); }
+  try { res.json(await restaurantPosService.login(req.body.pin, req.ip, req.body.app, req.body.screenToken, req.body.practice === true)); } catch (e) { next(e); }
 });
 // Signing out (to step away, or after the till went unused), for the
 // activity log; a cash drawer stays open.

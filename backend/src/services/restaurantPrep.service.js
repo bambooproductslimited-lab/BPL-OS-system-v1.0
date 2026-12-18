@@ -122,7 +122,7 @@ async function prep(token, p, ip) {
       var qty = p.qty === undefined || p.qty === null || p.qty === '' ? null : round2(p.qty);
       if (qty !== null && !(qty >= 0 && qty <= 100000)) fail('invalid', 'How many were made? A number, 0 or more.');
       await pool.query(
-        'INSERT INTO restaurant_prep_ticks (company_id, day, item_key, qty, done_by) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (company_id, day, item_key) DO UPDATE SET qty = EXCLUDED.qty, done_by = EXCLUDED.done_by, done_at = now()',
+        'INSERT INTO restaurant_prep_ticks (company_id, day, item_key, qty, done_by) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (company_id, practice, day, item_key) DO UPDATE SET qty = EXCLUDED.qty, done_by = EXCLUDED.done_by, done_at = now()',
         [company, day, key, qty, session.posEmployeeId]);
     }
   } else if (p.action === 'settings') {

@@ -78,6 +78,8 @@ async function stateOf(emp) {
 
 // POST /api/pos/timeclock { pin, action: 'status' | 'in' | 'break' | 'back' | 'out' }
 async function timeclock(pin, action, ip) {
+  // Clocking in and out is real time worked: never in practice (db/mode.js).
+  if (require('../db/mode').isPractice()) fail('invalid', 'Clocking in and out is not done in practice. Sign in to the real till for it.');
   pinAuth.checkRateLimit(ip);
   pinAuth.validatePinFormat(pin);
   var emp = (await pool.query(

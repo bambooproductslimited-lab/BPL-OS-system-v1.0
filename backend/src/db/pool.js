@@ -13,6 +13,29 @@ var pool = new Pool(
     : config.pg
 );
 
+// Every connection handed out carries the request's mode (db/mode.js) to
+// Postgres as app.practice / app.kitchen, which the practice rules in the
+// database read (migration 0249). pool.query() takes its connection here
+// too, so this covers every query. A connection remembers the mode it was
+// last set to, so it is set again only when the mode changes.
+var mode = require('./mode');
+var rawConnect = pool.connect.bind(pool);
+function connectInMode() {
+  var m = mode.current();
+  var want = (m.practice ? 'p' : 'r') + (m.kitchen ? 'k' : '');
+  return rawConnect().then(function (client) {
+    if (client.__mode === want) return client;
+    return client.query("SELECT set_config('app.practice', $1, false), set_config('app.kitchen', $2, false)", [m.practice ? 'on' : 'off', m.kitchen ? 'on' : 'off'])
+      .then(function () { client.__mode = want; return client; }, function (err) { client.release(err); throw err; });
+  });
+}
+pool.connect = function (cb) {
+  var p = connectInMode();
+  if (typeof cb !== 'function') return p;
+  p.then(function (client) { cb(null, client, function (err) { client.release(err); }); }, function (err) { cb(err); });
+  return undefined;
+};
+
 pool.on('error', function (err) {
   // Idle client errors (e.g. connection dropped) — log and let the pool recover.
   console.error('Unexpected error on idle Postgres client', err);

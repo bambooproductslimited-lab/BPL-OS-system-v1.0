@@ -509,6 +509,7 @@ async function jobStatus(ctx, companyId) {
 
 async function startImport(ctx, companyId, opts) {
   if (!ctx.can('restaurant.manage')) fail('forbidden', 'Your role does not allow this action (restaurant.manage).');
+  if (require('../db/mode').isPractice()) fail('invalid', 'Square is imported into the real business, not into practice.');
   opts = opts || {};
   var company = await requireCompany(companyId);
   var creds = config.restaurantSquare.forCompanyCode(company.code);

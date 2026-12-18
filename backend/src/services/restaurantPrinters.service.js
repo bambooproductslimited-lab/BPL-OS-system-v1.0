@@ -162,6 +162,17 @@ function cleanDoc(doc) {
 // ── putting work on the printers ───────────────────────────────────────
 async function addJob(db, printer, kind, title, doc, o) {
   o = o || {};
+  // Practice (db/mode.js): marked on the paper, top and bottom, and the cash
+  // drawer is never opened for it.
+  if (require('../db/mode').isPractice()) {
+    var mark = [{ t: 'line', text: '*** PRACTICE ***', align: 'center', bold: true, scale: 2 }, { t: 'line', text: 'NOT A REAL ORDER', align: 'center', bold: true, scale: 1 }];
+    // (A till that already printed its own mark is not marked twice.)
+    doc = Object.assign({}, doc, { pages: (doc.pages || []).map(function (pg) {
+      return pg.some(function (x) { return x && x.text && x.text.indexOf('*** PRACTICE ***') >= 0; }) ? pg : mark.concat(pg, mark);
+    }) });
+    o = Object.assign({}, o, { kick: false });
+    title = 'PRACTICE: ' + String(title || '');
+  }
   var n = kind === 'kitchen' || kind === 'void' ? printer.copies || 1 : 1;
   for (var i = 0; i < n; i++) {
     await db.query('INSERT INTO restaurant_print_jobs (company_id, printer_id, kind, title, doc, kick, ticket_id, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',

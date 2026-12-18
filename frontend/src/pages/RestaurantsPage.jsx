@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, API_ORIGIN } from '../api/client';
+import { api, API_ORIGIN, setRestaurantPractice } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import ContactButtons from '../components/ContactButtons';
 import RowMenu from '../components/RowMenu';
@@ -116,9 +116,21 @@ const PAY_ICON = { cash: 'cash', mobile_money: 'phone', card: 'card', bank_trans
 // How a refund went back (restaurantTillMoney.service.js).
 const REFUND_WAY = { cash: () => tr('cash from the drawer'), mobile_money: () => tr('Mobile Money'), vip: () => tr('to the VIP balance'), iou: () => tr('off the IOU') };
 
+// The practice view (backend db/mode.js): the same page, showing what staff
+// did when training on the till instead of the real business. Switching
+// opens the page afresh, so nothing real and nothing practice is mixed.
 export default function RestaurantsPage() {
+  const [practice, setPractice] = useState(false);
+  setRestaurantPractice(practice);
+  useEffect(() => () => setRestaurantPractice(false), []);
+  return <RestaurantsView key={practice ? 'practice' : 'real'} practice={practice} onPractice={setPractice} />;
+}
+
+function RestaurantsView({ practice, onPractice }) {
   const { can } = useAuth();
   const canManage = can('restaurant.manage');
+  const [practiceSum, setPracticeSum] = useState(null);
+  const [clearingPractice, setClearingPractice] = useState(false);
 
   const [companies, setCompanies] = useState([]);
   const [companyCode, setCompanyCode] = useState(() => readPref('bos.restaurantCompany', ''));
@@ -419,6 +431,21 @@ export default function RestaurantsPage() {
       await Promise.all([loadOrders(), load()]);
     } catch (err) { setError(err.message); }
   }
+  const loadPractice = useCallback(async () => {
+    if (!practice || !companyId) return;
+    try { setPracticeSum(await api.get('/restaurant/practice?' + new URLSearchParams({ companyId }).toString())); } catch { setPracticeSum(null); }
+  }, [practice, companyId]);
+  useEffect(() => { loadPractice(); }, [loadPractice]);
+  async function clearPractice() {
+    if (!window.confirm(tr("Clear all of {name}'s practice? Every practice sale, open order and drawer goes. The real business is not touched.", { name: current.name }))) return;
+    setClearingPractice(true);
+    try {
+      const r = await api.del('/restaurant/practice?' + new URLSearchParams({ companyId }).toString());
+      setToast(tr('Practice cleared: {n} practice sales removed.', { n: r.sales }));
+      setOrdersOffset(0); setDrawersOffset(0);
+      await Promise.all([load(), loadPractice(), loadDrawers(), loadOrders()]);
+    } catch (err) { setError(err.message); } finally { setClearingPractice(false); }
+  }
   // Clears this restaurant's own till drawers (test shifts), keeping Square's.
   const [removingDrawers, setRemovingDrawers] = useState(false);
   async function removeTillDrawers() {
@@ -651,6 +678,19 @@ export default function RestaurantsPage() {
         </div>
       )}
 
+      {practice && (
+        <div className="rs-practice" role="status">
+          <span className="rs-practice-tag">{tr('Practice')}</span>
+          <span className="rs-practice-text">
+            <strong>{tr('Practice view: what staff did when training on the till. None of it is real.')}</strong>
+            {practiceSum && <small>{tr('{sales} practice sales, {tabs} open orders, {drawers} drawers', practiceSum)}{practiceSum.lastAt ? ' · ' + tr('last used {date}', { date: fmtDate(practiceSum.lastAt) }) : ''}</small>}
+          </span>
+          {canManage && practiceSum && (practiceSum.sales + practiceSum.tabs + practiceSum.drawers > 0) && (
+            <button type="button" className="btn btn-secondary tl-btn rs-danger" disabled={clearingPractice} onClick={clearPractice}>{clearingPractice ? tr('Clearing…') : tr('Clear practice')}</button>
+          )}
+          <button type="button" className="btn btn-primary tl-btn" onClick={() => onPractice(false)}>{tr('Back to the real business')}</button>
+        </div>
+      )}
       <RsfBanner
         logo={restaurantLogoUrl(current.code)}
         eyebrow={new Date().toLocaleDateString(activeIntlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
@@ -661,7 +701,8 @@ export default function RestaurantsPage() {
           <>
             <a className="rsf-btn is-primary" href="/pos" target="_blank" rel="noreferrer">{tr('Open till (POS) ↗')}</a>
             <a className="rsf-btn is-ghost" href="/kds" target="_blank" rel="noreferrer">{tr('Kitchen screen ↗')}</a>
-            {canManage && <button type="button" className="rsf-btn is-ghost" disabled={squareStarting || squareRunning} onClick={() => runSquareImport(false)}>{squareRunning ? tr('Importing from Square…') : tr('Import from Square')}</button>}
+            {!practice && <button type="button" className="rsf-btn is-ghost" onClick={() => onPractice(true)} title={tr('What staff did when training on the till')}>{tr('Practice view')}</button>}
+            {canManage && !practice && <button type="button" className="rsf-btn is-ghost" disabled={squareStarting || squareRunning} onClick={() => runSquareImport(false)}>{squareRunning ? tr('Importing from Square…') : tr('Import from Square')}</button>}
             <button type="button" className="rsf-btn is-ghost" disabled={!!exporting} onClick={() => squareFile('catalog')} title={tr('The same sheets and columns as Square\'s item library')}>⬇ {exporting === 'catalog' ? tr('Preparing…') : tr('Item library (Square format)')}</button>
             <button type="button" className="rsf-btn is-ghost" disabled={!!exporting} onClick={() => squareFile('items')} title={tr('This month\'s item sales, in the same columns as Square\'s Item sales download')}>⬇ {exporting === 'items' ? tr('Preparing…') : tr('Item sales this month (Square format)')}</button>
           </>

@@ -8,7 +8,7 @@ import SearchInput, { matchesQuery } from '../components/SearchInput';
 import { restaurantLogoUrl } from '../lib/restaurantLogos';
 import {
   buildReceiptBytes, buildDrawerReportBytes, buildKitchenChitBytes, reconnectUsbPrinter, reconnectBluetoothPrinter, reconnectSystemPrinter,
-  reconnectPassPrnt, reconnectRawBt, reconnectEposPrinter, readPassPrntReply, kitchenSetup, saveKitchenSetup, kitchenPrinterFor, networkPrinter, savedNetworkPrinter
+  reconnectPassPrnt, reconnectRawBt, reconnectEposPrinter, readPassPrntReply, kitchenSetup, saveKitchenSetup, kitchenPrinterFor, networkPrinter, savedNetworkPrinter, setPrintPractice
 } from '../lib/thermalPrinter';
 import PrinterPanel from '../components/PrinterPanel';
 import PrinterStatus from './till/PrinterStatus';
@@ -64,7 +64,7 @@ import GuestContactDialog, { ContactFields } from './till/GuestContact';
 import { useCustomerDisplay } from './till/customerScreenLink';
 import {
   OFFLINE_METHODS, cacheLoad, cacheSave, draftClear, draftLoad, draftSave, enqueue, fetchOrGiveUp, flush, isLocal, isNetworkError, newRef, onQueue, queueList,
-  resolveIds, serverAnswers
+  resolveIds, serverAnswers, setOfflinePractice
 } from './till/tillOffline';
 import { hubSend, newDishes, offlineChits, outageLoad, outageRefresh } from './till/outage';
 import { playNewTicket } from '../kiosk/kioskSounds';
@@ -233,6 +233,10 @@ export default function RestaurantPosPage() {
   const [loginError, setLoginError] = useState(null);
   // The PIN screen as the time clock: clock in, a break, clock out (till/TimeClock).
   const [clockMode, setClockMode] = useState(false);
+  // Practice (backend db/mode.js): chosen before the PIN, for training on
+  // the real till. Nothing done in practice is real; the till shows it
+  // everywhere, and what it keeps and prints is marked.
+  const [practiceChoice, setPracticeChoice] = useState(false);
 
   const [menu, setMenu] = useState([]);
   const [menuLoading, setMenuLoading] = useState(false);
@@ -792,7 +796,7 @@ export default function RestaurantPosPage() {
   // After a refund, a VIP top-up or an IOU paid: the shift, the drawer and
   // a VIP balance on the payment screen are fresh again.
   function moneyChanged() { loadShift(); refreshDrawer(); setVipKey((k) => k + 1); }
-  function sessionEnded() { localStorage.removeItem(SESSION_KEY); setSession(null); setRefundFor(null); setVipOpen(null); setIouOpen(false); }
+  function sessionEnded() { localStorage.removeItem(SESSION_KEY); applyPractice(false); setPracticeChoice(false); setSession(null); setRefundFor(null); setVipOpen(null); setIouOpen(false); }
   async function loadSoon(token) {
     try { setSoon(await posFetch('GET', '/pos/bookings/soon', token || session.token)); } catch { /* no bookings shown then */ }
   }
@@ -1007,6 +1011,7 @@ export default function RestaurantPosPage() {
     let parsed;
     try { parsed = JSON.parse(saved); } catch { localStorage.removeItem(SESSION_KEY); setSessionChecked(true); return; }
     coRef.current = parsed.companyId || null;
+    applyPractice(!!parsed.practice);
     loadMenu(parsed.token).then((ok) => {
       if (ok) { setSession(parsed); loadMostlyBought(parsed.token); loadDrawer(parsed.token); loadTablesAndWaiters(parsed.token); restoreDraft(); }
       setSessionChecked(true);
@@ -1034,11 +1039,18 @@ export default function RestaurantPosPage() {
   });
   function tapBackspace() { if (!loggingIn) setPin(pin.slice(0, -1)); }
 
+  function applyPractice(on) {
+    setOfflinePractice(on);
+    setPrintPractice(on);
+    document.body.classList.toggle('till-practice', !!on);
+    if (on) document.body.dataset.practiceLabel = tr('PRACTICE: nothing here is real');
+  }
   async function handlePinComplete(fullPin) {
     setLoggingIn(true);
     setLoginError(null);
     try {
-      const s = await posFetch('POST', '/pos/login', null, { pin: fullPin, app: 'till' });
+      const s = await posFetch('POST', '/pos/login', null, { pin: fullPin, app: 'till', practice: practiceChoice || undefined });
+      applyPractice(!!s.practice);
       coRef.current = s.companyId || null;
       setIdleNote(null);
       setDrawerLeftOpen(false);
@@ -1069,6 +1081,8 @@ export default function RestaurantPosPage() {
     setDutyNotice(true);
     setOfficeOpen(false);
     localStorage.removeItem(SESSION_KEY);
+    applyPractice(false);
+    setPracticeChoice(false);
     setSession(null);
     setTillAccess(null);
     setSettingsOpen(false);
@@ -1844,6 +1858,11 @@ export default function RestaurantPosPage() {
               <button type="button" role="tab" aria-selected={clockMode} className={clockMode ? 'is-on' : ''} onClick={() => { setPin(''); setLoginError(null); setClockMode(true); }}>⏱ {tr('Time clock')}</button>
             </div>
             {clockMode ? <TimeClock onClose={() => setClockMode(false)} /> : <>
+              <div className={'pos-practice-pick' + (practiceChoice ? ' is-practice' : '')} role="radiogroup" aria-label={tr('Real or practice')}>
+                <button type="button" role="radio" aria-checked={!practiceChoice} className={!practiceChoice ? 'is-on' : ''} disabled={loggingIn} onClick={() => setPracticeChoice(false)}>{tr('Real')}</button>
+                <button type="button" role="radio" aria-checked={practiceChoice} className={practiceChoice ? 'is-on' : ''} disabled={loggingIn} onClick={() => setPracticeChoice(true)}>{tr('Practice')}</button>
+              </div>
+              {practiceChoice && <p className="pos-practice-note">{tr('For training. Nothing is real: no sales, money or stock, and nothing is sent to customers. The kitchen sees the orders marked PRACTICE.')}</p>}
               <div className={'pos-pin' + (loginError ? ' is-bad' : '')} aria-label={tr('PIN')}>
                 {Array.from({ length: PIN_LENGTH }).map((_, i) => <span key={i} className={i < pin.length ? 'is-on' : ''} />)}
               </div>

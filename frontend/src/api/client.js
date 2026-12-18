@@ -32,8 +32,14 @@ export function setToken(token) {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
+// The Restaurants page's practice view (backend db/mode.js): its calls to
+// /restaurant/… then see the till's practice instead of the real business.
+var restaurantPractice = false;
+export function setRestaurantPractice(on) { restaurantPractice = !!on; }
+
 async function request(method, path, body) {
   var headers = {};
+  if (restaurantPractice && path.indexOf('/restaurant/') === 0) headers['X-Practice'] = '1';
   var token = getToken();
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';

@@ -575,3 +575,21 @@
 .pos-wa-body { margin: 0; font: inherit; font-size: 13px; white-space: pre-wrap; word-break: break-word; color: var(--color-text-muted); }
 .pos-wa-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .pos-wa-why { font-size: 12px; color: var(--color-danger); }
+
+/* ── practice (backend db/mode.js) ──
+   Chosen before the PIN; once signed in, the whole till wears an orange
+   frame and a banner, over every screen and dialog, so practice is never
+   mistaken for a real shift. */
+.pos-practice-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; max-width: 276px; margin-top: 10px; padding: 4px; border-radius: 16px; background: var(--pos-soft); border: 1px solid var(--pos-line); }
+.pos-practice-pick button { padding: 8px; font: inherit; font-size: 13px; font-weight: 800; color: var(--color-text-muted); border: 0; border-radius: 12px; background: none; cursor: pointer; }
+.pos-practice-pick button.is-on { color: var(--color-text); background: var(--pos-card); box-shadow: 0 6px 16px -10px rgba(0, 0, 0, .5); }
+.pos-practice-pick.is-practice { border-color: #f08a24; }
+.pos-practice-pick.is-practice button.is-on { color: #fff; background: #e07b14; }
+.pos-practice-note { max-width: 300px; margin: 8px 0 0; font-size: 12.5px; line-height: 1.4; text-align: center; color: #b85f06; font-weight: 700; }
+:root body.till-practice::after { display: block !important; content: ''; position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; border: 6px solid #f08a24; }
+:root body.till-practice::before { display: block !important;
+  content: attr(data-practice-label); position: fixed; bottom: 0; left: 0; z-index: 2147483001; pointer-events: none;
+  padding: 6px 14px 5px 12px; border-radius: 0 12px 0 0; background: #f08a24; color: #fff; font: 800 12.5px/1.2 system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap;
+}
+@media (prefers-color-scheme: dark) { .pos-practice-note { color: #ffb469; } }
+:root[data-theme="dark"] .pos-practice-note { color: #ffb469; }

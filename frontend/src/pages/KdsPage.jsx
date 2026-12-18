@@ -101,7 +101,8 @@ function ExpoBoard({ board, now, timing, busy, whereOf, onServe }) {
     const mins = (now - new Date(t.firedAt || t.createdAt).getTime()) / 60000;
     const tone = ready ? 'ready' : mins >= timing.lateAfter ? 'late' : mins >= timing.warnAfter ? 'warn' : 'ok';
     return (
-      <article key={t.id} className={'kds-expo is-' + tone} style={{ '--d': Math.min(idx, 12), '--p': items.length ? done / items.length : 0 }}>
+      <article key={t.id} className={'kds-expo is-' + tone + (t.practice ? ' is-practice' : '')} style={{ '--d': Math.min(idx, 12), '--p': items.length ? done / items.length : 0 }}>
+        {t.practice && <p className="kds-practice">{tr('PRACTICE: not a real order')}</p>}
         <header className="kds-expo-head">
           <span className="kds-no">#{t.number}</span>
           <span className="kds-where"><strong>{whereOf(t)}</strong><small>{t.waiterName || ''}</small></span>
@@ -298,7 +299,7 @@ export default function KdsPage() {
       const chit = { station: t.items[0] && t.items[0].stationName ? t.items[0].stationName : tr('Kitchen'), number: t.number, label: t.label, tableName: t.tableName, waiterName: t.waiterName,
         fulfillment: t.fulfillment, course: t.course, guests: t.guests, allergy: t.allergy, allergens: t.allergens, note: t.note, sentAt: t.firedAt || t.createdAt,
         items: t.items.filter((i) => i.status === 'cooking').map((i) => ({ name: i.name, qty: i.qty, note: i.note, seat: i.seat, mods: i.mods, allergens: i.allergens })) };
-      a.printer.write(buildKitchenChitBytes(chit, a.company, { courseName: t.course ? courses[t.course - 1] || '' : '' })).catch(() => {});
+      a.printer.write(buildKitchenChitBytes(chit, a.company, { courseName: t.course ? courses[t.course - 1] || '' : '', practice: !!t.practice })).catch(() => {});
     });
   }
   const load = useCallback(async (s) => {
@@ -444,7 +445,7 @@ export default function KdsPage() {
     setPrinting(t.id);
     try {
       const full = await posFetch('POST', '/pos/kds/tickets/' + t.id + '/printed', session.token);
-      if (printer) await printer.write(buildRunnerTicketBytes(full, session.companyName));
+      if (printer) await printer.write(buildRunnerTicketBytes(full, session.companyName, { practice: !!(full.practice || t.practice) }));
       else setPaper(full);
     } catch (err) {
       if (err.status === 401) signOut(); else setProblem(tr('Could not print the ticket: {message}', { message: err.message }));
@@ -712,7 +713,8 @@ export default function KdsPage() {
             const mineLeft = t.items.filter((i) => i.status === 'cooking').length;
             const tone = cancelled ? 'cancelled' : toneOf(t);
             return (
-              <article key={t.id} className={'kds-ticket is-' + tone + (fresh.has(t.id) ? ' is-fresh' : '')} style={{ '--d': Math.min(idx, 12) }}>
+              <article key={t.id} className={'kds-ticket is-' + tone + (fresh.has(t.id) ? ' is-fresh' : '') + (t.practice ? ' is-practice' : '')} style={{ '--d': Math.min(idx, 12) }}>
+                {t.practice && <p className="kds-practice">{tr('PRACTICE: not a real order')}</p>}
                 <header className="kds-ticket-head">
                   <span className="kds-no">#{t.number}</span>
                   <span className="kds-where"><strong>{whereOf(t)}</strong><small>{[t.waiterName, t.guests ? (t.guests === 1 ? tr('1 guest') : tr('{n} guests', { n: t.guests })) : null,
@@ -768,7 +770,7 @@ export default function KdsPage() {
               {board.held.map((t) => (
                 <div key={t.id} className="kds-held-row">
                   <span className="kds-no is-small">#{t.number}</span>
-                  <span><strong>{whereOf(t)}</strong><small>{board.courses[t.course - 1] ? tr(board.courses[t.course - 1]) : tr('Course {n}', { n: t.course })} · {t.items.map((i) => qtyText(i.qty) + '× ' + i.name).join(', ')}</small></span>
+                  <span><strong>{t.practice && <em className="kds-practice-tag">{tr('Practice')}</em>}{whereOf(t)}</strong><small>{board.courses[t.course - 1] ? tr(board.courses[t.course - 1]) : tr('Course {n}', { n: t.course })} · {t.items.map((i) => qtyText(i.qty) + '× ' + i.name).join(', ')}</small></span>
                   {(t.allergens || []).length > 0 && <b className="kds-held-alert" title={t.allergy || ''}>⚠</b>}
                 </div>
               ))}
@@ -809,7 +811,7 @@ export default function KdsPage() {
               {showRecent && board.recent.map((t) => (
                 <div key={t.id} className="kds-recent-row">
                   <span className="kds-no is-small">#{t.number}</span>
-                  <span>{whereOf(t)}<small>{t.servedAt ? timeOf(t.servedAt) : ''}</small></span>
+                  <span>{t.practice && <em className="kds-practice-tag">{tr('Practice')}</em>}{whereOf(t)}<small>{t.servedAt ? timeOf(t.servedAt) : ''}</small></span>
                   <button type="button" className="kds-btn is-ghost" disabled={busy.has(t.id)} onClick={() => recall(t)}>{tr('Bring it back')}</button>
                 </div>
               ))}

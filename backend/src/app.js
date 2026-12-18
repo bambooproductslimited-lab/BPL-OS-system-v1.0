@@ -121,6 +121,37 @@ app.use(function (req, res, next) {
 // abuse surface.
 app.use(express.json({ limit: '5mb', verify: function (req, res, buf) { req.rawBody = buf; } }));
 
+// Practice mode (db/mode.js): a till signed in for practice, the OS's
+// Restaurants page in its practice view (X-Practice: 1), and the kitchen
+// (its screens and printers see practice tickets too) — set here, after the
+// body is read, so it holds for everything the request then does.
+var practiceMode = require('./db/mode');
+practiceMode.installOutboundGuard();
+var jwtForMode = require('jsonwebtoken');
+app.use(function (req, res, next) {
+  var p = req.path, m = null;
+  if (p.indexOf('/api/cloudprnt/') === 0 || p.indexOf('/api/print-hub/') === 0) m = practiceMode.KITCHEN;
+  else if (p.indexOf('/api/pos/') === 0) {
+    var h = req.headers.authorization || '';
+    if (h.indexOf('Bearer ') === 0) {
+      var c = null;
+      try { c = jwtForMode.verify(h.slice(7), config.jwt.secret); } catch (e) { c = null; }
+      if (c && c.posEmployeeId) m = c.practice ? practiceMode.PRACTICE : c.kdsScreenId ? practiceMode.KITCHEN : null;
+    }
+  } else if (p.indexOf('/api/restaurant/') === 0 && req.get('X-Practice') === '1') m = practiceMode.PRACTICE;
+  if (m === practiceMode.KITCHEN && p.indexOf('/api/pos/kds/reports') === 0) m = null; // the kitchen's figures are real ones
+  if (!m) return next();
+  // A cook working a practice ticket (done, served, called back) works it in
+  // practice: what that does to the order and the activity log stays practice.
+  var k = m === practiceMode.KITCHEN && /^\/api\/pos\/kds\/(tickets|items)\/([0-9a-f-]{36})(\/|$)/i.exec(p);
+  if (!k) return practiceMode.run(m, next);
+  practiceMode.run(m, function () {
+    return require('./db/pool').pool.query('SELECT practice FROM ' + (k[1] === 'items' ? 'restaurant_kitchen_items' : 'restaurant_kitchen_tickets') + ' WHERE id = $1', [k[2]]);
+  }).then(function (r) {
+    practiceMode.run(r.rows[0] && r.rows[0].practice ? practiceMode.PRACTICE : m, next);
+  }, function () { practiceMode.run(m, next); });
+});
+
 app.get('/api/health', function (req, res) { res.json({ ok: true }); });
 
 // General abuse backstop for every other endpoint — previously only
@@ -349,6 +380,13 @@ app.use(function (err, req, res, next) { // eslint-disable-line no-unused-vars
   // — so this is about answering honestly, not about disclosure.
   if (err && err.code === '22P02') {
     return res.status(404).json({ error: { code: 'notfound', message: 'Not found.' } });
+  }
+  // Practice mode may not change the restaurant's setup (migration 0249).
+  if (err && err.code === '42501' && /row-level security/.test(err.message || '')) {
+    return res.status(400).json({ error: { code: 'practice', message: 'This is not changed in practice. Sign in to the real till to change it.' } });
+  }
+  if (err && err.code === 'practice') {
+    return res.status(400).json({ error: { code: 'practice', message: err.message } });
   }
   // An upload refused by multer (routes set their own size limits) —
   // otherwise it would reach the person as "Something went wrong."

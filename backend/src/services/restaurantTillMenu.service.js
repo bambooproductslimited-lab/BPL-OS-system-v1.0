@@ -1,3 +1,4 @@
+var practiceMode = require('../db/mode');
 var { pool, withTransaction } = require('../db/pool');
 var { fail } = require('../utils/errors');
 var { audit } = require('../utils/audit');
@@ -69,6 +70,7 @@ function check() { return require('./restaurantTillCheck.service'); }
 // Nobody orders more of a counted dish than is left: a new sale, or what an
 // open order adds (tabId: the open order; before: what it held already).
 async function checkOrder(db, companyId, lines, tabId, before) {
+  if (practiceMode.isPractice()) return; // practice never touches the real stock (db/mode.js)
   var want = dishesOf(lines);
   if (!want.size) return;
   var rows = (await db.query('SELECT id, name, stock_qty FROM restaurant_menu_items WHERE id = ANY($1::uuid[]) AND track_stock', [Array.from(want.keys())])).rows;
@@ -93,6 +95,7 @@ async function logMove(db, m) {
 // A sale takes its counted dishes off the stock, in the sale's transaction;
 // one that goes under its "low" figure tells the managers (restaurantPurchasing).
 async function deductForSale(client, companyId, orderId, cashierId, lines) {
+  if (practiceMode.isPractice()) return; // practice never touches the real stock (db/mode.js)
   var by = dishesOf(lines);
   var low = [];
   for (var e of by) {
@@ -108,6 +111,7 @@ async function deductForSale(client, companyId, orderId, cashierId, lines) {
 
 // A voided sale puts its counted dishes back.
 async function returnForVoid(client, order) {
+  if (practiceMode.isPractice()) return; // practice never touches the real stock (db/mode.js)
   // What the sale took off (its own dishes and its combos' dishes), as its stock moves say.
   var rows = (await client.query(
     "SELECT item_id AS id, -sum(delta) AS qty FROM restaurant_stock_moves WHERE order_id = $1 AND item_type = 'menu' AND kind = 'sold' GROUP BY 1", [order.id])).rows;

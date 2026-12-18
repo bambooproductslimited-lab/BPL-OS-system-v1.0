@@ -407,7 +407,7 @@ function ticketOut(t, items, stationId, now) {
   var mine = items.filter(function (i) { return !stationId || i.station_id === stationId; });
   var others = items.filter(function (i) { return stationId && i.station_id !== stationId && i.status === 'cooking'; });
   return {
-    id: t.id, number: t.number, label: t.label, tableName: t.table_name, waiterName: t.waiter_name, guestName: t.guest_name, note: t.note,
+    id: t.id, number: t.number, practice: !!t.practice, label: t.label, tableName: t.table_name, waiterName: t.waiter_name, guestName: t.guest_name, note: t.note,
     fulfillment: t.fulfillment || '', customerPhone: t.customer_phone || '', deliveryAddress: t.delivery_address || '', printedAt: t.printed_at || null,
     status: t.status, createdAt: t.created_at, readyAt: t.ready_at, servedAt: t.served_at, cleared: !!t.served_at,
     course: t.course || 0, firedAt: t.fired_at || null, guests: t.guests || null, allergy: t.allergy || '', allergens: t.allergens || [],

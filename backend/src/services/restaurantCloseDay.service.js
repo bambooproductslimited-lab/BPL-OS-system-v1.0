@@ -163,7 +163,7 @@ async function close(companyId, by, p) {
   var row = await withTransaction(async function (db) {
     var r = (await db.query(
       'INSERT INTO restaurant_day_closes (company_id, day, closed_by, auto, note, summary) VALUES ($1,$2,$3,$4,$5,$6) ' +
-      'ON CONFLICT (company_id, day) DO UPDATE SET closed_at = now(), closed_by = EXCLUDED.closed_by, auto = EXCLUDED.auto, note = EXCLUDED.note, summary = EXCLUDED.summary RETURNING *',
+      'ON CONFLICT (company_id, practice, day) DO UPDATE SET closed_at = now(), closed_by = EXCLUDED.closed_by, auto = EXCLUDED.auto, note = EXCLUDED.note, summary = EXCLUDED.summary RETURNING *',
       [companyId, day, by ? by.id : null, !by, note, JSON.stringify(s)])).rows[0];
     var line = 'Day ' + day + ' closed' + (by ? '' : ' by itself') + ': ' + money(s.sales.net) + ' net from ' + s.sales.count + ' sales.';
     if (by) await audit(db, { user: { id: null }, employee: { first_name: by.first_name, last_name: by.last_name } }, 'restaurant.day.close', 'restaurant_day_close', r.id, line);

@@ -193,6 +193,13 @@ router.get('/drawer-sessions', async function (req, res, next) {
 router.delete('/drawer-sessions', async function (req, res, next) {
   try { res.json(await restaurantPosService.removeTillDrawers(req.ctx, req.query.companyId)); } catch (e) { next(e); }
 });
+// Practice on the till (restaurantPractice.service.js): how much, and clearing it.
+router.get('/practice', async function (req, res, next) {
+  try { res.json(await require('../services/restaurantPractice.service').summary(req.ctx, req.query.companyId)); } catch (e) { next(e); }
+});
+router.delete('/practice', async function (req, res, next) {
+  try { res.json(await require('../services/restaurantPractice.service').clear(req.ctx, req.query.companyId)); } catch (e) { next(e); }
+});
 router.get('/drawer-sessions/:id', async function (req, res, next) {
   try { res.json(await restaurantPosService.getDrawerSession(req.ctx, req.params.id)); } catch (e) { next(e); }
 });

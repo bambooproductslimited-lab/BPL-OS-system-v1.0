@@ -1,3 +1,4 @@
+var practiceMode = require('../db/mode');
 var { pool, withTransaction } = require('../db/pool');
 var { fail } = require('../utils/errors');
 var access = require('./restaurantTillAccess.service');
@@ -80,6 +81,7 @@ async function forLines(db, companyId, lines) {
 }
 // The ingredients a sale used, off the stock (in its transaction).
 async function drawDown(client, companyId, orderId, by, lines, costs) {
+  if (practiceMode.isPractice()) return; // practice never touches the real stock (db/mode.js)
   var use = {};
   lines.forEach(function (l, i) {
     (costs[i].lines || []).forEach(function (r) { use[r.ingredientId] = (use[r.ingredientId] || 0) + r.qty * Number(l.qty); });
@@ -97,6 +99,7 @@ async function drawDown(client, companyId, orderId, by, lines, costs) {
 }
 // A voided sale's ingredients back on the stock.
 async function returnForVoid(client, order) {
+  if (practiceMode.isPractice()) return; // practice never touches the real stock (db/mode.js)
   var rows = (await client.query(
     "SELECT item_id, -sum(delta) AS qty FROM restaurant_stock_moves WHERE order_id = $1 AND item_type = 'ingredient' AND kind = 'sold' GROUP BY 1", [order.id])).rows;
   for (var i = 0; i < rows.length; i++) {

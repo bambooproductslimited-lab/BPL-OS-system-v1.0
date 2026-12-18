@@ -1,5 +1,6 @@
 var jwt = require('jsonwebtoken');
 var { pool, withTransaction } = require('../db/pool');
+var practiceMode = require('../db/mode');
 var { fail } = require('../utils/errors');
 var { audit } = require('../utils/audit');
 var { V } = require('../utils/validate');
@@ -44,7 +45,22 @@ var POS_TOKEN_EXPIRES_IN = '12h';
 
 // app 'kds': on a kitchen screen a manager has set up (screenToken), at
 // the cook's own restaurant; the session carries the screen.
-async function login(pin, ip, app, screenToken) {
+// practice: sign in to practice on the till (db/mode.js) — the sign-in, and
+// everything done with the session it gives, is practice.
+var practiceSafe = null;
+async function login(pin, ip, app, screenToken, practice) {
+  if (!practice) return signIn(pin, ip, app, screenToken, false);
+  if (app === 'kds' || app === 'delivery') fail('invalid', 'Practice is on the till only.');
+  // Practice relies on the database keeping practice apart (migration
+  // 0249); a database user that is let past those rules would mix them.
+  if (practiceSafe === null) {
+    var r = (await pool.query('SELECT rolsuper OR rolbypassrls AS bypass FROM pg_roles WHERE rolname = current_user')).rows[0];
+    practiceSafe = !(r && r.bypass);
+  }
+  if (!practiceSafe) fail('invalid', 'Practice cannot be used on this server yet: its database account would mix practice with the real sales.');
+  return practiceMode.run(practiceMode.PRACTICE, function () { return signIn(pin, ip, app, screenToken, true); });
+}
+async function signIn(pin, ip, app, screenToken, practice) {
   pinAuth.checkRateLimit(ip);
   pinAuth.validatePinFormat(pin);
   var hash = pinAuth.hashPin(pin);
@@ -68,6 +84,7 @@ async function login(pin, ip, app, screenToken) {
     summary: emp.first_name + ' ' + emp.last_name + ' signed in to the ' + (screen ? 'kitchen screen ' + screen.name + '.' : where === 'delivery' ? 'delivery screen.' : 'till.'),
     refType: screen ? 'screen' : null, refId: screen ? screen.id : null });
   var claims = { posEmployeeId: emp.id, posCompanyId: emp.company_id };
+  if (practice) claims.practice = true;
   if (where === 'delivery') claims.app = 'delivery';
   if (screen) claims.kdsScreenId = screen.id;
   var token = jwt.sign(claims, config.jwt.secret, { expiresIn: POS_TOKEN_EXPIRES_IN });
@@ -77,7 +94,8 @@ async function login(pin, ip, app, screenToken) {
     employeeName: emp.first_name + ' ' + emp.last_name,
     companyId: emp.company_id,
     companyName: emp.company_name,
-    companyCode: emp.company_code
+    companyCode: emp.company_code,
+    practice: !!practice
   };
 }
 
@@ -673,7 +691,7 @@ async function chargeOrder(session, p, clientRef) {
 
     var companyRes = await client.query('SELECT code FROM companies WHERE id = $1', [session.posCompanyId]);
     var seqRes = await client.query("SELECT nextval('restaurant_order_seq') AS n");
-    var orderNo = companyRes.rows[0].code + '-' + String(seqRes.rows[0].n).padStart(6, '0');
+    var orderNo = (practiceMode.isPractice() ? 'PRACTICE-' : '') + companyRes.rows[0].code + '-' + String(seqRes.rows[0].n).padStart(6, '0');
 
     var cols = check.saleColumns(bill);
     // Where it came from: the till, a delivery app, or (an open order) the website, a table's QR code or the kiosk.
