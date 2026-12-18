@@ -150,7 +150,34 @@ function createClient(creds) {
     return paginateGet('/v2/payments', { location_id: locationId, limit: 100 }, 'payments');
   }
 
+  // Square's cash drawer shifts (its drawer reports) at one location, opened
+  // from `begin` on, oldest first: a short summary of each. The full shift
+  // (cash sales, refunds, paid in/out, who opened and closed it, the device)
+  // comes from getCashDrawerShift, and its paid in/out lines from its events.
+  function listCashDrawerShifts(locationId, begin) {
+    var params = { location_id: locationId, sort_order: 'ASC', limit: 1000 };
+    if (begin) params.begin_time = new Date(begin).toISOString();
+    return paginateGet('/v2/cash-drawers/shifts', params, 'cash_drawer_shifts');
+  }
+  async function getCashDrawerShift(locationId, shiftId) {
+    var data = await squareRequest('GET', '/v2/cash-drawers/shifts/' + encodeURIComponent(shiftId) + '?location_id=' + encodeURIComponent(locationId));
+    return data.cash_drawer_shift || null;
+  }
+  function listCashDrawerShiftEvents(locationId, shiftId) {
+    return paginateGet('/v2/cash-drawers/shifts/' + encodeURIComponent(shiftId) + '/events', { location_id: locationId, limit: 200 }, 'cash_drawer_shift_events');
+  }
+  // The people on the account, for the names on each drawer.
+  function listTeamMembers(locationIds) {
+    var body = { limit: 200 };
+    if (locationIds && locationIds.length) body.query = { filter: { location_ids: locationIds } };
+    return paginatePost('/v2/team-members/search', body, 'team_members');
+  }
+
   return {
+    listCashDrawerShifts: listCashDrawerShifts,
+    getCashDrawerShift: getCashDrawerShift,
+    listCashDrawerShiftEvents: listCashDrawerShiftEvents,
+    listTeamMembers: listTeamMembers,
     listLocations: listLocations,
     listAllCustomers: listAllCustomers,
     listAllCatalogItems: listAllCatalogItems,

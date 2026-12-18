@@ -376,6 +376,8 @@
 .ts-dr-detail .ts-dr-for { align-self: flex-start; color: var(--color-text-muted); text-decoration: underline; text-underline-offset: 3px; }
 .ts-dr-mgr { margin-left: 8px; padding: 2px 8px; font-size: 10.5px; font-style: normal; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; vertical-align: 2px; color: #7c3aed; border-radius: 999px; background: rgba(124, 58, 237, .12); }
 :root[data-theme='dark'] .ts-dr-mgr { color: #c4b5fd; background: rgba(124, 58, 237, .25); }
+.ts-dr-sq { color: #111827; background: rgba(17, 24, 39, .1); }
+:root[data-theme='dark'] .ts-dr-sq { color: #e5e7eb; background: rgba(229, 231, 235, .16); }
 .ts-dr-moves { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--color-text-muted); }
 .ts-dr-close { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 8px; padding: 12px; border-radius: 14px; border: 1px solid rgba(37, 99, 235, .4); background: rgba(37, 99, 235, .06); }
 .ts-dr-close p { grid-column: 1 / -1; margin: 0; font-size: 13px; font-weight: 600; }

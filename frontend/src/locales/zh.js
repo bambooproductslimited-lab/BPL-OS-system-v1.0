@@ -19916,4 +19916,11 @@ export default {
   "the printer could not print ({code})": "打印机无法打印（{code}）",
   "Epson printer at {address}": "{address} 的爱普生打印机",
   "the printer at {address} did not answer: check it is switched on and on the same Wi-Fi as this device.": "{address} 的打印机没有响应：请确认它已开机，并与本设备在同一个 Wi-Fi 上。",
+  "Reading the drawer reports…": "正在读取钱箱报告…",
+  "Drawer reports {imported} imported ({skipped} skipped)": "钱箱报告已导入 {imported} 份（跳过 {skipped} 份）",
+  "Not counted on Square": "未在 Square 上清点",
+  "Device: {name}": "设备：{name}",
+  "Counted by {name}": "清点人：{name}",
+  "Drawer opened without a sale: {n}": "无销售打开钱箱：{n} 次",
+  "From Square.": "来自 Square。",
 };

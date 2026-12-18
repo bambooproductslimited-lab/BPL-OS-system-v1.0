@@ -170,16 +170,17 @@ export function DrawersTab({ token, pin, onFail, onActivity }) {
       {!data ? <p className="dk-muted">{tr('Loading…')}</p> : !data.drawers.length ? <div className="dk-empty"><Icon name="drawer" /><p>{tr('No drawers on these days.')}</p></div> : (
         <ul className="ts-dr-list">
           {data.drawers.map((d) => {
+            const sq = d.source === 'square'; // one of Square's drawer reports (the Square import)
             const isOpen = d.session.status === 'open';
             const diff = d.difference;
             return (
               <li key={d.session.id} className={isOpen ? 'is-open' : diff < 0 ? 'is-short' : diff > 0 ? 'is-over' : ''}>
                 <button type="button" className="ts-dr-row" aria-expanded={open === d.session.id} onClick={() => setOpen(open === d.session.id ? null : d.session.id)}>
-                  <span className="ts-dr-who"><strong>{d.cashierName}{d.byManager && <em className="ts-dr-mgr">{tr('Manager')}</em>}</strong><small>{when(d.session.openedAt)}{d.session.closedAt ? ' → ' + new Date(d.session.closedAt).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' }) : ''}</small></span>
+                  <span className="ts-dr-who"><strong>{d.cashierName}{d.byManager && <em className="ts-dr-mgr">{tr('Manager')}</em>}{sq && <em className="ts-dr-mgr ts-dr-sq">Square</em>}</strong><small>{when(d.session.openedAt)}{d.session.closedAt ? ' → ' + new Date(d.session.closedAt).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' }) : ''}</small></span>
                   <span className="ts-dr-fig"><small>{tr('Expected')}</small><b>{money(d.expected)}</b></span>
                   <span className="ts-dr-fig"><small>{tr('Counted')}</small><b>{d.actual == null ? '—' : money(d.actual)}</b></span>
                   <span className={'ts-dr-diff' + (isOpen ? ' is-open' : diff < 0 ? ' is-short' : diff > 0 ? ' is-over' : ' is-ok')}>
-                    {isOpen ? tr('Open now') : diff === 0 ? tr('Adds up') : (diff > 0 ? '+' : '−') + money(Math.abs(diff))}
+                    {isOpen ? (sq ? tr('Not counted on Square') : tr('Open now')) : diff === 0 ? tr('Adds up') : (diff > 0 ? '+' : '−') + money(Math.abs(diff))}
                   </span>
                 </button>
                 {open === d.session.id && (
@@ -196,20 +197,28 @@ export function DrawersTab({ token, pin, onFail, onActivity }) {
                       {d.safeDrops > 0 && <div><dt>{tr('Into the safe')}</dt><dd>−{money(d.safeDrops)}</dd></div>}
                       {d.pettyCash > 0 && <div><dt>{tr('Petty cash')}</dt><dd>−{money(d.pettyCash)}</dd></div>}
                     </dl>
+                    {sq && (
+                      <p className="ts-hint">
+                        {[d.deviceName && tr('Device: {name}', { name: d.deviceName }),
+                          d.openedBy && tr('Opened by {name}', { name: d.openedBy }),
+                          d.closedBy && tr('Counted by {name}', { name: d.closedBy }),
+                          d.noSales > 0 && tr('Drawer opened without a sale: {n}', { n: d.noSales })].filter(Boolean).join(' · ') || tr('From Square.')}
+                      </p>
+                    )}
                     {d.movements.length > 0 && <ul className="ts-dr-moves">{d.movements.map((m) => <li key={(m.account || '') + m.id}>{m.direction === 'in' ? '+' : '−'}{money(m.amount)} · {[m.account ? moveLabel(m) : '', m.note].filter(Boolean).join(' — ') || '—'} · {new Date(m.createdAt).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' })}</li>)}</ul>}
                     {d.session.closingNote && <p className="ts-hint">✎ {d.session.closingNote}</p>}
                     {d.dispute && <p className="ts-hint">{d.dispute.status === 'open' ? tr('A dispute is open for this shortage (Disputes).') : tr('Its dispute is resolved.')}</p>}
-                    {onActivity && (
+                    {onActivity && !sq && (
                       <button type="button" className="btn btn-secondary tl-btn ts-dr-log" onClick={() => onActivity({ id: d.session.id, label: d.cashierName + ' · ' + when(d.session.openedAt) + ' → ' + (d.session.closedAt ? new Date(d.session.closedAt).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' }) : tr('open now')) })}>
                         <Icon name="pulse" />{tr('Everything done on this drawer')}
                       </button>
                     )}
                     {/* Signing out leaves a drawer open: its cashier counts and closes it.
                         A manager does so for them only when they cannot. */}
-                    {isOpen && closing !== d.session.id && (
+                    {isOpen && !sq && closing !== d.session.id && (
                       <button type="button" className="pos-link ts-dr-for" onClick={() => setClosing(d.session.id)}>{tr('{name} cannot close it themselves? Close it for them…', { name: d.cashierName })}</button>
                     )}
-                    {isOpen && closing === d.session.id && (
+                    {isOpen && !sq && closing === d.session.id && (
                       <form className="ts-dr-close" onSubmit={(e) => { e.preventDefault(); closeFor(d); }}>
                         <p>{tr('Only when {name} cannot count it themselves (gone home, off sick): count the cash in it and close it for them, so the next cashier can open theirs.', { name: d.cashierName })}</p>
                         <label><span>{tr('Counted')}</span><input className="input" type="number" min="0" step="0.01" inputMode="decimal" value={count} onChange={(e) => setCount(e.target.value)} required /></label>

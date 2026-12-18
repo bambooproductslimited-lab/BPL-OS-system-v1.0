@@ -381,6 +381,83 @@ async function upsertOrder(ctx, company, order, cashierId, menuItemIdByVariation
 // seconds, and an import stopped by a server restart carries on where it
 // left off. Saving is by Square id, so nothing is ever duplicated.
 
+// ── Square's drawer reports ──
+// What one Square cash drawer shift becomes: Square's own figures, in cedis,
+// with the names of who opened, ended and closed it, and its paid in/out and
+// "no sale" (drawer opened without a sale) lines.
+var DRAWER_EVENTS = { PAID_IN: 'in', PAID_OUT: 'out', NO_SALE: 'no_sale' };
+function drawerFromSquare(shift, events, names) {
+  function who(id) { return (id && names[id]) || ''; }
+  return {
+    externalId: shift.id, locationId: shift.location_id || '', state: shift.state || 'CLOSED',
+    openedAt: shift.opened_at, endedAt: shift.ended_at || null, closedAt: shift.closed_at || null,
+    openedBy: who(shift.opening_team_member_id || shift.opening_employee_id),
+    endedBy: who(shift.ending_team_member_id || shift.ending_employee_id),
+    closedBy: who(shift.closing_team_member_id || shift.closing_employee_id),
+    deviceName: (shift.device && shift.device.name) || '', description: shift.description || '',
+    startingCash: minorToMajor(shift.opened_cash_money), cashSales: minorToMajor(shift.cash_payment_money),
+    cashRefunds: minorToMajor(shift.cash_refunds_money), paidIn: minorToMajor(shift.cash_paid_in_money),
+    paidOut: minorToMajor(shift.cash_paid_out_money), expected: minorToMajor(shift.expected_cash_money),
+    actual: shift.state === 'CLOSED' && shift.closed_cash_money ? minorToMajor(shift.closed_cash_money) : null,
+    events: (events || []).filter(function (e) { return DRAWER_EVENTS[e.event_type]; }).map(function (e) {
+      return { kind: DRAWER_EVENTS[e.event_type], amount: minorToMajor(e.event_money), at: e.created_at, note: e.description || '', by: who(e.team_member_id || e.employee_id) };
+    })
+  };
+}
+
+async function upsertDrawer(companyId, d) {
+  await pool.query(
+    'INSERT INTO restaurant_square_drawers (company_id, external_id, location_id, state, opened_at, ended_at, closed_at, opened_by, ended_by, closed_by, device_name, description, ' +
+    'starting_cash, cash_sales, cash_refunds, paid_in, paid_out, expected, actual, events) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) ' +
+    'ON CONFLICT (company_id, external_id) DO UPDATE SET location_id = EXCLUDED.location_id, state = EXCLUDED.state, opened_at = EXCLUDED.opened_at, ended_at = EXCLUDED.ended_at, ' +
+    'closed_at = EXCLUDED.closed_at, opened_by = EXCLUDED.opened_by, ended_by = EXCLUDED.ended_by, closed_by = EXCLUDED.closed_by, device_name = EXCLUDED.device_name, ' +
+    'description = EXCLUDED.description, starting_cash = EXCLUDED.starting_cash, cash_sales = EXCLUDED.cash_sales, cash_refunds = EXCLUDED.cash_refunds, paid_in = EXCLUDED.paid_in, ' +
+    'paid_out = EXCLUDED.paid_out, expected = EXCLUDED.expected, actual = EXCLUDED.actual, events = EXCLUDED.events, imported_at = now()',
+    [companyId, d.externalId, d.locationId, d.state, d.openedAt, d.endedAt, d.closedAt, d.openedBy, d.endedBy, d.closedBy, d.deviceName, d.description,
+      d.startingCash, d.cashSales, d.cashRefunds, d.paidIn, d.paidOut, d.expected, d.actual, JSON.stringify(d.events)]);
+}
+
+// Every shift at the restaurant's location(s); a later import starts two
+// days before the last one saved (or at the oldest still open then), and a
+// shift saved once Square had closed it is not fetched again.
+async function importDrawers(company, client, locationIds, full, counts, keepError, heartbeat) {
+  var begin = new Date('2013-01-01T00:00:00Z');
+  var known = {};
+  if (!full) {
+    var b = (await pool.query(
+      "SELECT least(min(opened_at) FILTER (WHERE state <> 'CLOSED'), max(opened_at) - interval '2 days') AS at FROM restaurant_square_drawers WHERE company_id = $1", [company.id])).rows[0].at;
+    if (b) begin = new Date(b);
+    (await pool.query("SELECT external_id FROM restaurant_square_drawers WHERE company_id = $1 AND state = 'CLOSED'", [company.id])).rows.forEach(function (r) { known[r.external_id] = true; });
+  }
+  var names = {};
+  if (client.listTeamMembers) {
+    try {
+      (await client.listTeamMembers(locationIds)).forEach(function (m) { names[m.id] = [m.given_name, m.family_name].filter(Boolean).join(' ').trim(); });
+    } catch (e) {
+      keepError({ type: 'drawers', externalId: null, message: "Square's team could not be read, so drawer reports were saved without names: " + e.message });
+    }
+  }
+  var last = Date.now();
+  for (var li = 0; li < locationIds.length; li++) {
+    var shifts = await client.listCashDrawerShifts(locationIds[li], begin);
+    for (var si = 0; si < shifts.length; si++) {
+      var sum = shifts[si];
+      if (known[sum.id]) continue;
+      try {
+        var shift = (await client.getCashDrawerShift(locationIds[li], sum.id)) || sum;
+        if (!shift.location_id) shift.location_id = locationIds[li];
+        var events = client.listCashDrawerShiftEvents ? await client.listCashDrawerShiftEvents(locationIds[li], sum.id) : [];
+        await upsertDrawer(company.id, drawerFromSquare(shift, events, names));
+        counts.drawersImported++;
+      } catch (e) {
+        counts.drawersSkipped++;
+        keepError({ type: 'drawer', externalId: sum.id, message: e.message });
+      }
+      if (Date.now() - last > 10000) { await heartbeat(); last = Date.now(); }
+    }
+  }
+}
+
 var STALE_MS = 3 * 60 * 1000;
 var MAX_ERRORS_KEPT = 50;
 var clientFactory = function (creds) { return square.createClient(creds); };
@@ -394,7 +471,8 @@ function rowToJob(r) {
     id: r.id, companyId: r.company_id, status: stale ? 'interrupted' : r.status, phase: r.phase, fullImport: r.full_import,
     ordersSince: r.orders_since, menuItems: { imported: r.menu_imported, skipped: r.menu_skipped },
     photos: { imported: r.photos_imported || 0, skipped: r.photos_skipped || 0 },
-    orders: { imported: r.orders_imported, skipped: r.orders_skipped }, pagesDone: r.pages_done, lastOrderAt: r.last_order_at,
+    orders: { imported: r.orders_imported, skipped: r.orders_skipped },
+    drawers: { imported: r.drawers_imported || 0, skipped: r.drawers_skipped || 0 }, pagesDone: r.pages_done, lastOrderAt: r.last_order_at,
     errorCount: r.error_count, errors: r.errors || [], message: r.message || null,
     startedAt: r.started_at, heartbeatAt: r.heartbeat_at, finishedAt: r.finished_at
   };
@@ -437,14 +515,14 @@ async function startImport(ctx, companyId, opts) {
 
 async function runJob(ctx, jobId, company, creds, client, full) {
   var errors = [];
-  var counts = { menuImported: 0, menuSkipped: 0, photosImported: 0, photosSkipped: 0, ordersImported: 0, ordersSkipped: 0, pages: 0, errorCount: 0, lastOrderAt: null };
+  var counts = { menuImported: 0, menuSkipped: 0, photosImported: 0, photosSkipped: 0, ordersImported: 0, ordersSkipped: 0, drawersImported: 0, drawersSkipped: 0, pages: 0, errorCount: 0, lastOrderAt: null };
   var lastSave = Date.now();
   function keepError(e) { counts.errorCount++; if (errors.length < MAX_ERRORS_KEPT) errors.push(e); }
   async function save(phase, extra) {
     await pool.query(
       'UPDATE restaurant_import_jobs SET phase = $2, menu_imported = $3, menu_skipped = $4, orders_imported = $5, orders_skipped = $6, pages_done = $7, ' +
-      'last_order_at = COALESCE($8, last_order_at), error_count = $9, errors = $10, photos_imported = $11, photos_skipped = $12, heartbeat_at = now()' + (extra || '') + ' WHERE id = $1',
-      [jobId, phase, counts.menuImported, counts.menuSkipped, counts.ordersImported, counts.ordersSkipped, counts.pages, counts.lastOrderAt, counts.errorCount, JSON.stringify(errors), counts.photosImported, counts.photosSkipped]);
+      'last_order_at = COALESCE($8, last_order_at), error_count = $9, errors = $10, photos_imported = $11, photos_skipped = $12, drawers_imported = $13, drawers_skipped = $14, heartbeat_at = now()' + (extra || '') + ' WHERE id = $1',
+      [jobId, phase, counts.menuImported, counts.menuSkipped, counts.ordersImported, counts.ordersSkipped, counts.pages, counts.lastOrderAt, counts.errorCount, JSON.stringify(errors), counts.photosImported, counts.photosSkipped, counts.drawersImported, counts.drawersSkipped]);
     lastSave = Date.now();
   }
   try {
@@ -542,6 +620,15 @@ async function runJob(ctx, jobId, company, creds, client, full) {
       cursor = page.cursor;
     } while (cursor);
 
+    // Square's drawer reports (cash drawer shifts), with their paid in/out.
+    // A token without the cash drawer permission only skips this part.
+    if (client.listCashDrawerShifts) {
+      await save('drawers');
+      try { await importDrawers(company, client, locationIds, full, counts, keepError, function () { return save('drawers'); }); } catch (e) {
+        keepError({ type: 'drawers', externalId: null, message: "Square's drawer reports could not be read: " + e.message });
+      }
+    }
+
     // The orders customer service logged, matched to the sales just saved.
     try {
       await require('./restaurantCrm.service').autoLink(company.id, since ? { from: since.toISOString().slice(0, 10) } : {});
@@ -551,8 +638,8 @@ async function runJob(ctx, jobId, company, creds, client, full) {
 
     await save('done', ", status = 'done', finished_at = now()");
     await audit(pool, ctx, 'restaurant.square_import', 'restaurant_import_job', jobId,
-      'Square import for ' + company.name + ': ' + counts.menuImported + ' menu item(s), ' + counts.photosImported + ' new picture(s) and ' + counts.ordersImported + ' order(s) saved' +
-      (counts.menuSkipped + counts.ordersSkipped ? ', ' + (counts.menuSkipped + counts.ordersSkipped) + ' skipped' : '') + '.');
+      'Square import for ' + company.name + ': ' + counts.menuImported + ' menu item(s), ' + counts.photosImported + ' new picture(s), ' + counts.ordersImported + ' order(s) and ' + counts.drawersImported + ' drawer report(s) saved' +
+      (counts.menuSkipped + counts.ordersSkipped + counts.drawersSkipped ? ', ' + (counts.menuSkipped + counts.ordersSkipped + counts.drawersSkipped) + ' skipped' : '') + '.');
   } catch (e) {
     console.error('[restaurant import] ' + company.name + ' failed:', e);
     try {
@@ -576,5 +663,5 @@ module.exports = {
   requireCompany: requireCompany, ensureImportCashier: ensureImportCashier,
   upsertMenuItem: upsertMenuItem, upsertGroupedMenuItem: upsertGroupedMenuItem,
   upsertOrder: upsertOrder, itemPresentAtLocation: itemPresentAtLocation, squarePictureId: squarePictureId,
-  orderMeta: orderMeta, guestForOrder: guestForOrder
+  orderMeta: orderMeta, guestForOrder: guestForOrder, drawerFromSquare: drawerFromSquare
 };

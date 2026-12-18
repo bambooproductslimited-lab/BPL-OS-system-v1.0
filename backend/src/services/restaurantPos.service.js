@@ -1718,6 +1718,15 @@ async function drawerHistory(companyId, q) {
     r.dispute = (await pool.query("SELECT id, status FROM restaurant_disputes WHERE drawer_session_id = $1 ORDER BY created_at DESC LIMIT 1", [rows[i].id])).rows[0] || null;
     out.push(r);
   }
+  // Square's drawer reports for those days (the Square import), as Square
+  // counted them, beside the till's own.
+  var sq = (await pool.query(
+    "SELECT * FROM restaurant_square_drawers WHERE company_id = $1 AND opened_at >= $2::date AND opened_at < $3::date + interval '1 day' ORDER BY opened_at DESC LIMIT 200",
+    [companyId, from, to])).rows.map(squareDrawerReport);
+  out = out.concat(sq).sort(function (a, b) {
+    var ao = a.session.status === 'open' ? 1 : 0, bo = b.session.status === 'open' ? 1 : 0;
+    return bo - ao || new Date(b.session.openedAt) - new Date(a.session.openedAt);
+  });
   var closed = out.filter(function (d) { return d.session.status === 'closed'; });
   return {
     from: from, to: to, drawers: out,
@@ -1727,6 +1736,28 @@ async function drawerHistory(companyId, q) {
       over: Math.round(closed.reduce(function (a, d) { return a + Math.max(0, d.difference || 0); }, 0) * 100) / 100,
       cashSales: Math.round(out.reduce(function (a, d) { return a + d.cashSales; }, 0) * 100) / 100
     }
+  };
+}
+
+// One of Square's drawer reports in the shape of the till's (buildReport).
+// Square's "ended" (cash not counted yet) shows as open on Square.
+function squareDrawerReport(r) {
+  var n = function (v) { return v == null ? null : Number(v); };
+  var paidIn = n(r.paid_in), paidOut = n(r.paid_out), expected = n(r.expected), actual = n(r.actual);
+  var counted = r.state === 'CLOSED';
+  return {
+    source: 'square', squareState: r.state, deviceName: r.device_name || null, description: r.description || null,
+    openedBy: r.opened_by || null, endedBy: r.ended_by || null, closedBy: r.closed_by || null, endedAt: r.ended_at,
+    session: { id: r.id, status: counted ? 'closed' : 'open', openedAt: r.opened_at, closedAt: r.closed_at || r.ended_at, closingNote: r.description || '' },
+    cashierName: r.opened_by || 'Square', byManager: false, dispute: null,
+    startingCash: n(r.starting_cash), cashSales: n(r.cash_sales), cashRefunds: n(r.cash_refunds), iouPaidCash: 0, vipTopUpsCash: 0, foreignCash: [],
+    vipCashOutsCash: 0, iouLentCash: 0, giftSoldCash: 0, giftVoidedCash: 0,
+    paidIn: paidIn, paidOut: paidOut, netPaidInOut: Math.round((paidIn - paidOut) * 100) / 100, safeDrops: 0, pettyCash: 0,
+    expected: expected, actual: counted ? actual : null, difference: counted && actual != null ? Math.round((actual - expected) * 100) / 100 : null,
+    movements: (r.events || []).filter(function (e) { return e.kind === 'in' || e.kind === 'out'; }).map(function (e, i) {
+      return { id: r.id + ':' + i, direction: e.kind, account: null, amount: Number(e.amount) || 0, note: [e.note, e.by].filter(Boolean).join(' · '), createdAt: e.at, kind: 'paid', category: null, paidTo: null, hasPhoto: false };
+    }),
+    noSales: (r.events || []).filter(function (e) { return e.kind === 'no_sale'; }).length
   };
 }
 
@@ -1745,26 +1776,37 @@ async function listDrawerSessions(ctx, companyId, opts) {
   var offset = Math.max(Number(opts.offset) || 0, 0);
   var args = [];
   var where = [];
-  if (companyId) { args.push(companyId); where.push('s.company_id = $' + args.length); }
-  if (opts.from) { args.push(opts.from); where.push('s.opened_at >= $' + args.length); }
-  if (opts.to) { args.push(opts.to + ' 23:59:59'); where.push('s.opened_at <= $' + args.length); }
+  if (companyId) { args.push(companyId); where.push('company_id = $' + args.length); }
+  if (opts.from) { args.push(opts.from); where.push('opened_at >= $' + args.length); }
+  if (opts.to) { args.push(opts.to + ' 23:59:59'); where.push('opened_at <= $' + args.length); }
   var whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
   args.push(limit); var limitParam = '$' + args.length;
   args.push(offset); var offsetParam = '$' + args.length;
 
-  var res = await pool.query(
-    'SELECT s.*, e.first_name, e.last_name, count(*) OVER() AS total_count ' +
-    'FROM restaurant_drawer_sessions s JOIN employees e ON e.id = s.cashier_id ' +
-    whereSql + ' ORDER BY s.opened_at DESC LIMIT ' + limitParam + ' OFFSET ' + offsetParam,
+  // The till's drawers and Square's drawer reports (the Square import), one
+  // list newest first.
+  var page = (await pool.query(
+    "SELECT src, id, opened_at, count(*) OVER() AS total_count FROM (" +
+    "SELECT 'till' AS src, id, opened_at, company_id FROM restaurant_drawer_sessions UNION ALL " +
+    "SELECT 'square' AS src, id, opened_at, company_id FROM restaurant_square_drawers) d " +
+    whereSql + ' ORDER BY opened_at DESC LIMIT ' + limitParam + ' OFFSET ' + offsetParam,
     args
-  );
-  var total = res.rows[0] ? Number(res.rows[0].total_count) : 0;
-  var reports = await Promise.all(res.rows.map(function (r) { return buildReport(r); }));
+  )).rows;
+  var total = page[0] ? Number(page[0].total_count) : 0;
+  var tillIds = page.filter(function (p) { return p.src === 'till'; }).map(function (p) { return p.id; });
+  var sqIds = page.filter(function (p) { return p.src === 'square'; }).map(function (p) { return p.id; });
+  var byId = {};
+  if (tillIds.length) {
+    var tillRows = (await pool.query(
+      'SELECT s.*, e.first_name, e.last_name FROM restaurant_drawer_sessions s JOIN employees e ON e.id = s.cashier_id WHERE s.id = ANY($1::uuid[])', [tillIds])).rows;
+    var reports = await Promise.all(tillRows.map(function (r) { return buildReport(r); }));
+    reports.forEach(function (rep, i) { byId[tillRows[i].id] = Object.assign({ cashierName: tillRows[i].first_name + ' ' + tillRows[i].last_name }, rep); });
+  }
+  if (sqIds.length) {
+    (await pool.query('SELECT * FROM restaurant_square_drawers WHERE id = ANY($1::uuid[])', [sqIds])).rows.forEach(function (r) { byId[r.id] = squareDrawerReport(r); });
+  }
   return {
-    sessions: reports.map(function (rep, i) {
-      var r = res.rows[i];
-      return Object.assign({ cashierName: r.first_name + ' ' + r.last_name }, rep);
-    }),
+    sessions: page.map(function (p) { return byId[p.id]; }).filter(Boolean),
     total: total, limit: limit, offset: offset
   };
 }
@@ -1775,7 +1817,11 @@ async function getDrawerSession(ctx, id) {
     'SELECT s.*, e.first_name, e.last_name FROM restaurant_drawer_sessions s JOIN employees e ON e.id = s.cashier_id WHERE s.id = $1', [id]
   );
   var r = res.rows[0];
-  if (!r) fail('notfound', 'Drawer session not found.');
+  if (!r) {
+    var sq = (await pool.query('SELECT * FROM restaurant_square_drawers WHERE id = $1', [id])).rows[0];
+    if (sq) return squareDrawerReport(sq);
+    fail('notfound', 'Drawer session not found.');
+  }
   var report = await buildReport(r);
   return Object.assign({ cashierName: r.first_name + ' ' + r.last_name }, report);
 }

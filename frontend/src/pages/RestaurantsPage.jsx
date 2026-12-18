@@ -666,7 +666,7 @@ export default function RestaurantsPage() {
             </strong>
             <span className="dk-muted tl-small">
               {squareRunning
-                ? (squareJob.phase === 'menu' || squareJob.phase === 'starting' ? tr('Reading the menu and its pictures…') : tr('Saving orders, page {n}…', { n: squareJob.pagesDone + 1 }))
+                ? (squareJob.phase === 'menu' || squareJob.phase === 'starting' ? tr('Reading the menu and its pictures…') : squareJob.phase === 'drawers' ? tr('Reading the drawer reports…') : tr('Saving orders, page {n}…', { n: squareJob.pagesDone + 1 }))
                 : fmtDateTime(squareJob.finishedAt || squareJob.heartbeatAt)}
             </span>
           </div>
@@ -674,6 +674,7 @@ export default function RestaurantsPage() {
             {tr('Menu items {imported} imported ({skipped} skipped)', squareJob.menuItems)}
             {squareJob.photos && (squareJob.photos.imported > 0 || squareJob.photos.skipped > 0) && <> · {squareJob.photos.skipped ? tr('{n} new pictures ({skipped} could not be downloaded)', { n: squareJob.photos.imported, skipped: squareJob.photos.skipped }) : tr('{n} new pictures', { n: squareJob.photos.imported })}</>}
             {' · '}{tr('Orders {imported} imported ({skipped} skipped)', squareJob.orders)}
+            {squareJob.drawers && (squareJob.drawers.imported > 0 || squareJob.drawers.skipped > 0) && <> · {tr('Drawer reports {imported} imported ({skipped} skipped)', squareJob.drawers)}</>}
             {squareJob.lastOrderAt && <> · {tr('up to {date}', { date: fmtDate(squareJob.lastOrderAt) })}</>}
             {squareJob.ordersSince && <> · {tr('only orders from {date} on', { date: fmtDate(squareJob.ordersSince) })}</>}
           </div>
@@ -1028,7 +1029,7 @@ export default function RestaurantsPage() {
                     <span className="rsf-receipt-paper">
                     <span className="rsf-receipt-head">
                       <Photo id={s.session.cashierId} name={s.cashierName} size={34} />
-                      <span><strong>{s.cashierName}</strong><small>{new Date(s.session.openedAt).toLocaleDateString(activeIntlLocale(), { weekday: 'short', day: 'numeric', month: 'short' })}</small></span>
+                      <span><strong>{s.cashierName}{s.source === 'square' && <em className="rsf-sq">Square</em>}</strong><small>{new Date(s.session.openedAt).toLocaleDateString(activeIntlLocale(), { weekday: 'short', day: 'numeric', month: 'short' })}</small></span>
                     </span>
                     <span className="rsf-receipt-time">{clock(s.session.openedAt)} – {s.session.closedAt ? clock(s.session.closedAt) : tr('still open')}</span>
                     <span className="rsf-receipt-line"><span>{tr('Expected in Drawer')}</span><b>{money(s.expected)}</b></span>
@@ -1438,7 +1439,10 @@ export default function RestaurantsPage() {
                     <div>
                       <span className="dk-muted tl-small">{when(d.session.openedAt)}{d.session.closedAt ? ' – ' + when(d.session.closedAt) : ' · ' + tr('still open')}</span>
                       <h2>{tr('Drawer Report:')} {d.cashierName}</h2>
-                      <div className="tl-tags"><Status tone={st.tone}>{st.text}</Status></div>
+                      <div className="tl-tags"><Status tone={st.tone}>{d.source === 'square' && d.session.status === 'open' ? tr('Not counted on Square') : st.text}</Status>{d.source === 'square' && <Status tone="muted">Square</Status>}</div>
+                      {d.source === 'square' && (
+                        <p className="dk-muted tl-small">{[d.deviceName && tr('Device: {name}', { name: d.deviceName }), d.openedBy && tr('Opened by {name}', { name: d.openedBy }), d.closedBy && tr('Counted by {name}', { name: d.closedBy }), d.noSales > 0 && tr('Drawer opened without a sale: {n}', { n: d.noSales })].filter(Boolean).join(' · ') || tr('From Square.')}</p>
+                      )}
                     </div>
                     <button type="button" className="tl-close" onClick={() => setDrawerDetail(null)} aria-label={tr('Close')}>×</button>
                   </div>
