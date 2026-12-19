@@ -63,7 +63,7 @@ test('a routine becomes a work order by itself as its day comes close, and compl
   await tasks.setStatus(worker, wo.id, 'completed', {});
   var moved = (await routines.list(boss, 'marketing')).find(function (x) { return x.id === r.id; });
   assert.equal(moved.lastDoneOn, today());
-  assert.equal(moved.nextOn, addDays(today(), 7));
+  assert.equal(moved.nextOn, addDays(r.nextOn, 7), 'done a day early, it keeps to its own day');
   assert.equal(moved.openTask, null);
   assert.equal(moved.timesDone, 1);
 });
@@ -117,4 +117,20 @@ test('the connector lists and saves a board\'s routines, by RT number, only for 
   assert.equal((await list.run(boss, { board: 'marketing' })).items.some(function (r) { return r.ref === ref; }), false);
   assert.equal((await list.run(boss, { board: 'marketing', include_put_away: true })).items.find(function (r) { return r.ref === ref; }).putAway, true);
   await assert.rejects(save.prepare(boss, { board: 'marketing', routine: 'RT-9999' }), /no routine RT-9999/);
+});
+
+test('a routine keeps to its own day whether done early, late or very late', async function () {
+  var monday = addDays(today(), 2);
+  var r = await routines.save(boss, null, { board: 'marketing', name: 'Rtx keeps its day', everyDays: 7, nextOn: monday });
+  // Done two days early: next is a week after its day, not after the day done.
+  var early = await routines.done(boss, r.id, { on: today() });
+  assert.equal(early.nextOn, addDays(monday, 7));
+  // Done again the same day: it does not skip a further week.
+  assert.equal((await routines.done(boss, r.id, { on: today() })).nextOn, addDays(monday, 7));
+  // Late: its day set three weeks and a day ago, done today — the next of its days after today.
+  var late = await routines.save(boss, null, { board: 'marketing', name: 'Rtx late one', everyDays: 7, nextOn: addDays(today(), -22) });
+  assert.equal((await routines.done(boss, late.id, { on: today() })).nextOn, addDays(today(), 6));
+  // One day late: the same weekday next week.
+  var day = await routines.save(boss, null, { board: 'marketing', name: 'Rtx a day late', everyDays: 7, nextOn: addDays(today(), -1) });
+  assert.equal((await routines.done(boss, day.id, { on: today() })).nextOn, addDays(today(), 6));
 });

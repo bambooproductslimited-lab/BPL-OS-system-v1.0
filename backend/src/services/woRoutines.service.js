@@ -13,7 +13,8 @@ var { notify } = require('../utils/notify');
 // routine's day, with its team and project manager, who are told.
 // Completing that work order marks the routine done (tasks.service.js
 // setStatus); so does "Done" on the routine itself, when no work order is
-// open. Either way its next day moves on by every so many days.
+// open. Either way its next day moves on by every so many days, from the
+// day it was due (nextAfter), so it keeps to its weekday.
 //
 // Who sees: whoever manages work orders (task.manage) sees every routine
 // of the board; anyone else those they are on (team or project manager).
@@ -171,6 +172,18 @@ async function save(ctx, id, body) {
   });
 }
 
+// The routine's next day once done on `on`: it keeps to its own days, so a
+// Monday routine done early on Saturday or late on Tuesday is next due the
+// Monday after — not a week from the day it happened to be done. Without a
+// day set yet, every so many days from `on`.
+function nextAfter(r, on) {
+  if (!r.every_days) return null;
+  if (!r.next_day) return addDays(on, r.every_days);
+  var next = addDays(r.next_day, r.every_days);
+  if (next <= on) next = addDays(next, Math.ceil((daysBetween(next, on) + 1) / r.every_days) * r.every_days);
+  return next;
+}
+
 // Inside a transaction: the routine done on `on`, by ctx (null: by itself),
 // as work order taskId if any. A late record of an earlier time does not
 // move the dates back.
@@ -178,9 +191,9 @@ async function markDone(client, ctx, id, on, note, taskId) {
   var r = await load(id, client);
   await client.query('INSERT INTO wo_routine_log (routine_id, done_on, done_by_id, task_id, note) VALUES ($1, $2, $3, $4, $5)',
     [id, on, ctx ? ctx.employee.id : null, taskId || null, text(note, 300)]);
-  if (!r.last_day || on >= r.last_day) {
+  if (!r.last_day || on > r.last_day || (on === r.last_day && (!r.next_day || r.next_day <= on))) {
     await client.query('UPDATE wo_routines SET last_done_on = $2, next_on = $3, updated_at = now() WHERE id = $1',
-      [id, on, r.every_days ? addDays(on, r.every_days) : null]);
+      [id, on, nextAfter(r, on)]);
   }
 }
 
