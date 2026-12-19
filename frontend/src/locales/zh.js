@@ -14906,6 +14906,7 @@ export default {
   "Sort": "排序",
   "Sort by": "排序方式",
   "Sound off": "提示音已关",
+  "Sounds": "提示音",
   "Sound off. Tap to turn it on": "声音已关闭。点按以打开",
   "Sound on": "提示音已开",
   "Sounds keen: {words}": "听起来有意向：{words}",

@@ -66,6 +66,12 @@
 .kds-counts b { font-family: var(--font-heading); font-size: 22px; color: var(--color-text); }
 .kds-counts .is-ready b { color: rgb(var(--kd-done-rgb)); }
 .kds-tools { display: flex; align-items: center; gap: 6px; }
+/* More: the screen's tools in a menu under its button. */
+.kds-more { position: relative; }
+.kds-more-menu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 230px; max-width: calc(100vw - 24px); padding: 8px; background: var(--kd-card); border: 1px solid var(--kd-line); border-radius: 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, .35); }
+.kds-more-menu .kds-tool { width: 100%; justify-content: start; justify-items: start; text-align: left; }
+.kds-more-menu.is-right { left: auto; right: 0; }
+.kds-more-menu .kds-lang, .kds-more-menu .kds-lang select { width: 100%; }
 .kds-clock { margin-right: 4px; font-family: var(--font-heading); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .kds-tool { min-width: 42px; height: 42px; padding: 0 10px; display: inline-grid; place-items: center; font: inherit; font-size: 17px; color: var(--color-text); background: var(--kd-soft); border: 1px solid var(--kd-line); border-radius: 12px; cursor: pointer; }
 .kds-tool.is-text { font-size: 13.5px; font-weight: 700; }

@@ -171,6 +171,18 @@ export default function KdsPage() {
   const [sounds, setSounds] = useState(loadSounds);
   const sound = sounds.on;
   const [soundsOpen, setSoundsOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false); // the More menu of the screen's tools
+  const [moreRight, setMoreRight] = useState(false); // opens leftwards from a button on the right
+  const moreRef = useRef(null);
+  // A tap anywhere else closes More.
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const away = (e) => { if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setMoreOpen(false); };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+  }, [moreOpen]);
   const [ringing, setRinging] = useState(false);
   const ringRef = useRef(null); // { last, count } while a new ticket keeps ringing
   const [fresh, setFresh] = useState(() => new Set());
@@ -533,21 +545,29 @@ export default function KdsPage() {
         </div>
         <div className="kds-tools">
           <span className="kds-clock">{clock}</span>
-          <button type="button" className={'kds-tool' + (sound ? ' is-on' : '')} onClick={openSounds} aria-haspopup="dialog" title={sound ? tr('Sounds: a tone for each new ticket. Tap to choose') : tr('Sound off. Tap to turn it on')}>{sound ? '🔔' : '🔕'}</button>
-          <button type="button" className="kds-tool" onClick={fullScreen} title={tr('Full screen')} aria-label={tr('Full screen')}>⛶</button>
-          {station === 'all' && (
-            <button type="button" className={'kds-tool is-text' + (expoOn ? ' is-on' : '')} aria-pressed={expoOn} title={tr('Each order with every station\'s part, to hand over when all of it is ready')}
-              onClick={() => { const on = !expo; setExpo(on); writeKey(EXPO_KEY, on ? 'on' : 'off'); }}>🧭 {tr('Expo')}</button>
-          )}
-          <button type="button" className={'kds-tool is-text' + (autoPrint ? ' is-on' : '')} aria-pressed={autoPrint} onClick={toggleAutoPrint}
-            title={tr('Print each new ticket on this screen\'s printer as it comes')}>🧾 {autoPrint ? tr('Printing new tickets') : tr('Print new tickets')}</button>
-          {(printReady || autoPrint) && (printer
-            ? <button type="button" className="kds-tool is-text kds-printer" title={printer.name} onClick={() => setPrinterOpen(true)}>🖨 {tr('Printer ready')}</button>
-            : <button type="button" className="kds-tool is-text" onClick={() => setPrinterOpen(true)} title={tr('Tickets print through the print dialog until a printer is connected.')}>🖨 {tr('Connect printer')}</button>)}
-          <button type="button" className="kds-tool is-text" onClick={() => setPrepOpen(true)}>🔪 {tr('Prep list')}</button>
-          <button type="button" className="kds-tool is-text" onClick={() => setReportsOpen(true)}>📊 {tr('Reports')}</button>
-          <DeviceLanguage className="kds-lang" />
-          {themeButton}
+          {/* Everything else on the screen's tools, behind More. */}
+          <div className="kds-more" ref={moreRef}>
+            <button type="button" className={'kds-tool is-text' + (moreOpen ? ' is-on' : '')} aria-haspopup="true" aria-expanded={moreOpen} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMoreRight(r.left + r.width / 2 > window.innerWidth / 2); setMoreOpen((o) => !o); }}>☰ {tr('More')}</button>
+            {moreOpen && (
+              <div className={'kds-more-menu' + (moreRight ? ' is-right' : '')} role="group" aria-label={tr('More')}>
+              <button type="button" className={'kds-tool is-text' + (sound ? ' is-on' : '')} onClick={() => { setMoreOpen(false); openSounds(); }} aria-haspopup="dialog" title={sound ? tr('Sounds: a tone for each new ticket. Tap to choose') : tr('Sound off. Tap to turn it on')}>{sound ? '🔔 ' + tr('Sounds') : '🔕 ' + tr('Sound off')}</button>
+              <button type="button" className="kds-tool is-text" onClick={() => { setMoreOpen(false); fullScreen(); }}>⛶ {tr('Full screen')}</button>
+              {station === 'all' && (
+                <button type="button" className={'kds-tool is-text' + (expoOn ? ' is-on' : '')} aria-pressed={expoOn} title={tr('Each order with every station\'s part, to hand over when all of it is ready')}
+                  onClick={() => { const on = !expo; setExpo(on); writeKey(EXPO_KEY, on ? 'on' : 'off'); }}>🧭 {tr('Expo')}</button>
+              )}
+              <button type="button" className={'kds-tool is-text' + (autoPrint ? ' is-on' : '')} aria-pressed={autoPrint} onClick={toggleAutoPrint}
+                title={tr('Print each new ticket on this screen\'s printer as it comes')}>🧾 {autoPrint ? tr('Printing new tickets') : tr('Print new tickets')}</button>
+              {(printReady || autoPrint) && (printer
+                ? <button type="button" className="kds-tool is-text kds-printer" title={printer.name} onClick={() => { setMoreOpen(false); setPrinterOpen(true); }}>🖨 {tr('Printer ready')}</button>
+                : <button type="button" className="kds-tool is-text" onClick={() => { setMoreOpen(false); setPrinterOpen(true); }} title={tr('Tickets print through the print dialog until a printer is connected.')}>🖨 {tr('Connect printer')}</button>)}
+              <button type="button" className="kds-tool is-text" onClick={() => { setMoreOpen(false); setPrepOpen(true); }}>🔪 {tr('Prep list')}</button>
+              <button type="button" className="kds-tool is-text" onClick={() => { setMoreOpen(false); setReportsOpen(true); }}>📊 {tr('Reports')}</button>
+              <DeviceLanguage className="kds-lang" />
+              {themeButton}
+              </div>
+            )}
+          </div>
         </div>
       </header>
       {prepOpen && session && <PrepDialog token={session.token} onClose={() => setPrepOpen(false)} />}
