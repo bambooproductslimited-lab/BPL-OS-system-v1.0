@@ -258,7 +258,38 @@ async function getFor(ctx, customerId) {
   if (!isUuid(customerId)) fail('notfound', 'Customer not found.');
   var r = await rowFor(customerId);
   var talked = (await pool.query("SELECT count(*)::int AS n FROM crm_conversations WHERE customer_id = $1 AND status <> 'spam'", [customerId])).rows[0].n;
-  return { reading: r, conversations: talked, aiAvailable: claude.configured() };
+  return { reading: r, conversations: talked, aiAvailable: claude.configured(), typed: await typedFor(customerId) };
+}
+
+// What the team typed about what they want (migration 0251): null if nothing.
+async function typedFor(customerId) {
+  var t = (await pool.query(
+    'SELECT w.body, w.updated_at, e.first_name, e.last_name FROM crm_customer_wants w LEFT JOIN employees e ON e.id = w.by_employee WHERE w.customer_id = $1', [customerId])).rows[0];
+  if (!t || !t.body) return null;
+  return { body: t.body, at: t.updated_at, by: [t.first_name, t.last_name].filter(Boolean).join(' ') || null };
+}
+
+// PUT /api/crm/interests/:customerId/typed { body } — what they want, typed
+// by the team (said on the phone, in the shop …); empty takes it off.
+var TYPED_MAX = 2000;
+async function saveTyped(ctx, customerId, body) {
+  need(ctx, 'crm.manage');
+  if (!isUuid(customerId)) fail('notfound', 'Customer not found.');
+  var c = (await pool.query('SELECT id, name FROM customers WHERE id = $1', [customerId])).rows[0];
+  if (!c) fail('notfound', 'Customer not found.');
+  var raw = body && body.body;
+  if (raw != null && typeof raw !== 'string') fail('invalid', 'Type what they want as text.');
+  // Kept as typed (its lines too), only trimmed.
+  var text = String(raw || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim();
+  if (text.length > TYPED_MAX) fail('invalid', 'Keep it under ' + TYPED_MAX + ' characters.');
+  if (!text) await pool.query('DELETE FROM crm_customer_wants WHERE customer_id = $1', [c.id]);
+  else {
+    await pool.query(
+      'INSERT INTO crm_customer_wants (customer_id, body, by_employee, updated_at) VALUES ($1, $2, $3, now()) ' +
+      'ON CONFLICT (customer_id) DO UPDATE SET body = $2, by_employee = $3, updated_at = now()', [c.id, text, ctx.employee ? ctx.employee.id : null]);
+  }
+  await audit(pool, ctx, 'crm.interests.typed', 'customer', c.id, text ? 'Typed what ' + c.name + ' wants: ' + str(text, 120) : 'Took off what was typed about what ' + c.name + ' wants.');
+  return { typed: await typedFor(c.id) };
 }
 
 // POST /api/crm/interests/:customerId/read — read their chats again now.
@@ -276,4 +307,4 @@ async function readNow(ctx, customerId) {
   }
 }
 
-module.exports = { getFor: getFor, readNow: readNow, runDue: runDue, analyse: analyse, due: due, SCHEMA: SCHEMA, INTENTS: INTENTS, TOPICS: TOPICS };
+module.exports = { getFor: getFor, readNow: readNow, saveTyped: saveTyped, runDue: runDue, analyse: analyse, due: due, SCHEMA: SCHEMA, INTENTS: INTENTS, TOPICS: TOPICS };

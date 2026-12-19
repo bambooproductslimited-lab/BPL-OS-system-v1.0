@@ -20,6 +20,12 @@
 .cr-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-top: 2px; }
 .cr-stale { color: var(--color-warning); }
 .cr-again { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.cr-typed { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: var(--color-bg-subtle); border: 1px solid var(--color-border); }
+.cr-typed.is-editing { gap: 6px; }
+.cr-typed textarea { width: 100%; resize: vertical; }
+.cr-typed-body { margin: 0; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cr-typed-edit { align-self: flex-start; }
+.cr-typed-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .cr-err { margin: 0; color: var(--color-danger); font-size: 13px; }
 /* the tag in the leads list */
 .cr-tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--color-bg-subtle); border: 1px solid var(--color-border); color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

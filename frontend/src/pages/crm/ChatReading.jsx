@@ -8,7 +8,8 @@ import './ChatReading.css';
 // What a customer wants, read from their chats (backend
 // crmInterests.service.js): on the lead's window and on the customer's
 // profile. The OS reads the chats of those who wrote every hour; "Read the
-// chat again" reads them now.
+// chat again" reads them now. The team can also type what they want (said
+// on the phone, in the shop …): kept apart, never changed by a reading.
 
 const TOPIC = {
   price: () => tr('Price'), delivery: () => tr('Delivery'), custom: () => tr('Size or design'), availability: () => tr('Availability'),
@@ -19,8 +20,15 @@ export default function ChatReading({ customerId, canManage }) {
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [typing, setTyping] = useState(null); // the text being typed, or null
+  const [saving, setSaving] = useState(false);
   const load = useCallback(() => api.get('/crm/interests/' + customerId).then(setD).catch((e) => setErr(e.message)), [customerId]);
-  useEffect(() => { setD(null); setErr(null); if (customerId) load(); }, [customerId, load]);
+  useEffect(() => { setD(null); setErr(null); setTyping(null); if (customerId) load(); }, [customerId, load]);
+  async function saveTyped() {
+    setSaving(true); setErr(null);
+    try { const x = await api.put('/crm/interests/' + customerId + '/typed', { body: typing }); setD((was) => ({ ...(was || {}), typed: x.typed })); setTyping(null); } catch (e) { setErr(e.message); }
+    setSaving(false);
+  }
   async function readAgain() {
     setBusy(true); setErr(null);
     try { const x = await api.post('/crm/interests/' + customerId + '/read', {}); setD((was) => ({ ...(was || {}), ...x, conversations: (was && was.conversations) || 1 })); } catch (e) { setErr(e.message); }
@@ -28,16 +36,37 @@ export default function ChatReading({ customerId, canManage }) {
   }
   if (!customerId || !d) return err ? <p className="cr-err" role="alert">{err}</p> : null;
   const r = d.reading;
-  if (!r && !d.conversations) return null;
+  const typed = d.typed || null;
+  // Nothing read and nothing typed: shown only to those who may type it.
+  if (!r && !d.conversations && !typed && !canManage) return null;
   const hasAny = r && (r.summary || r.interests.length || r.questions.length || r.nextStep);
   const intent = r && INTENT[r.intent];
   return (
     <section className="crm-box cr" aria-labelledby={'cr-' + customerId}>
       <div className="cr-head">
-        <h3 className="dk-h3" id={'cr-' + customerId}>💬 {tr('What they want, from their chats')}</h3>
+        <h3 className="dk-h3" id={'cr-' + customerId}>💬 {tr('What they want')}</h3>
         {intent && r.intent !== 'unclear' && <span className={'cr-intent is-' + intent.tone}>{intent.label()}</span>}
       </div>
-      {!r && <p className="dk-muted tl-small">{tr('Their chats have not been read yet. The OS reads them within the hour.')}</p>}
+      {typing !== null ? (
+        <div className="cr-typed is-editing">
+          <label className="cr-h4" htmlFor={'cr-typed-' + customerId}>{tr('What they want, typed by the team')}</label>
+          <textarea id={'cr-typed-' + customerId} className="input" rows={3} maxLength={2000} autoFocus value={typing} disabled={saving}
+            placeholder={tr('Such as: called the shop, wants 2 queen beds in dark brown, delivery to Kumasi before Christmas')} onChange={(e) => setTyping(e.target.value)} />
+          <div className="cr-typed-actions">
+            <button type="button" className="btn btn-secondary cr-again" disabled={saving} onClick={() => setTyping(null)}>{tr('Cancel')}</button>
+            <button type="button" className="btn btn-primary cr-again" disabled={saving || (!typing.trim() && !typed)} onClick={saveTyped}>{saving ? tr('Saving…') : tr('Save')}</button>
+          </div>
+        </div>
+      ) : typed ? (
+        <div className="cr-typed">
+          <h4 className="cr-h4">{tr('Typed by the team')}</h4>
+          <p className="cr-typed-body">{typed.body}</p>
+          <small className="dk-muted tl-small">{[typed.by, ago(typed.at)].filter(Boolean).join(' · ')}</small>
+          {canManage && <button type="button" className="btn btn-secondary cr-again cr-typed-edit" onClick={() => setTyping(typed.body)}>✏️ {tr('Change')}</button>}
+        </div>
+      ) : null}
+      {!r && d.conversations > 0 && <p className="dk-muted tl-small">{tr('Their chats have not been read yet. The OS reads them within the hour.')}</p>}
+      {!r && !d.conversations && !typed && typing === null && <p className="dk-muted tl-small">{tr('No chats with them yet. Type what they want, from a call or a visit.')}</p>}
       {r && r.summary && <p className="cr-summary">{r.summary}</p>}
       {r && r.interests.length > 0 && (
         <>
@@ -77,6 +106,9 @@ export default function ChatReading({ customerId, canManage }) {
           ].join(' · ') : ''}
           {r && r.stale ? <b className="cr-stale"> · {tr('they wrote since')}</b> : null}
         </span>
+        {canManage && !typed && typing === null && (
+          <button type="button" className="btn btn-secondary cr-again" onClick={() => setTyping('')}>✏️ {tr('Type what they want')}</button>
+        )}
         {canManage && d.conversations !== 0 && (
           <button type="button" className="btn btn-secondary cr-again" disabled={busy} onClick={readAgain}>{busy ? tr('Reading…') : r ? tr('Read the chat again') : tr('Read the chat now')}</button>
         )}

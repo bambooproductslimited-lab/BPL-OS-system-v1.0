@@ -146,3 +146,28 @@ test('who may see it, and who may have it read again', async function () {
   var again = await interests.readNow(boss, c);
   assert.equal(again.reading.intent, 'interested');
 });
+
+test('what they want, typed by the team: kept apart from the chat reading, changed and taken off', async function () {
+  var c = (await pool.query("SELECT customer_id FROM crm_conversations WHERE external_thread_id = 'zqi-+233 24 555 0201'")).rows[0].customer_id;
+  var saved = await interests.saveTyped(boss, c, { body: '  Called the shop: wants the queen beds in dark brown.\r\nDeposit next week.  ' });
+  assert.equal(saved.typed.body, 'Called the shop: wants the queen beds in dark brown.\nDeposit next week.');
+  assert.ok(saved.typed.by);
+  // The chat read again does not touch it.
+  await interests.readNow(boss, c);
+  var got = await interests.getFor(boss, c);
+  assert.equal(got.typed.body.split('\n')[1], 'Deposit next week.');
+  assert.ok(got.reading);
+  // Someone who may only look cannot type.
+  var reader = { user: { id: null }, employee: boss.employee, can: function (p) { return p === 'crm.read'; } };
+  await assert.rejects(interests.saveTyped(reader, c, { body: 'Zqi no' }), function (e) { return e.code === 'forbidden'; });
+  await assert.rejects(interests.saveTyped(boss, c, { body: 'x'.repeat(2001) }), function (e) { return e.code === 'invalid'; });
+  // A customer who never chatted can have it typed too.
+  var walkIn = (await pool.query("INSERT INTO customers (name) VALUES ('Zqi Walk In') RETURNING id")).rows[0].id;
+  await interests.saveTyped(boss, walkIn, { body: 'Zqi wants a louver blind, 2 m wide.' });
+  var w = await interests.getFor(boss, walkIn);
+  assert.equal(w.conversations, 0);
+  assert.equal(w.reading, null);
+  assert.match(w.typed.body, /louver blind/);
+  // Empty takes it off.
+  assert.equal((await interests.saveTyped(boss, walkIn, { body: '   ' })).typed, null);
+});
