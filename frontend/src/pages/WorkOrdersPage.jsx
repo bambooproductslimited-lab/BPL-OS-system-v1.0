@@ -960,7 +960,6 @@ function WorkshopOrders({ board = 'bpl' }) {
             <button type="button" role="radio" aria-checked={scope === 'mine'} className={scope === 'mine' ? 'is-on' : ''} onClick={() => pickScope('mine')}>{tr('Mine')}</button>
             <button type="button" role="radio" aria-checked={scope === 'all'} className={scope === 'all' ? 'is-on' : ''} onClick={() => pickScope('all')}>{tr('Everything I can see')}</button>
           </div>
-          {canManage && <button type="button" className="btn btn-primary" onClick={() => openNew()}>{tr('+ New work order')}</button>}
           {canManage && <button type="button" className="btn btn-secondary" onClick={() => { setNewRoutine((n) => n + 1); jump('wo-routines'); }}>{tr('+ New routine')}</button>}
           {canManage && !isMk && <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button>}
           <button type="button" className="btn btn-secondary wo-present-btn" onClick={() => setPresenting(true)} title={tr('This week’s completed and pending work orders as slides, for the Saturday meeting')}>
@@ -1076,7 +1075,7 @@ function WorkshopOrders({ board = 'bpl' }) {
           <div className="dk-empty wo-empty">
             <p>{scoped.length ? tr('No work orders match. Try another search or filter.') : scope === 'mine' ? tr('Nothing on your plate. Work orders you are on or manage will show here.') : tr('No work orders yet.')}</p>
             {(search || chip !== 'active' || filtered) && scoped.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => { setSearch(''); setChip('active'); setForFilter(''); setPmFilter(''); setWeekFilter(''); setProjectFilter(''); }}>{tr('Clear filters')}</button>}
-            {canManage && !tasks.length && <div className="wo-empty-actions"><button type="button" className="btn btn-primary" onClick={() => openNew()}>{tr('+ New work order')}</button>{!isMk && <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button>}</div>}
+            {canManage && !isMk && !tasks.length && <div className="wo-empty-actions"><button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button></div>}
           </div>
         ) : view === 'days' ? (
           <WorkOrdersDays rows={visible} today={today} order={order} group={dayGroup} onGroup={pickGroup} limit={shownRows} step={PAGE * 2} onMore={() => setShownRows(shownRows + PAGE * 2)}

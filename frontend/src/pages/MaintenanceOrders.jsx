@@ -895,7 +895,6 @@ export default function MaintenanceOrders({ myId }) {
           ? tr('Every job around our places — IT, electrical, plumbing, A/C and the rest: who asked, who is on it, what is late, and the routines that come round. Press a number to see those jobs.')
           : tr('The jobs you asked for and the ones given to you. Ask for a job when something needs fixing: the maintenance team plans it and you hear when it is done.')}
         actions={<>
-          <button type="button" className="btn btn-primary" onClick={() => setForm({})}>{can.manage ? tr('+ New job') : tr('+ Ask for a job')}</button>
           {can.manage && <button type="button" className="btn btn-secondary" onClick={() => setRoutineForm({})}>{tr('+ New routine')}</button>}
           {can.manage && <button type="button" className="btn btn-secondary" onClick={() => setImporting(true)}>{tr('Import from the sheet')}</button>}
           <button type="button" className="btn btn-secondary wo-present-btn" onClick={() => setPresenting(true)} title={tr('This week’s jobs done, still open and coming up, as slides for the Saturday meeting')}>
