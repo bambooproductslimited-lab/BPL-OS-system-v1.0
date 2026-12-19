@@ -88,3 +88,33 @@ test('done by hand, made a work order on request, put away and deleted', async f
   // The work order it made stays.
   assert.equal((await tasks.get(boss, wo.id)).routineId, null);
 });
+
+test('the connector lists and saves a board\'s routines, by RT number, only for task.manage', async function () {
+  var tools = require('../src/ai/tools');
+  var save = tools.get('save_wo_routine'), list = tools.get('list_wo_routines');
+  assert.ok(tools.toolsFor(boss).indexOf(save) >= 0);
+  assert.equal(tools.toolsFor(staff).indexOf(save), -1, 'someone without task.manage is not offered it');
+  var next = addDays(today(), 3);
+  var prep = await save.prepare(boss, { board: 'marketing', name: 'Rtx weekly pulse', every_days: 7, next_on: next, team: ['Samuel Kiptoo'], when: 'Every week' });
+  assert.match(prep.summary, /^Add a marketing routine "Rtx weekly pulse", every 7 days, next on \w+day /);
+  var done = await save.execute(boss, prep.payload);
+  assert.match(done.message, /^Added routine RT-\d+ "Rtx weekly pulse", next on/);
+  var seen = (await list.run(boss, { board: 'marketing' })).items.filter(function (r) { return r.name === 'Rtx weekly pulse'; });
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].team, ['Samuel Kiptoo']);
+  assert.equal(seen[0].nextOn, next);
+  assert.equal(seen[0].everyDays, 7);
+  var ref = seen[0].ref;
+
+  var change = await save.prepare(boss, { board: 'marketing', routine: ref, team: ['Alice Kamau', 'Samuel Kiptoo'] });
+  assert.match(change.summary, new RegExp('^Change marketing routine ' + ref + ' "Rtx weekly pulse": team Alice Kamau, Samuel Kiptoo\\.$'));
+  await save.execute(boss, change.payload);
+  var after = (await list.run(boss, { board: 'marketing' })).items.find(function (r) { return r.ref === ref; });
+  assert.equal(after.team.length, 2);
+  assert.equal(after.nextOn, next, 'changing the team keeps its next day');
+
+  await save.execute(boss, (await save.prepare(boss, { board: 'marketing', routine: ref, put_away: true })).payload);
+  assert.equal((await list.run(boss, { board: 'marketing' })).items.some(function (r) { return r.ref === ref; }), false);
+  assert.equal((await list.run(boss, { board: 'marketing', include_put_away: true })).items.find(function (r) { return r.ref === ref; }).putAway, true);
+  await assert.rejects(save.prepare(boss, { board: 'marketing', routine: 'RT-9999' }), /no routine RT-9999/);
+});

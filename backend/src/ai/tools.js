@@ -18,6 +18,7 @@ var procurementService = require('../services/procurement.service');
 var expensesService = require('../services/expenses.service');
 var expenseSheetsService = require('../services/expenseSheets.service');
 var employeeCodes = require('../services/employeeCodes.service');
+var woRoutines = require('../services/woRoutines.service');
 
 // What Claude can look up and do in Bamboo OS, shared by the AI Assistant
 // screen (services/ai.service.js) and the connector that lets claude.ai and
@@ -940,6 +941,98 @@ TOOLS.push({
     var r = await salesShares.save(ctx, payload.employeeId, payload.body);
     var s = r.shares.find(function (x) { return x.companyId === payload.body.companyId; });
     return { message: 'Done: ' + s.percent + '% of ' + s.companyName + '\'s sales of ' + s.name + ' is on their pay from the next pay run.' };
+  }
+});
+
+// ---- work order routines (woRoutines.service.js) -----------------------------
+var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function weekdayOf(iso) { return iso ? WEEKDAYS[new Date(iso + 'T12:00:00Z').getUTCDay()] : null; }
+async function resolveRoutine(ctx, board, ref) {
+  var key = String(ref || '').trim().toUpperCase();
+  var hit = (await woRoutines.list(ctx, board)).filter(function (r) { return r.ref.toUpperCase() === key; });
+  if (!hit.length) fail('invalid', 'There is no routine ' + ref + ' on the ' + board + ' board.');
+  return hit[0];
+}
+
+TOOLS.push({
+  name: 'list_wo_routines',
+  kind: 'read',
+  perm: 'task.read',
+  description: 'Routines of the work orders (WO) of a board, "bpl" or "marketing": work that comes round every so many days and becomes a work order by itself as its next day comes close. Each with its RT number, name, description, when (a note), every how many days, next day and its weekday, team, project manager, priority, and the work order open from it. Those put away are left out unless asked for.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      board: { type: 'string', enum: ['bpl', 'marketing'], description: 'Defaults to bpl.' },
+      include_put_away: { type: 'boolean' }
+    },
+    additionalProperties: false
+  },
+  run: async function (ctx, input) {
+    var list = (await woRoutines.list(ctx, input.board || 'bpl')).filter(function (r) { return input.include_put_away || !r.archived; });
+    return capped(list, function (r) {
+      return {
+        ref: r.ref, name: r.name, description: r.description || undefined, when: r.scheduleNote || undefined, everyDays: r.everyDays,
+        nextOn: r.nextOn, nextWeekday: weekdayOf(r.nextOn), team: r.team.map(function (m) { return m.name; }),
+        projectManager: r.projectManager ? r.projectManager.name : null, priority: r.priority, requestedFor: r.requestedFor || undefined,
+        putAway: r.archived || undefined, openWorkOrder: r.openTask ? r.openTask.number + ' (' + r.openTask.status + ', due ' + r.openTask.dueDate + ')' : undefined
+      };
+    }, 200);
+  }
+});
+
+TOOLS.push({
+  name: 'save_wo_routine',
+  kind: 'action',
+  perm: 'task.manage',
+  description: 'Add a work order routine to a board ("bpl" or "marketing"), or change one by its RT number: what is to be done, every how many days (7 for weekly), the next day it comes round (YYYY-MM-DD; for a weekly one, the next date on its weekday), its team and project manager. Only what is given is changed. put_away true puts a routine away (no more work orders); false brings it back.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      board: { type: 'string', enum: ['bpl', 'marketing'], description: 'Defaults to bpl.' },
+      routine: { type: 'string', description: 'The RT number of the routine to change, e.g. RT-004. Leave out to add a new one.' },
+      name: { type: 'string', description: 'The work to be done (up to 200 characters).' },
+      description: { type: 'string' },
+      every_days: { type: 'integer', description: 'Every how many days it comes round, e.g. 7 for every week.' },
+      next_on: { type: 'string', description: 'The next day it comes round, YYYY-MM-DD.' },
+      when: { type: 'string', description: 'A short note of when, e.g. "Every Monday" (up to 80 characters).' },
+      team: { type: 'array', items: { type: 'string' }, description: 'Names or employee codes of the people who do it.' },
+      project_manager: { type: 'string', description: 'Name or employee code; an empty string for none.' },
+      priority: { type: 'string', enum: ['low', 'medium', 'high'] },
+      put_away: { type: 'boolean' }
+    },
+    additionalProperties: false
+  },
+  prepare: async function (ctx, input) {
+    var board = input.board === 'marketing' ? 'marketing' : 'bpl';
+    var was = input.routine ? await resolveRoutine(ctx, board, input.routine) : null;
+    if (!was && !input.name) fail('invalid', 'Say what the routine is for (name).');
+    var body = { board: board }, said = [];
+    if (input.name !== undefined) { body.name = input.name; said.push('"' + String(input.name).trim() + '"'); }
+    if (input.description !== undefined) body.description = input.description;
+    if (input.every_days !== undefined) { body.everyDays = input.every_days; said.push('every ' + input.every_days + ' days'); }
+    if (input.next_on !== undefined) { body.nextOn = V.date(input.next_on, 'Next date'); said.push('next on ' + weekdayOf(body.nextOn) + ' ' + body.nextOn); }
+    if (input.when !== undefined) body.scheduleNote = input.when;
+    if (input.priority !== undefined) { body.priority = input.priority; said.push(input.priority + ' priority'); }
+    if (input.team !== undefined) {
+      var people = [];
+      for (var i = 0; i < input.team.length; i++) people.push(await resolveEmployee(ctx, input.team[i]));
+      body.assigneeIds = people.map(function (e) { return e.id; });
+      said.push('team ' + (people.length ? people.map(function (e) { return e.firstName + ' ' + e.lastName; }).join(', ') : 'none'));
+    }
+    if (input.project_manager !== undefined) {
+      var pm = input.project_manager ? await resolveEmployee(ctx, input.project_manager) : null;
+      body.projectManagerId = pm ? pm.id : null;
+      said.push('project manager ' + (pm ? pm.firstName + ' ' + pm.lastName : 'none'));
+    }
+    if (input.put_away !== undefined) said.push(input.put_away ? 'put away' : 'brought back');
+    var what = (was ? 'Change ' + board + ' routine ' + was.ref + ' "' + was.name + '": ' : 'Add a ' + board + ' routine ') + said.join(', ') + '.';
+    return { summary: what, payload: { id: was ? was.id : null, body: body, putAway: input.put_away } };
+  },
+  execute: async function (ctx, p) {
+    var keys = Object.keys(p.body).filter(function (k) { return k !== 'board'; });
+    var r = !p.id || keys.length ? await woRoutines.save(ctx, p.id, p.body) : null;
+    if (p.putAway !== undefined && p.putAway !== null) r = await woRoutines.archive(ctx, p.id || r.id, !!p.putAway);
+    return { message: (p.id ? 'Changed' : 'Added') + ' routine ' + r.ref + ' "' + r.name + '"' + (r.nextOn ? ', next on ' + weekdayOf(r.nextOn) + ' ' + r.nextOn : '') + (r.archived ? ' (put away)' : '') + '.' };
   }
 });
 
