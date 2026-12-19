@@ -66,6 +66,8 @@ export const NAV_GROUPS = [
     { key: 'tasks', label: msg('BPL WO'), perm: 'task.read', icon: 'toolbox' },
     { key: 'maintenance', label: msg('Property Mgmt. WO'), perm: 'task.read', icon: 'gear', hidden: true, under: 'tasks' },
     { key: 'marketing-wo', label: msg('Marketing WO'), perm: 'task.read', icon: 'megaphone', hidden: true, under: 'tasks' },
+    // …and all three kinds in one list, with a Type filter (pages/AllWorkOrdersPage.jsx).
+    { key: 'work-orders', label: msg('All work orders'), perm: 'task.read', icon: 'checklist', hidden: true, under: 'tasks' },
     // Out of the menu (hidden), still reached from links: the dashboard's
     // and My space's announcement and message cards, the notifications, the
     // employee directory's message button.

@@ -5,6 +5,7 @@ var { allowlistFilter } = require('../lib/uploadFilters');
 var tasksService = require('../services/tasks.service');
 var woImport = require('../services/workOrderImport.service');
 var woRoutines = require('../services/woRoutines.service');
+var woAll = require('../services/workOrdersAll.service');
 var fileStore = require('../lib/fileStore');
 
 // Work orders (the tasks table, migration 0136).
@@ -62,6 +63,11 @@ router.post('/import/preview', sheetUpload.single('file'), async function (req, 
 });
 router.post('/import', sheetUpload.single('file'), async function (req, res, next) {
   try { res.json(await woImport.run(req.ctx, req.file, req.body)); } catch (e) { next(e); }
+});
+
+// Every kind of work order in one list (Factory, Property, Marketing): ?kind=&scope=mine|all.
+router.get('/all', async function (req, res, next) {
+  try { res.json(await woAll.list(req.ctx, req.query)); } catch (e) { next(e); }
 });
 
 // kernel.js: handlers['tasks.list'] -> GET /api/tasks?scope=&status=&q=

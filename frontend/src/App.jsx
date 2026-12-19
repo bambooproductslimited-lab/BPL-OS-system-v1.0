@@ -19,6 +19,7 @@ const AttendancePage = lazyPage(() => import('./pages/AttendancePage'));
 const MySpacePage = lazyPage(() => import('./pages/MySpacePage'));
 const WorkOrdersPage = lazyPage(() => import('./pages/WorkOrdersPage'));
 const MaintenancePage = lazyPage(() => import('./pages/WorkOrdersPage').then((m) => ({ default: m.MaintenancePage })));
+const AllWorkOrdersPage = lazyPage(() => import('./pages/AllWorkOrdersPage'));
 const MarketingWorkOrdersPage = lazyPage(() => import('./pages/WorkOrdersPage').then((m) => ({ default: m.MarketingWorkOrdersPage })));
 const ProjectsPage = lazyPage(() => import('./pages/ProjectsPage'));
 const AnnouncementsPage = lazyPage(() => import('./pages/AnnouncementsPage'));
@@ -167,7 +168,7 @@ const DeliverySite = lazyPage(() => import('./pages/delivery/DeliverySite'));
 // module scope so route elements stay referentially stable across renders.
 const BUILT_SCREENS = {
   dashboard: DashboardPage, leave: LeavePage, leavetypes: LeaveTypesPage, people: EmployeesPage, departments: DepartmentsPage, attendance: AttendancePage,
-  myspace: MySpacePage, tasks: WorkOrdersPage, maintenance: MaintenancePage, 'marketing-wo': MarketingWorkOrdersPage, projects: ProjectsPage, announcements: AnnouncementsPage,
+  myspace: MySpacePage, tasks: WorkOrdersPage, maintenance: MaintenancePage, 'marketing-wo': MarketingWorkOrdersPage, 'work-orders': AllWorkOrdersPage, projects: ProjectsPage, announcements: AnnouncementsPage,
   documents: DocumentsPage, messages: MessagesPage, suppliers: SuppliersPage, inventory: InventoryPage, stocksheet: StockSheetPage, stocksummary: StockSummaryPage, reminders: RemindersPage,
   assets: AssetsPage, waybills: WaybillsPage, toolroom: ToolRoomPage, itdevices: ItDevicesPage, restaurant: RestaurantsPage, restaurantcrm: RestaurantCrmPage, owner: OwnerPage, bills: BillsPage, statements: StatementsPage, cashflow: CashFlowPage, advances: AdvancesPage, vehicles: VehiclesPage, bank: BankPage, budgets: BudgetsPage, reviews: ReviewsPage, recruitment: RecruitmentPage, training: TrainingPage, onboarding: OnboardingPage, 'shift-board': ShiftBoardPage, 'attendance-register': AttendanceRegisterPage, safety: SafetyPage, discipline: DisciplinePage, quality: QualityPage, voice: VoicePage, goals: GoalsPage, ppe: PpePage, licences: LicencesPage, kilns: KilnsPage, bom: BomPage, scorecards: ScorecardsPage, policies: PoliciesPage, 'production-jobs': ProductionJobsPage, outgrowers: OutgrowersPage, power: PowerPage, rfqs: RfqPage, 'monthly-report': ManagementReportPage, overtime: OvertimePage, agreements: AgreementsPage, 'id-cards': StaffCardsPage, warranty: WarrantyPage, exports: ExportsPage, returns: ReturnsPage, depreciation: DepreciationPage, visitors: VisitorsPage, 'report-problem': ReportProblemPage, 'purchase-orders': PurchaseOrdersPage, production: ProductionPage, procurement: ProcurementPage, approvals: ApprovalsPage,
   expenses: ExpensesPage, expensesheets: ExpenseSheetsPage, reports: ReportsPage, financialreports: FinancialReportsPage, financedash: FinanceDashboardPage, financehome: FinanceHomePage, payroll: PayrollPage, customers: CustomersPage,

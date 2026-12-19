@@ -244,6 +244,7 @@ var ALLOWED = {
   'GET /api/attendance/highlights': 'own attendance only (the same scope as the roster) — scoped, asserted below',
   'GET /api/dashboard/': 'own KPI tiles — scoped, asserted below',
   'GET /api/tasks/': 'own tasks — scoped, asserted below',
+  'GET /api/tasks/all': 'every kind of work order in one list, each read through its own service: only the WOs and jobs the caller is on, asked for or was given (workOrdersAll.test.js)',
   'GET /api/tasks/routines': 'own routines — those they are on (team or project manager); everyone else\'s need task.manage',
   'GET /api/announcements/': 'company noticeboard; audience_scope decides who sees what',
   'POST /api/announcements/read': 'marks announcements the caller may see as read by the caller (announcementsReads.test.js)',

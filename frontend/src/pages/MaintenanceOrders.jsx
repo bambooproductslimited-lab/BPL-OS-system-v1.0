@@ -719,7 +719,15 @@ export default function MaintenanceOrders({ myId }) {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState(() => readPref('bos.mwTab', 'dash'));
   const [openId, setOpenId] = useState(() => new URLSearchParams(window.location.search).get('job') || null);
-  const [form, setForm] = useState(null); // { job? }
+  // { job? } — and /maintenance?new=1 (the one "+ New WO", components/WoBoards.jsx) opens a new one.
+  const [form, setForm] = useState(() => {
+    const p = new URLSearchParams(window.location.search);
+    if (p.get('new') !== '1') return null;
+    p.delete('new');
+    const rest = p.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? '?' + rest : ''));
+    return {};
+  });
   const [routineForm, setRoutineForm] = useState(null); // { routine? }
   const [routineDoing, setRoutineDoing] = useState(null); // a routine being marked done (with its photo)
   const [importing, setImporting] = useState(false);

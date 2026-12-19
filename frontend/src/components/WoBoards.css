@@ -1,8 +1,23 @@
 /* The switch between the three kinds of work order (WoBoards.jsx), in the
    look of the CRM's tabs (pages/crm/CrmHub.css .hub-tabs). */
-.wob-tabs { display: flex; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--color-divider); overflow-x: auto; scrollbar-width: none; }
+.wob-bar { display: flex; align-items: flex-end; gap: 12px; margin: 0 0 18px; border-bottom: 1px solid var(--color-divider); }
+.wob-tabs { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .wob-tab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px 11px; margin-bottom: -1px; border-bottom: 2.5px solid transparent; color: var(--color-text-muted); font-size: 14px; font-weight: 700; white-space: nowrap; text-decoration: none; border-radius: 8px 8px 0 0; }
 .wob-tab:hover { color: var(--color-text); background: var(--color-bg-subtle); }
 .wob-tab.is-on { color: var(--color-accent); border-bottom-color: var(--color-accent); }
 .wob-tab svg { width: 17px; height: 17px; flex: none; }
-@media print { .wob-tabs { display: none; } }
+.wob-new-btn { flex: none; margin-bottom: 7px; white-space: nowrap; }
+/* The New WO chooser: what kind first. */
+.wob-new { max-width: 460px; }
+.wob-new h2 { margin: 0 0 4px; }
+.wob-new-ask { margin: 0 0 14px; color: var(--color-text-muted); }
+.wob-new-kinds { display: grid; gap: 10px; }
+.wob-kind { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; text-align: left; background: var(--color-bg); border: 1.5px solid var(--color-divider); border-radius: 12px; cursor: pointer; color: var(--color-text); font: inherit; }
+.wob-kind:hover, .wob-kind:focus-visible { border-color: var(--color-accent); background: var(--color-bg-subtle); }
+.wob-kind-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--color-bg-subtle); color: var(--color-accent); }
+.wob-kind-icon svg { width: 22px; height: 22px; }
+.wob-kind-words { display: grid; gap: 2px; }
+.wob-kind-words b { font-size: 15px; }
+.wob-kind-words small { color: var(--color-text-muted); font-size: 13px; }
+@media (max-width: 560px) { .wob-bar { flex-wrap: wrap; } .wob-new-btn { order: -1; margin-left: auto; } }
+@media print { .wob-bar { display: none; } }
