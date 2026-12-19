@@ -131,7 +131,7 @@ export default function AppShell() {
                         {item.section && (i === 0 || visibleItems[i - 1].section !== item.section) && <span className="shell-nav-section">{tr(item.section)}</span>}
                         <NavLink
                           to={'/' + item.key}
-                          className={({ isActive }) => 'shell-nav-item' + (isActive ? ' is-active' : '')}
+                          className={({ isActive }) => 'shell-nav-item' + (isActive || (currentItem && currentItem.under === item.key) ? ' is-active' : '')}
                           title={tr(item.label)}
                         >
                           <span className="shell-nav-icon"><Icon name={item.icon} /></span>

@@ -21,6 +21,7 @@ import WorkOrdersDays from './WorkOrdersDays';
 import WorkOrdersPresent from './WorkOrdersPresent';
 import WoRoutines from './WoRoutines';
 import MaintenanceOrders from './MaintenanceOrders';
+import WoBoards from '../components/WoBoards';
 import './EmployeesPage.css';
 import './WorkOrdersPage.css';
 
@@ -1487,8 +1488,9 @@ function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelet
   );
 }
 
-// BPL's work orders (Work → BPL WO). Property management's is its own
-// page in the menu (Work → Property Mgmt. WO, /maintenance); an old link to
+// BPL's work orders (Work → BPL WO). Property management's (/maintenance)
+// and Marketing's (/marketing-wo) are their own pages, under the same menu
+// entry, with a switch at the top of each (WoBoards); an old link to
 // /tasks?side=maint, as earlier notifications carry, is sent on there.
 export default function WorkOrdersPage() {
   const { search } = useLocation();
@@ -1498,18 +1500,18 @@ export default function WorkOrdersPage() {
     const rest = q.toString();
     return <Navigate to={'/maintenance' + (rest ? '?' + rest : '')} replace />;
   }
-  return <WorkshopOrders board="bpl" />;
+  return <><WoBoards /><WorkshopOrders board="bpl" /></>;
 }
 
-// Work → Marketing WO: the same page and form, over Marketing's own work
+// BPL WO → Marketing: the same page and form, over Marketing's own work
 // orders (numbered MWO-0001 …).
 export function MarketingWorkOrdersPage() {
-  return <WorkshopOrders key="marketing" board="marketing" />;
+  return <><WoBoards /><WorkshopOrders key="marketing" board="marketing" /></>;
 }
 
-// Work → Property Mgmt. WO (Maintenance & IT).
+// BPL WO → Property Mgmt. (Maintenance & IT).
 export function MaintenancePage() {
   const { session } = useAuth();
   const myId = session && session.employee ? session.employee.id : null;
-  return <MaintenanceOrders myId={myId} />;
+  return <><WoBoards /><MaintenanceOrders myId={myId} /></>;
 }

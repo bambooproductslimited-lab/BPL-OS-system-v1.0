@@ -1,0 +1,8 @@
+/* The switch between the three kinds of work order (WoBoards.jsx), in the
+   look of the CRM's tabs (pages/crm/CrmHub.css .hub-tabs). */
+.wob-tabs { display: flex; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--color-divider); overflow-x: auto; scrollbar-width: none; }
+.wob-tab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px 11px; margin-bottom: -1px; border-bottom: 2.5px solid transparent; color: var(--color-text-muted); font-size: 14px; font-weight: 700; white-space: nowrap; text-decoration: none; border-radius: 8px 8px 0 0; }
+.wob-tab:hover { color: var(--color-text); background: var(--color-bg-subtle); }
+.wob-tab.is-on { color: var(--color-accent); border-bottom-color: var(--color-accent); }
+.wob-tab svg { width: 17px; height: 17px; flex: none; }
+@media print { .wob-tabs { display: none; } }
