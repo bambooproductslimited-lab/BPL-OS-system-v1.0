@@ -101,6 +101,29 @@ async function signIn(pin, ip, app, screenToken, practice) {
   };
 }
 
+// POST /api/pos/kds/open { code, screenToken? } — the kitchen screen, open
+// with no code or PIN: anyone with its address sees the restaurant's
+// tickets and marks them done (what is done is in the activity log as the
+// kitchen screen's, not a cook's). Only for the restaurants listed in
+// config.kdsOpenCompanies. A tablet a manager set up as a kitchen screen
+// (restaurantKdsScreens) keeps the station it was given.
+var KDS_OPEN_EXPIRES_IN = '12h';
+async function openKds(code, screenToken) {
+  var co = await require('./restaurantTopItems.service').restaurantByCode(code);
+  var open = config.kdsOpenCompanies || [];
+  var asked = String(code || '').trim().toUpperCase();
+  var canon = require('./restaurantTopItems.service').canonOf(co ? co.code : asked, co ? co.name : '');
+  if (!co || (open.indexOf(asked) < 0 && open.indexOf(canon) < 0 && open.indexOf(String(co.code).toUpperCase()) < 0)) fail('notfound', 'There is no kitchen screen for that restaurant.');
+  var claims = { posCompanyId: co.id, posEmployeeId: null, kdsOpen: true };
+  var s = screenToken ? await screens.forOpen(screenToken, co.id) : null;
+  if (s) claims.kdsScreenId = s.id;
+  return {
+    token: jwt.sign(claims, config.jwt.secret, { expiresIn: KDS_OPEN_EXPIRES_IN }),
+    open: true, employeeName: null, companyId: co.id, companyName: co.name, companyCode: co.code,
+    screen: s ? { id: s.id, name: s.name, stationId: s.station_id, stationName: s.station_name || null } : undefined
+  };
+}
+
 // Someone signs out of the till or the kitchen screen — to step away, or
 // the till signed them out after going unused (reason 'idle') — for the
 // activity log. Their cash drawer is not touched: it stays open, with all
@@ -131,7 +154,8 @@ function verifyPosToken(token) {
   } catch (err) {
     fail('auth', 'Your till session has expired — please log in again.');
   }
-  if (!payload.posEmployeeId || !payload.posCompanyId) fail('auth', 'Your till session has expired — please log in again.');
+  // An open kitchen screen (openKds) is the restaurant's, not anyone's.
+  if (!payload.posCompanyId || (!payload.posEmployeeId && !payload.kdsOpen)) fail('auth', 'Your till session has expired — please log in again.');
   return payload;
 }
 
@@ -1907,7 +1931,7 @@ async function removeTillDrawers(ctx, companyId) {
 module.exports = {
   removeTillDrawers: removeTillDrawers, tillSales: tillSales, voidTillSales: voidTillSales,
   moveDishes: moveDishes, mergeTabs: mergeTabs, moveTab: moveTab, approve: approve, sendReceipt: sendReceipt, publicReceipt: publicReceipt, phoneDigits: phoneDigits,
-  login: login, menuForSession: menuForSession, createOrder: createOrder,
+  login: login, openKds: openKds, menuForSession: menuForSession, createOrder: createOrder,
   listOrders: listOrders, getOrder: getOrder, voidOrder: voidOrder,
   toggleFavorite: toggleFavorite, mostlyBought: mostlyBought,
   getOpenDrawerSession: getOpenDrawerSession, openDrawerSession: openDrawerSession,

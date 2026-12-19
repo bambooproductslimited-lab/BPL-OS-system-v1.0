@@ -56,7 +56,8 @@ const SITES = {
     name: BRAND.name + ' Kitchen', shortName: 'Kitchen',
     description: 'Kitchen screen: the tickets from the till, station by station.',
     files: ICONS.concat(['kds-sw.js']),
-    env: {}, hub: true
+    // Which restaurant's kitchen it opens (no code or PIN: restaurantPos.service.js openKds).
+    env: { VITE_KDS_COMPANY: BRAND.company }, hub: true
   },
   delivery: {
     name: BRAND.name + ' Delivery', shortName: 'Delivery',

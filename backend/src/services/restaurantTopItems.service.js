@@ -106,14 +106,23 @@ async function publicReport(code, q) {
   var canon = t ? t.code : String(code || '').trim().toUpperCase();
   var open = config().reportPublicCompanies;
   if (open.indexOf(canon) < 0 && open.indexOf(String(code || '').trim().toUpperCase()) < 0) fail('notfound', 'There is no such report.');
+  var co = await restaurantByCode(code);
+  if (!co) fail('notfound', 'There is no such report.');
+  return build(co.id, q);
+}
+
+// A restaurant by its code (SBR) or one of its other codes (SB) or its
+// name, as the marketing tracker knows them: { id, code, name } or null.
+async function restaurantByCode(code) {
+  var t = trackedOf(code);
+  var canon = t ? t.code : String(code || '').trim().toUpperCase();
+  if (!canon) return null;
   var codes = t ? t.codes : [canon];
-  var rows = (await pool.query('SELECT id, code FROM companies WHERE upper(code) = ANY($1::text[])' + (t && t.name ? ' OR name ~* $2' : ''),
+  var rows = (await pool.query('SELECT id, code, name FROM companies WHERE upper(code) = ANY($1::text[])' + (t && t.name ? ' OR name ~* $2' : ''),
     t && t.name ? [codes, t.name.source] : [codes])).rows;
   // The code asked for first, then its aliases, then a match by name.
   var rank = function (r) { var i = codes.indexOf(String(r.code).toUpperCase()); return i < 0 ? codes.length : i; };
-  var co = rows.sort(function (x, y) { return rank(x) - rank(y); })[0];
-  if (!co) fail('notfound', 'There is no such report.');
-  return build(co.id, q);
+  return rows.sort(function (x, y) { return rank(x) - rank(y); })[0] || null;
 }
 
 // The restaurant's codes and name as the marketing tracker knows them
@@ -205,4 +214,4 @@ async function build(companyId, q) {
   };
 }
 
-module.exports = { report: report, publicReport: publicReport, weeksOf: weeksOf, nameOf: nameOf, canonOf: canonOf };
+module.exports = { restaurantByCode: restaurantByCode, report: report, publicReport: publicReport, weeksOf: weeksOf, nameOf: nameOf, canonOf: canonOf };

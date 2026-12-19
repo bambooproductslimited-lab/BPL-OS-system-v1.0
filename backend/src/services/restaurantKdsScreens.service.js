@@ -101,6 +101,15 @@ async function forSignIn(screenToken, companyId, employeeId) {
   return s;
 }
 
+// A set-up screen of this restaurant opening the open kitchen screen
+// (restaurantPos.openKds): it keeps its station. Anything else: none.
+async function forOpen(screenToken, companyId) {
+  var s = await screenByToken(screenToken);
+  if (!s || s.status !== 'active' || s.company_id !== companyId) return null;
+  await pool.query('UPDATE restaurant_kds_screens SET signed_in_id = NULL, signed_in_at = now(), last_seen_at = now() WHERE id = $1', [s.id]);
+  return s;
+}
+
 // The screen of a kitchen session (restaurantKitchen.board and friends);
 // refused when a manager has taken it off.
 async function forSession(session) {
@@ -181,4 +190,4 @@ async function remove(companyId, manager, id) {
   return { id: id, name: del.rows[0].name };
 }
 
-module.exports = { hello: hello, forSignIn: forSignIn, forSession: forSession, list: list, claim: claim, update: update, remove: remove, _deviceOf: deviceOf };
+module.exports = { hello: hello, forSignIn: forSignIn, forOpen: forOpen, forSession: forSession, list: list, claim: claim, update: update, remove: remove, _deviceOf: deviceOf };

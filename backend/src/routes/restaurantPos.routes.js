@@ -17,6 +17,9 @@ var router = express.Router();
 // A sign-in to the reports website (app 'reports', topitem2) reads the
 // reports and nothing else: it is not a till session.
 var REPORT_PATHS = ['/top-items', '/logout'];
+// The open kitchen screen (no code, no PIN: restaurantPos.openKds) reaches
+// the kitchen screen's own calls and nothing else.
+var KDS_OPEN_PATHS = /^\/(kds|kds\/reports|kds\/items\/[^/]+|kds\/tickets\/[^/]+\/(done|served|printed|recall)|prep|kitchen\/outage|logout)$/;
 function posAuth(req, res, next) {
   var header = req.headers.authorization || '';
   var token = header.indexOf('Bearer ') === 0 ? header.slice(7) : null;
@@ -24,6 +27,9 @@ function posAuth(req, res, next) {
   var claims = token ? require('jsonwebtoken').decode(token) : null;
   if (claims && claims.app === 'reports' && REPORT_PATHS.indexOf(req.path) < 0) {
     return res.status(403).json({ error: { code: 'forbidden', message: 'This sign-in opens the reports only.' } });
+  }
+  if (claims && claims.kdsOpen && !KDS_OPEN_PATHS.test(req.path)) {
+    return res.status(403).json({ error: { code: 'forbidden', message: 'The kitchen screen opens the kitchen screen only.' } });
   }
   next();
 }
@@ -38,6 +44,10 @@ router.post('/logout', posAuth, async function (req, res, next) {
 });
 // A kitchen screen says hello: its state, or a new waiting screen with a
 // code for a manager to set it up (restaurantKdsScreens.service.js).
+// The kitchen screen, open with no code or PIN, by the restaurant's code (SBR).
+router.post('/kds/open', async function (req, res, next) {
+  try { res.json(await restaurantPosService.openKds(req.body && req.body.code, req.body && req.body.screenToken)); } catch (e) { next(e); }
+});
 router.post('/kds/screen', async function (req, res, next) {
   try { res.json(await screens.hello(req.body && req.body.screenToken, req.ip, req.headers['user-agent'])); } catch (e) { next(e); }
 });

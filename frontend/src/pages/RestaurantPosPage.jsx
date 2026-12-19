@@ -158,6 +158,12 @@ var WHO_GLYPH = {
   waiter: <><circle cx="12" cy="7" r="3" /><path d="M5 20c.6-3.6 3.2-6 7-6s6.4 2.4 7 6" /><path d="M15.5 14.5h5" /></>,
   guest: <><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20c.8-4 3.8-6.5 7.5-6.5s6.7 2.5 7.5 6.5" /></>
 };
+// The kitchen screen of the till's restaurant: in the OS, /kds?r=<code>
+// (it opens with no code: KdsPage.jsx); a website's, its own address.
+function kdsHref(session) {
+  return KDS_URL === '/kds' && session && session.companyCode ? '/kds?r=' + encodeURIComponent(session.companyCode) : KDS_URL;
+}
+
 function WhoGlyph({ name }) {
   return <svg className="pos-who-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{WHO_GLYPH[name]}</svg>;
 }
@@ -2552,7 +2558,7 @@ export default function RestaurantPosPage() {
               { key: 'screen', group: 'screens', icon: <span className="tl-more-emo">🖥️</span>, tone: 'screen', label: tr('Customer screen'), note: screen.displays.length ? tr('{n} showing this till', { n: screen.displays.length }) : tr('Pair a screen facing the customer'), onClick: () => setScreenOpen(true) },
               { key: 'kiosk', group: 'screens', icon: <span className="tl-more-emo">🧾</span>, tone: 'kiosk', label: tr('Self-order kiosk'), note: tillSettings.kiosk && tillSettings.kiosk.on ? tr('Taking orders') : tr('Pair a tablet for customers to order'), onClick: () => setKiosksOpen(true) },
               { key: 'board', group: 'screens', icon: <span className="tl-more-emo">📺</span>, tone: 'kiosk', label: tr('Ready board'), note: tr('A TV for customers: preparing and ready orders'), onClick: () => setBoardsOpen(true) },
-              kitchen && kitchen.inUse && { key: 'kds', group: 'screens', icon: 'bag', tone: 'kitchen', label: tr('Open the kitchen screen'), note: tr('In a new tab'), href: KDS_URL },
+              kitchen && kitchen.inUse && { key: 'kds', group: 'screens', icon: 'bag', tone: 'kitchen', label: tr('Open the kitchen screen'), note: tr('In a new tab'), href: kdsHref(session) },
               { key: 'printer', group: 'screens', icon: 'receipt', tone: 'printer', label: tr('Printer'), note: printer ? printer.name : tr('Not set up: choose one'), onClick: () => setPrinterOpen(true) },
               { key: 'rota', group: 'manage', icon: <span className="tl-more-emo">🗓️</span>, tone: 'rota', label: tr('Who is on today'),
                 note: rotaToday ? (rotaToday.length ? rotaToday.map((x) => x.name.split(' ')[0]).slice(0, 4).join(', ') + (rotaToday.length > 4 ? ' +' + (rotaToday.length - 4) : '') : tr('Nobody on the rota')) : tr('The rota'),
@@ -2858,7 +2864,7 @@ export default function RestaurantPosPage() {
               </ul>
             )}
             <div className="dialog-actions">
-              <a className="btn btn-secondary" href={KDS_URL} target="_blank" rel="noreferrer">{tr('Open the kitchen screen ↗')}</a>
+              <a className="btn btn-secondary" href={kdsHref(session)} target="_blank" rel="noreferrer">{tr('Open the kitchen screen ↗')}</a>
               <button type="button" className="btn btn-primary" onClick={() => setKitchenOpen(false)}>{tr('Close')}</button>
             </div>
           </div>

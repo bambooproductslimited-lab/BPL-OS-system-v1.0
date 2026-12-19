@@ -94,6 +94,8 @@ module.exports = {
   // do — so the till's figures for Square's sales are the same as theirs.
   reportTimeZone: (process.env.REPORT_TIME_ZONE || 'America/New_York').trim(),
   reportPublicCompanies: (process.env.REPORT_PUBLIC_COMPANIES || 'SBR,BGN').split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean),
+  // The restaurants whose kitchen screen opens with no code (restaurantPos.service.js openKds).
+  kdsOpenCompanies: (process.env.KDS_OPEN_COMPANIES || 'SBR,BGN').split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean),
   // The sales team's own app (frontend: npm run build:sales): Sales &
   // CRM alone, signed in with the person's OS account. It calls the OS's API
   // like the OS does (its account's permissions apply); links in emails and

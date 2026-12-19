@@ -27,11 +27,13 @@ import './KdsPage.css';
 
 // The kitchen display (KDS) — a full-screen page for a screen in the
 // kitchen, at /kds, outside the app's sign-in like the till and the kiosk.
-// A new screen shows a code and waits until a manager sets it up in the
-// till settings (Kitchen screens: restaurantKdsScreens.service.js), giving
-// it a name and its station ("Grill", "Bar"…, or all of them). Cooks then
-// sign in on it with their own staff PIN (restaurantPos.service.js login),
-// so we know who cooked; the station is the manager's, not picked here.
+// It opens straight away, with no code or PIN (restaurantPos.service.js
+// openKds): the restaurant is the website's (VITE_KDS_COMPANY: kds.
+// starbartema.com is Star Bar's) or, in the OS, ?r=<code> (Star Bar
+// unless said). The station ("Grill", "Bar"…, or all of them) is picked on
+// the screen and kept on it; a tablet a manager set up in the till
+// settings (Kitchen screens: restaurantKdsScreens.service.js) keeps the
+// station it was given there.
 //
 // What the till sends (an open table's new round, or a sale when it is
 // charged — restaurantKitchen.service.js fire) arrives as a ticket card
@@ -62,10 +64,15 @@ import './KdsPage.css';
 
 const SESSION_KEY = 'bamboo.kds.session';
 const SCREEN_KEY = 'bamboo.kds.screen';
-const SETUP_POLL_MS = 4000;
+// The station picked on this screen ('all' or a station's id).
+const STATION_KEY = 'bamboo.kds.station';
+// Which restaurant's kitchen: the website's, or ?r= in the OS.
+const KDS_COMPANY = (() => {
+  try { const r = new URLSearchParams(window.location.search).get('r'); if (r) return r.trim().toUpperCase(); } catch { /* none asked for */ }
+  return import.meta.env.VITE_KDS_COMPANY || 'SBR';
+})();
 // A new ticket rung again (keep ringing until someone taps) at most this many times.
 const MAX_RINGS = 40;
-const PIN_LENGTH = 4;
 const POLL_MS = 4000;
 // Outage mode (pages/till/outage.js): what this screen keeps for when the
 // internet is down — the last board, where the print hub answers on the
@@ -145,11 +152,8 @@ export default function KdsPage() {
   const [prepOpen, setPrepOpen] = useState(false); // the prep list (till/Prep.jsx)
   const [reportsOpen, setReportsOpen] = useState(false); // the kitchen's reports (till/KdsReports.jsx)
   const [checked, setChecked] = useState(false);
-  const [pin, setPin] = useState('');
-  const [loggingIn, setLoggingIn] = useState(false);
-  const [loginError, setLoginError] = useState(null);
-  const [screen, setScreen] = useState(null); // this screen as the server knows it: waiting (a code) or set up
-  const [screenProblem, setScreenProblem] = useState(null);
+  const [openProblem, setOpenProblem] = useState(null); // why the kitchen screen did not open
+  const stationRef = useRef(readKey(STATION_KEY, 'all'));
   const [board, setBoard] = useState(null);
   const [offline, setOffline] = useState(false);
   // Outage mode: the print hub, and the tickets the tills sent it with no internet.
@@ -252,42 +256,34 @@ export default function KdsPage() {
     return () => clearTimeout(t);
   }, [paper]);
 
-  // Hello to the server: is this screen set up, and as what? The first
-  // time, it gets its secret and a code to show.
-  // One hello at a time, so a new screen is never registered twice.
-  const helloRef = useRef(null);
-  const hello = useCallback(() => {
-    if (helloRef.current) return helloRef.current;
-    helloRef.current = (async () => {
+  // Opening the kitchen screen: no code, no PIN. One at a time.
+  const openRef = useRef(null);
+  const openScreen = useCallback(() => {
+    if (openRef.current) return openRef.current;
+    openRef.current = (async () => {
       try {
-        const h = await posFetch('POST', '/pos/kds/screen', null, { screenToken: readKey(SCREEN_KEY, '') || undefined });
-        if (h.screenToken) writeKey(SCREEN_KEY, h.screenToken);
-        setScreen(h); setScreenProblem(null);
-        return h;
+        const s = await posFetch('POST', '/pos/kds/open', null, { code: KDS_COMPANY, screenToken: readKey(SCREEN_KEY, '') || undefined });
+        writeKey(SESSION_KEY, JSON.stringify(s));
+        seenRef.current = null;
+        setSession(s); setOpenProblem(null);
+        return s;
       } catch (err) {
-        setScreenProblem(err.status ? err.message : tr('Cannot reach the server. Check the internet and reload.'));
+        setOpenProblem(err.status ? err.message : tr('Cannot reach the server. Check the internet and reload.'));
         return null;
-      } finally { helloRef.current = null; }
+      } finally { openRef.current = null; }
     })();
-    return helloRef.current;
+    return openRef.current;
   }, []);
-  useEffect(() => { hello(); }, [hello]);
-  // Waiting for a manager: ask again every few seconds.
-  useEffect(() => {
-    if (!screen || screen.status !== 'waiting') return undefined;
-    const t = setInterval(hello, SETUP_POLL_MS);
-    return () => clearInterval(t);
-  }, [screen, hello]);
-
+  // Its session ran out (or was refused): open it again.
   const signOut = useCallback(() => {
     try { localStorage.removeItem(SESSION_KEY); } catch { /* nothing kept */ }
-    setSession(null); setBoard(null); seenRef.current = null;
-    hello();
-  }, [hello]);
-  // A cook signing out, written in the till's activity log.
-  function logOut() {
-    if (session) posFetch('POST', '/pos/logout', session.token, { reason: 'manual' }).catch(() => {});
-    signOut();
+    setSession(null); seenRef.current = null;
+    openScreen();
+  }, [openScreen]);
+  function pickStation(v) {
+    stationRef.current = v; writeKey(STATION_KEY, v);
+    seenRef.current = null;
+    if (session) load(session);
   }
 
   // New tickets on this station's printer, when asked to (autoPrint): the
@@ -304,7 +300,8 @@ export default function KdsPage() {
   }
   const load = useCallback(async (s) => {
     try {
-      const b = await posFetch('GET', '/pos/kds', s.token);
+      const pick = stationRef.current;
+      const b = await posFetch('GET', '/pos/kds' + (pick && pick !== 'all' ? '?station=' + encodeURIComponent(pick) : ''), s.token);
       setOffset(new Date(b.now).getTime() - Date.now());
       setOffline(false); setProblem(null);
       // A ding, and a glow, for tickets not seen before (not on first load).
@@ -333,6 +330,8 @@ export default function KdsPage() {
       return true;
     } catch (err) {
       if (err.status === 401) { signOut(); return 'signed-out'; }
+      // The station picked here was taken away: every station again.
+      if (err.status === 404 && stationRef.current !== 'all') { stationRef.current = 'all'; writeKey(STATION_KEY, 'all'); return false; }
       if (err.status) setProblem(err.message);
       else {
         setOffline(true);
@@ -382,15 +381,18 @@ export default function KdsPage() {
     finally { setBusy((b) => { const n = new Set(b); n.delete(t.id); return n; }); }
   }
 
-  // A saved session from earlier in the shift.
+  // Open straight away. With no internet, the session kept from before
+  // (with its last board) until the internet is back.
   useEffect(() => {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch { saved = null; }
-    if (!saved) { setChecked(true); return; }
-    // Kept through a dropped connection; only a refused sign-in ends it.
-    load(saved).then((r) => { if (r !== 'signed-out') setSession(saved); setChecked(true); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (saved && !saved.open) saved = null; // a cook's sign-in from before: not kept
+    openScreen().then((s) => {
+      if (!s && saved) { setSession(saved); setOffline(true); setBoard((cur) => cur || readJson(BOARD_KEY)); }
+      setChecked(true);
+    });
+  }, [openScreen]);
+
 
   // Ask again every few seconds (a manager may move the screen to another station).
   useEffect(() => {
@@ -399,39 +401,6 @@ export default function KdsPage() {
     const t = setInterval(() => load(session), POLL_MS);
     return () => clearInterval(t);
   }, [session, load]);
-
-  async function signIn(full) {
-    setLoggingIn(true); setLoginError(null);
-    try {
-      const s = await posFetch('POST', '/pos/login', null, { pin: full, app: 'kds', screenToken: readKey(SCREEN_KEY, '') || undefined });
-      writeKey(SESSION_KEY, JSON.stringify(s));
-      seenRef.current = null;
-      setSession(s);
-    } catch (err) {
-      setLoginError(err.message);
-      // Taken off or not set up after all: back to its code.
-      if (err.status === 403) hello();
-    } finally {
-      setPin(''); setLoggingIn(false);
-    }
-  }
-  function tapDigit(d) {
-    if (loggingIn) return;
-    unlockAudio();
-    const next = (pin + d).slice(0, PIN_LENGTH);
-    setPin(next);
-    if (next.length === PIN_LENGTH) signIn(next);
-  }
-  useEffect(() => {
-    if (session || !checked) return undefined;
-    function onKey(e) {
-      if (/^[0-9]$/.test(e.key)) tapDigit(e.key);
-      else if (e.key === 'Backspace') setPin((p) => p.slice(0, -1));
-      else if (e.key === 'Escape') setPin('');
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
 
   async function act(key, method, path, body) {
     unlockAudio();
@@ -504,37 +473,7 @@ export default function KdsPage() {
   const clock = new Date(now).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' });
 
   if (!checked) return null;
-  // A screen not set up yet: its code, for a manager to set it up.
-  if (!session && (!screen || screen.status !== 'active')) {
-    const code = screen && screen.code ? screen.code.slice(0, 3) + ' ' + screen.code.slice(3) : '';
-    return (
-      <div className="dk pos-shell pos-gate kds-gate">
-        <span className="pos-orb is-a" aria-hidden="true" /><span className="pos-orb is-b" aria-hidden="true" />
-        <div className="pos-gate-top"><DeviceLanguage className="pos-lang" />{themeButton}</div>
-        <div className="pos-gate-card kds-setup">
-          <div className="pos-gate-side">
-            <p className="dk-eyebrow">{tr('Kitchen screen')}</p>
-            <h1 className="pos-gate-title">{tr('This screen is new')}</h1>
-            <p className="dk-muted">{tr('A manager sets it up once: which kitchen or bar it stands in. After that, cooks sign in on it with their own PIN.')}</p>
-            <ol className="kds-setup-steps">
-              <li><b>1</b>{tr('On the till, a manager opens More → Till settings → Kitchen screens.')}</li>
-              <li><b>2</b>{tr('This screen shows there under "New screens on this network", or they type its code.')}</li>
-              <li><b>3</b>{tr('They name it and pick its station. This screen opens by itself.')}</li>
-            </ol>
-          </div>
-          <div className="pos-gate-pad kds-setup-code">
-            {screenProblem ? <p className="pos-pin-note is-bad" role="alert">{screenProblem}</p> : !screen ? <p className="dk-muted">{tr('Opening…')}</p> : (
-              <>
-                <small>{tr('Code for the manager')}</small>
-                <strong aria-label={screen.code.split('').join(' ')}>{code}</strong>
-                <span className="kds-setup-wait"><i aria-hidden="true" />{tr('Waiting for a manager…')}</span>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // Opening, or it could not open: why, and try again.
   if (!session) {
     return (
       <div className="dk pos-shell pos-gate kds-gate">
@@ -542,26 +481,10 @@ export default function KdsPage() {
         <div className="pos-gate-top"><DeviceLanguage className="pos-lang" />{themeButton}</div>
         <div className="pos-gate-card">
           <div className="pos-gate-side">
-            <p className="dk-eyebrow">{new Date(now).toLocaleDateString(activeIntlLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+            <p className="dk-eyebrow">{tr('Kitchen screen')}</p>
             <div className="pos-clock">{clock}</div>
-            <h1 className="pos-gate-title">{screen.name}</h1>
-            <p className="kds-gate-station">{screen.stationName || tr('All stations')} · {screen.companyName}</p>
-            <p className="dk-muted">{tr('Enter your 4-digit PIN, the same one you clock in with. Orders from the till then show here as tickets, and what you mark done is in your name.')}</p>
-            <div className="pos-gate-logos" aria-hidden="true">
-              {['SBR', 'BGN'].map((c) => restaurantLogoUrl(c) && <img key={c} src={restaurantLogoUrl(c)} alt="" />)}
-            </div>
-          </div>
-          <div className="pos-gate-pad">
-            <div className={'pos-pin' + (loginError ? ' is-bad' : '')} aria-label={tr('PIN')}>
-              {Array.from({ length: PIN_LENGTH }).map((_, i) => <span key={i} className={i < pin.length ? 'is-on' : ''} />)}
-            </div>
-            <p className={'pos-pin-note' + (loginError ? ' is-bad' : '')} role="status">{loggingIn ? tr('Checking…') : loginError || tr('Tap your PIN or type it.')}</p>
-            <div className="pos-keypad">
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} type="button" disabled={loggingIn} onClick={() => tapDigit(d)}>{d}</button>)}
-              <button type="button" className="is-muted" disabled={loggingIn} onClick={() => setPin('')}>{tr('Clear')}</button>
-              <button type="button" disabled={loggingIn} onClick={() => tapDigit('0')}>0</button>
-              <button type="button" className="is-muted" disabled={loggingIn} onClick={() => setPin(pin.slice(0, -1))} aria-label={tr('Backspace')}>⌫</button>
-            </div>
+            {openProblem ? <p className="pos-pin-note is-bad" role="alert">{openProblem}</p> : <p className="dk-muted">{tr('Opening…')}</p>}
+            {openProblem && <button type="button" className="btn btn-primary" onClick={() => { setOpenProblem(null); openScreen(); }}>{tr('Try again')}</button>}
           </div>
         </div>
       </div>
@@ -570,7 +493,7 @@ export default function KdsPage() {
 
   const stations = board ? board.stations : [];
   const timing = board ? board.timing : { warnAfter: 10, lateAfter: 20 };
-  // The station is the manager's (Till settings → Kitchen screens), not picked here.
+  // The station: picked on this screen, or a manager's for a screen set up in Till settings → Kitchen screens.
   const station = board ? board.station : 'all';
   // The print hub's tickets for this screen's station: still to cook, and
   // the last few done (to put one back, done by mistake).
@@ -580,7 +503,8 @@ export default function KdsPage() {
   const here = (board && board.screen) || session.screen || null;
   const expoOn = expo && station === 'all';
   expoRef.current = expoOn;
-  const stationName = here && here.stationName ? here.stationName : tr('All stations');
+  const picked = station !== 'all' ? stations.find((st) => st.id === station) : null;
+  const stationName = here && here.stationName ? here.stationName : picked ? picked.name : tr('All stations');
   // A course that waited counts from when it was called.
   function toneOf(t) {
     const m = (now - new Date(t.firedAt || t.createdAt).getTime()) / 60000;
@@ -594,10 +518,15 @@ export default function KdsPage() {
           {restaurantLogoUrl(session.companyCode) && <span className="kds-logo"><img src={restaurantLogoUrl(session.companyCode)} alt="" /></span>}
           <div className="kds-who-text">
             <strong>{here ? here.name : tr('Kitchen')} · {stationName}</strong>
-            <small>{session.companyName} · {session.employeeName}</small>
+            <small>{[session.companyName, session.employeeName].filter(Boolean).join(' · ')}</small>
           </div>
         </div>
-        <span className="kds-station-pill" title={tr('A manager sets this screen\'s station in Till settings → Kitchen screens.')}>{stationName}</span>
+        {here && here.id ? <span className="kds-station-pill" title={tr('A manager sets this screen\'s station in Till settings → Kitchen screens.')}>{stationName}</span> : (
+          <select className="kds-station-pill kds-station-pick" value={station} aria-label={tr('Station')} onChange={(e) => pickStation(e.target.value)}>
+            <option value="all">{tr('All stations')}</option>
+            {stations.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
+          </select>
+        )}
         <div className="kds-counts" aria-live="polite">
           <span className="is-cooking"><b>{board ? board.counts.cooking : '–'}</b>{tr('cooking')}</span>
           <span className="is-ready"><b>{board ? board.counts.ready : '–'}</b>{tr('ready')}</span>
@@ -619,7 +548,6 @@ export default function KdsPage() {
           <button type="button" className="kds-tool is-text" onClick={() => setReportsOpen(true)}>📊 {tr('Reports')}</button>
           <DeviceLanguage className="kds-lang" />
           {themeButton}
-          <button type="button" className="kds-tool is-text" onClick={logOut}>{tr('Log out')}</button>
         </div>
       </header>
       {prepOpen && session && <PrepDialog token={session.token} onClose={() => setPrepOpen(false)} />}

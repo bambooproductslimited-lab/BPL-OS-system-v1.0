@@ -244,6 +244,8 @@ async function need(token, perms) {
   var session = posSession(token);
   var list = [].concat(perms);
   var a = await accessOf(session.posCompanyId, session.posEmployeeId);
+  // The open kitchen screen (restaurantPos.openKds): the kitchen screen only.
+  if (session.kdsOpen) a = Object.assign({}, a, { role: 'kitchen', can: { kds: true } });
   if (!list.some(function (p) { return a.can[p]; })) fail('forbidden', REFUSED[list[0]] || REFUSED.till);
   session.access = a;
   return session;

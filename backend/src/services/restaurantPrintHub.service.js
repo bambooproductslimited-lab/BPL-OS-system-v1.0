@@ -179,7 +179,10 @@ async function outage(token) {
     }).filter(function (pr) { return pr.stationIds.length; }),
     hub: hub ? {
       name: hub.name || 'Print hub', urls: hub.lan_ips.map(function (ip) { return 'https://' + ip + ':' + hub.lan_port; }),
-      setupUrl: hub.lan_setup_port ? 'http://' + hub.lan_ips[0] + ':' + hub.lan_setup_port + '/' : '', key: hub.lan_key, ca: hub.lan_ca, version: hub.version
+      // The hub's key only to a till or a kitchen screen a manager set up,
+      // not to the open kitchen screen anyone can reach.
+      setupUrl: hub.lan_setup_port ? 'http://' + hub.lan_ips[0] + ':' + hub.lan_setup_port + '/' : '',
+      key: session.kdsOpen && !session.kdsScreenId ? '' : hub.lan_key, ca: hub.lan_ca, version: hub.version
     } : null
   };
 }
