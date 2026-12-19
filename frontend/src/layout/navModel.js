@@ -54,7 +54,7 @@ export const NAV_GROUPS = [
     { key: 'policies', label: msg('Policies'), perm: 'policy.manage', icon: 'document' },
     { key: 'voice', label: msg('Staff voice'), icon: 'chat' }
   ] },
-  { label: msg('Work'), items: [
+  { label: msg('Oseitutu Work Orders'), items: [
     // Three kinds of work order, under the one BPL WO entry, with a switch
     // at the top of each (components/WoBoards.jsx): BPL's (what is made,
     // the WO form and sheet — pages/WorkOrdersPage.jsx), property

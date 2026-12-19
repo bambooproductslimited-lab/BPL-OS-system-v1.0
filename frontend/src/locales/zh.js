@@ -18143,6 +18143,7 @@ export default {
   "Won: ready to invoice.": "已成交：可以开票。",
   "Wording and dates": "文字与日期",
   "Work": "工作",
+  "Oseitutu Work Orders": "Oseitutu 工单",
   "Work booked for a day. Mark it done when it happens, with the cost and the parts.": "预约在某天进行的工作。完成时标记为完成，并记录费用和零件。",
   "Work done": "已完成工作",
   "Work email": "工作邮箱",
