@@ -48,8 +48,8 @@ test.after(async function () { await cleanUp(); await pool.end(); });
 test('anyone asks for a job; the managers hear; it is tied to our company by its place', async function () {
   await cleanUp();
   var asked = await mwo.create(reader, { description: 'Zq kitchen tap leaking', location: 'Star Bar', category: 'plumbing', priority: 'high', assignedToId: worker.employee.id, status: 'completed' });
-  assert.match(asked.ref, /^WO-\d{4,}$/);
-  assert.ok(Number(asked.ref.slice(3)) > 1000, 'numbers carry on from the sheet’s WO-1001');
+  assert.match(asked.ref, /^PWO-\d{4,}$/);
+  assert.ok(Number(asked.ref.slice(4)) > 1000, 'numbers carry on from the sheet’s WO-1001, as PWO-');
   assert.equal(asked.status, 'new', 'someone who does not plan jobs only asks');
   assert.equal(asked.assignedTo, null, 'and cannot give it to anyone');
   assert.equal(asked.requestedBy.id, reader.employee.id);
@@ -125,7 +125,7 @@ test('planned and given to someone, moved along by them, done: the sheet’s sum
   assert.equal(done.completedOn, today());
   assert.equal(done.donePhotos.length, 1);
   var shot = await mwo.photoOf(worker, wo.id, 0);
-  assert.match(shot.name, /^wo-\d+-done-1\.png$/);
+  assert.match(shot.name, /^pwo-\d+-done-1\.png$/);
   await rejects(mwo.photoOf(nobody, wo.id, 0), 'notfound');
   await rejects(mwo.photoOf(worker, wo.id, 1), 'notfound');
   // A note on a job already done needs no new photo.
@@ -369,7 +369,7 @@ test('the team’s sheet comes in: work orders, routines, put-away routines; not
   assert.equal(done.routines.added, 3);
   var all = await mwo.list(boss, {});
   var tablets = all.orders.find(function (o) { return o.description === 'Zq 3 tablet screens replaced'; });
-  assert.equal(tablets.ref, 'WO-1001');
+  assert.equal(tablets.ref, 'PWO-1001', 'the sheet’s WO-1001 is PWO-1001 in the one work orders table');
   assert.equal(tablets.status, 'completed');
   assert.equal(tablets.currency, 'USD', 'the cost’s $ format says dollars');
   assert.equal(tablets.actualCost, 450);

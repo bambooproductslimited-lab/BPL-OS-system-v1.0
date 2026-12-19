@@ -255,7 +255,7 @@ async function me(token) {
   var wos = (await pool.query(
     "SELECT t.id, t.wo_no, t.board, t.title, t.status, t.due_date, t.project_manager_id = $1 AS manages FROM tasks t " +
     'WHERE (t.project_manager_id = $1 OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.employee_id = $1)) ' +
-    "AND t.status NOT IN ('done', 'completed', 'cancelled') ORDER BY t.due_date NULLS LAST, t.wo_no LIMIT 20", [e.id])).rows;
+    "AND t.board <> 'property' AND t.status NOT IN ('done', 'completed', 'cancelled') ORDER BY t.due_date NULLS LAST, t.wo_no LIMIT 20", [e.id])).rows;
   var jobs = (await pool.query(
     "SELECT count(*)::int AS n FROM maint_work_orders WHERE assigned_to_id = $1 AND status IN ('new', 'scheduled', 'in_progress', 'on_hold')", [e.id])).rows[0].n;
   return {

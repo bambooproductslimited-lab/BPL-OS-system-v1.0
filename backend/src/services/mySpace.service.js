@@ -49,11 +49,11 @@ async function overview(ctx) {
   var tasks = (await pool.query(
     'SELECT t.id, t.wo_no, t.board, t.title, t.priority, t.due_date, t.status, t.project_manager_id, p.name AS project_name FROM tasks t ' +
     'LEFT JOIN projects p ON p.id = t.project_id WHERE (t.project_manager_id = $1 OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.employee_id = $1)) ' +
-    "AND t.status NOT IN ('done', 'completed', 'cancelled') " +
+    "AND t.board <> 'property' AND t.status NOT IN ('done', 'completed', 'cancelled') " +
     'ORDER BY t.due_date NULLS LAST, t.created_at LIMIT 30', [emp])).rows;
   var doneMonth = (await pool.query(
     "SELECT count(*)::int AS n FROM tasks t WHERE (t.project_manager_id = $1 OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.employee_id = $1)) " +
-    "AND t.status IN ('done', 'completed') AND t.completed_at >= $2", [emp, monthStart])).rows[0].n;
+    "AND t.board <> 'property' AND t.status IN ('done', 'completed') AND t.completed_at >= $2", [emp, monthStart])).rows[0].n;
 
   var claims = (await pool.query(
     'SELECT id, category, amount, date, status, decision_note, paid_at, receipt_key FROM expenses WHERE requester_id = $1 ORDER BY created_at DESC LIMIT 10', [emp])).rows;

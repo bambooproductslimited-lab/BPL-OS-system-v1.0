@@ -556,7 +556,7 @@ async function profile(ctx, id) {
     [e.id]
   );
   var tasksRes = await pool.query(
-    "SELECT t.id, t.wo_no, t.board, t.title, t.status, t.due_date FROM tasks t JOIN task_assignees ta ON ta.task_id = t.id WHERE ta.employee_id = $1 AND t.status NOT IN ('completed', 'cancelled') ORDER BY t.due_date NULLS LAST, t.wo_no",
+    "SELECT t.id, t.wo_no, t.board, t.title, t.status, t.due_date FROM tasks t JOIN task_assignees ta ON ta.task_id = t.id WHERE ta.employee_id = $1 AND t.board <> 'property' AND t.status NOT IN ('completed', 'cancelled') ORDER BY t.due_date NULLS LAST, t.wo_no",
     [e.id]
   );
 

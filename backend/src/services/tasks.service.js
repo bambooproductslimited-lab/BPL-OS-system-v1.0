@@ -70,7 +70,7 @@ async function taskVisible(ctx, task, cache) {
 
 async function loadTask(id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) return null;
-  var res = await pool.query('SELECT * FROM tasks WHERE id = $1', [id]);
+  var res = await pool.query("SELECT * FROM tasks WHERE id = $1 AND board <> 'property'", [id]);
   var t = res.rows[0];
   if (!t) return null;
   var assigneeRes = await pool.query('SELECT employee_id FROM task_assignees WHERE task_id = $1', [id]);
@@ -219,7 +219,7 @@ async function get(ctx, id) {
   if (!task) fail('notfound', 'Work order not found.');
   if (!(await taskVisible(ctx, task))) fail('forbidden', 'Outside your scope.');
 
-  var r = (await pool.query(SELECT_WO + 'WHERE t.id = $1', [id])).rows[0];
+  var r = (await pool.query(SELECT_WO + "WHERE t.id = $1 AND t.board <> 'property'", [id])).rows[0];
   var commentsRes = await pool.query('SELECT tc.* FROM task_comments tc WHERE tc.task_id = $1 ORDER BY tc.at', [id]);
   var people = await peopleById((r.assignee_ids || []).concat([r.created_by, r.project_manager_id, r.completed_on_set_by], commentsRes.rows.map(function (c) { return c.author_id; })));
   return Object.assign(shape(r, people), {
@@ -565,7 +565,7 @@ async function setProject(ctx, ids, projectId) {
     if (!require('./projects.service').projectVisible(ctx, project)) fail('forbidden', 'That project is outside your scope.');
   }
   var rows = (await pool.query(
-    'SELECT t.id, t.project_id, t.created_by, t.project_manager_id, (SELECT array_agg(employee_id) FROM task_assignees ta WHERE ta.task_id = t.id) AS assignee_ids FROM tasks t WHERE t.id = ANY($1)',
+    "SELECT t.id, t.project_id, t.created_by, t.project_manager_id, (SELECT array_agg(employee_id) FROM task_assignees ta WHERE ta.task_id = t.id) AS assignee_ids FROM tasks t WHERE t.id = ANY($1) AND t.board <> 'property'",
     [ids])).rows;
   if (rows.length !== ids.length) fail('invalid', 'A work order picked was not found.');
   var cache = {};
@@ -606,7 +606,7 @@ async function setManager(ctx, ids, projectManagerId, sheetName) {
   var key = sheetName === undefined || sheetName === null ? '' : String(sheetName).trim().toLowerCase().replace(/\s+/g, ' ');
   if (key.length > 80) fail('invalid', 'The name on the sheet must be under 80 characters.');
   var rows = (await pool.query(
-    'SELECT t.id, t.wo_no, t.board, t.project_id, t.created_by, t.project_manager_id, t.pm_name, (SELECT array_agg(employee_id) FROM task_assignees ta WHERE ta.task_id = t.id) AS assignee_ids FROM tasks t WHERE t.id = ANY($1)',
+    "SELECT t.id, t.wo_no, t.board, t.project_id, t.created_by, t.project_manager_id, t.pm_name, (SELECT array_agg(employee_id) FROM task_assignees ta WHERE ta.task_id = t.id) AS assignee_ids FROM tasks t WHERE t.id = ANY($1) AND t.board <> 'property'",
     [ids])).rows;
   if (rows.length !== ids.length) fail('invalid', 'A work order picked was not found.');
   var cache = {};

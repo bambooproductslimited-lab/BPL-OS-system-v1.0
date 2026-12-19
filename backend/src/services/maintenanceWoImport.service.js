@@ -156,6 +156,10 @@ async function loadWorkbook(file) {
 
 // ── what the sheet holds, against what the OS has ──────────────────────
 
+// The sheet numbers jobs WO-1001 …; in the OS a property job is PWO-1001
+// (one work orders table, migration 0252). The key that matches a sheet row
+// to its job stays the sheet's own number (orderKey).
+function propertyRef(ref) { return String(ref || '').replace(/^WO-(\d+)$/i, 'PWO-$1'); }
 function orderKey(o) { return 'wo:' + key([o.ref, o.requestedOn || '', o.description.slice(0, 120)]); }
 function routineKey(r) { return 'rt:' + key([r.ref, r.name, r.description.slice(0, 120)]); }
 
@@ -166,7 +170,7 @@ function orderFields(o, people, places) {
   var completedOn = status === 'completed' ? (o.completedOn || o.scheduledOn || o.requestedOn) : null;
   var cur = (o.actual && o.actual.currency) || (o.est && o.est.currency) || 'GHS';
   return {
-    ref: o.ref, requested_on: o.requestedOn || completedOn || o.scheduledOn, requested_by_id: asker, requested_by_name: asker ? '' : o.requestedBy,
+    ref: propertyRef(o.ref), requested_on: o.requestedOn || completedOn || o.scheduledOn, requested_by_id: asker, requested_by_name: asker ? '' : o.requestedBy,
     location: o.location, company_id: places(o.location), category: o.category, description: o.description, priority: o.priority, status: status,
     assigned_to_id: doer, assigned_to_name: doer ? '' : o.assignedTo, scheduled_on: o.scheduledOn, completed_on: completedOn,
     currency: cur, estimated_cost: o.est ? o.est.value : null, actual_cost: o.actual ? o.actual.value : null, notes: o.notes

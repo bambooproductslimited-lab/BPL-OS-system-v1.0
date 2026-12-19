@@ -372,7 +372,8 @@ async function get(ctx, id) {
 
 // ── numbers ─────────────────────────────────────────────────────────────
 
-// The next WO-#### after the highest on record (the sheet's WO-1001 on),
+// The next PWO-#### after the highest on record (the sheet's WO-1001 on,
+// PWO- since the jobs joined the one work orders table, migration 0252),
 // and the next RT-###. One at a time, so two people never get the same.
 async function nextRef(client, table, prefix, floor, pad) {
   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [table + '.ref']);
@@ -478,7 +479,7 @@ async function create(ctx, body) {
     var requestedOn = (manage && dayOr(body.requestedOn, 'Request date')) || todayISO();
     var currency = text(body.currency || 'GHS', 3).toUpperCase();
     if (!CURRENCIES.test(currency)) fail('invalid', 'Currency must be a three-letter code such as GHS.');
-    var ref = await nextRef(client, 'maint_work_orders', 'WO', 1000, 4);
+    var ref = await nextRef(client, 'maint_work_orders', 'PWO', 1000, 4);
     // Photos of the problem, taken on a phone or chosen from its library.
     var shots = await photosFrom(ctx, body.photos, ref.toLowerCase(), MAX_REPORT_PHOTOS);
     var row = (await client.query(
@@ -737,7 +738,7 @@ async function routineOrder(ctx, id, body) {
     var r = await loadRoutine(id, client);
     if (r.open_order_id) fail('conflict', 'This routine already has a work order open.');
     var on = dayOr(body.scheduledOn, 'Scheduled date') || (r.next_day && r.next_day > todayISO() ? r.next_day : todayISO());
-    var ref = await nextRef(client, 'maint_work_orders', 'WO', 1000, 4);
+    var ref = await nextRef(client, 'maint_work_orders', 'PWO', 1000, 4);
     var row = (await client.query(
       'INSERT INTO maint_work_orders (ref, requested_on, requested_by_id, location, company_id, category, description, priority, status, ' +
       "assigned_to_id, assigned_to_name, scheduled_on, notes, routine_id, created_by, photos, place_lat, place_lng, place_link, time_of_day) VALUES ($1, CURRENT_DATE, $2, $3, $4, $5, $6, 'medium', 'scheduled', $7, $8, $9, $10, $11, $2, $12, $13, $14, $15, $16) RETURNING *",
@@ -931,7 +932,7 @@ async function addJob(ctx, body) {
     var location = placeText(body.location);
     var day = dayOr(body.scheduledOn, 'The day') || (who ? todayISO() : null);
     if (day && day < addDays(todayISO(), -30)) fail('invalid', 'The day is too far back.');
-    var ref = await nextRef(client, 'maint_work_orders', 'WO', 1000, 4);
+    var ref = await nextRef(client, 'maint_work_orders', 'PWO', 1000, 4);
     var shots = await photosFrom(ctx, body.photos, ref.toLowerCase(), MAX_REPORT_PHOTOS);
     var pl = placeFrom(body) || { place_lat: null, place_lng: null, place_link: '' };
     var row = (await client.query(
@@ -1063,7 +1064,7 @@ async function runDue(on) {
       await client.query('SELECT id FROM maint_routines WHERE id = $1 FOR UPDATE', [due[i].id]);
       var r = await loadRoutine(due[i].id, client);
       if (r.open_order_id || r.archived_at || !r.next_day) return false;
-      var ref = await nextRef(client, 'maint_work_orders', 'WO', 1000, 4);
+      var ref = await nextRef(client, 'maint_work_orders', 'PWO', 1000, 4);
       var row = (await client.query(
         'INSERT INTO maint_work_orders (ref, requested_on, requested_by_name, location, company_id, category, description, priority, status, ' +
         "assigned_to_id, assigned_to_name, scheduled_on, notes, routine_id, auto_made, photos, place_lat, place_lng, place_link, time_of_day) VALUES ($1, $2::date, 'Routine', $3, $4, $5, $6, 'medium', 'scheduled', $7, $8, $9, $10, $11, true, $12, $13, $14, $15, $16) RETURNING *",
