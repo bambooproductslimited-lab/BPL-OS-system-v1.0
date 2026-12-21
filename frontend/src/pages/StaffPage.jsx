@@ -71,6 +71,8 @@ const STATUS = {
 function statusLabel(s) { return STATUS[s] ? STATUS[s].label() : s; }
 const LEAVE_STATUS = { pending: () => tr('Waiting for approval'), approved: () => tr('Approved'), rejected: () => tr('Not approved'), cancelled: () => tr('Called off') };
 const WO_STATUS = { discussing: () => tr('Discussing'), not_started: () => tr('Issued'), in_progress: () => tr('In process'), awaiting_material: () => tr('Awaiting material'), waiting: () => tr('Suspended'), under_review: () => tr('Ready for check') };
+// Marketing names the same steps for its own work (lib/workOrders.js MK_LABELS).
+const MK_WO_STATUS = { discussing: () => tr('Idea'), not_started: () => tr('Briefed'), in_progress: () => tr('In progress'), awaiting_material: () => tr('Waiting for content'), waiting: () => tr('On hold'), under_review: () => tr('For approval'), scheduled: () => tr('Scheduled to post'), completed: () => tr('Done') };
 const WORK_WEEK = { mon_fri: () => tr('Monday to Friday'), all: () => tr('Every day') };
 
 // ── signing in ───────────────────────────────────────────────────────────
@@ -572,7 +574,7 @@ function Work({ work }) {
           {work.orders.map((w) => (
             <li key={w.id} className="sp-wo">
               <span className="sp-wo-no">{w.number}</span>
-              <span className="sp-req-main"><b>{w.title}</b><small>{(WO_STATUS[w.status] || (() => w.status))()}{w.due ? ' · ' + tr('due {date}', { date: niceDay(w.due) }) : ''}{w.manages ? ' · ' + tr('you manage it') : ''}</small></span>
+              <span className="sp-req-main"><b>{w.title}</b><small>{((w.board === 'marketing' && MK_WO_STATUS[w.status]) || WO_STATUS[w.status] || (() => w.status))()}{w.due ? ' · ' + tr('due {date}', { date: niceDay(w.due) }) : ''}{w.manages ? ' · ' + tr('you manage it') : ''}</small></span>
             </li>
           ))}
         </ul>

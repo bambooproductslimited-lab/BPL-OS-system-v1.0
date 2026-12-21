@@ -40,3 +40,18 @@ test('a factory WO has none', async function () {
   assert.equal(wo.workKind, '');
   assert.deepEqual(wo.channels, []);
 });
+
+test('a marketing WO can be scheduled to go out; a factory WO cannot', async function () {
+  var mk = await tasks.create(boss, { board: 'marketing', title: 'Zq Boxing Day post', issuedOn: today(), dueDate: today() });
+  made.push(mk.id);
+  var s = await tasks.setStatus(boss, mk.id, 'scheduled');
+  assert.equal(s.status, 'scheduled');
+  assert.equal(s.overdue, false, 'still open, not late on its own day');
+  var done = await tasks.setStatus(boss, mk.id, 'completed');
+  assert.equal(done.status, 'completed');
+
+  var bpl = await tasks.create(boss, { board: 'bpl', title: 'Zq plain stool', issuedOn: today(), dueDate: today() });
+  made.push(bpl.id);
+  await assert.rejects(tasks.setStatus(boss, bpl.id, 'scheduled'), function (e) { return e.code === 'invalid' || e.code === 'validation'; });
+  await assert.rejects(pool.query("UPDATE tasks SET status = 'scheduled' WHERE id = $1", [bpl.id]), /tasks_status_check/);
+});

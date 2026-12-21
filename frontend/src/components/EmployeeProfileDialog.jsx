@@ -39,7 +39,7 @@ function fmtMoney(n) { return 'GHS ' + Number(n).toLocaleString(undefined, { min
 
 function tagClass(status) {
   if (['approved', 'present', 'active', 'completed'].includes(status)) return 'tag-neutral';
-  if (['pending', 'late', 'in_progress', 'under_review', 'waiting', 'not_started'].includes(status)) return 'tag-outline';
+  if (['pending', 'late', 'in_progress', 'under_review', 'scheduled', 'waiting', 'not_started'].includes(status)) return 'tag-outline';
   if (['rejected', 'absent', 'terminated', 'cancelled'].includes(status)) return 'tag-accent';
   return 'tag-neutral';
 }
@@ -242,7 +242,7 @@ export default function EmployeeProfileDialog({ employeeId, onClose }) {
                     {data.tasks.map((t) => (
                       <tr key={t.id}>
                         <td>{t.number ? <span className="employee-profile-wo">{t.number}</span> : null} {t.title}</td>
-                        <td><span className={'tag ' + tagClass(t.status)}>{woStatusLabel(t.status)}</span></td>
+                        <td><span className={'tag ' + tagClass(t.status)}>{woStatusLabel(t.status, t.board || 'bpl')}</span></td>
                         <td>{fmtDate(t.dueDate)}</td>
                       </tr>
                     ))}

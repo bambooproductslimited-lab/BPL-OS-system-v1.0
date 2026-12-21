@@ -4,7 +4,7 @@ import Photo from '../components/Photo';
 import { CountUp, Delta, Faces, Ring } from '../components/SlideKit';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
 import { codeLabel } from '../lib/codeLabels.js';
-import { WO_OPEN, WO_STATUSES, woStatusLabel } from '../lib/workOrders.js';
+import { WO_OPEN, woStatusLabel, woStatuses } from '../lib/workOrders.js';
 import { ForBadge, StatusGlyph, addDays, colHint, daysBetween, forName, isoDay, nextLabel, pmOf, shortDate } from './WorkOrdersFun';
 import '../components/SlideKit.css';
 import './crm/SalesPresent.css'; // styles it uses (the page is loaded on its own)
@@ -23,9 +23,11 @@ import './crm/SalesPresent.css'; // styles it uses (the page is loaded on its ow
 // orders the page has loaded (the scope chosen there).
 
 const PER_SLIDE = 6;
-const IN_PROCESS = ['in_progress', 'under_review'];
+// scheduled is Marketing's: approved, waiting for its day to post.
+const IN_PROCESS = ['in_progress', 'under_review', 'scheduled'];
 const PENDING = ['discussing', 'not_started', 'awaiting_material', 'waiting'];
-const FLOW = ['discussing', 'not_started', 'in_progress', 'awaiting_material', 'waiting', 'under_review'];
+// The open steps, in order, of the board on screen.
+function flowOf() { return woStatuses().filter((s) => s !== 'completed' && s !== 'cancelled'); }
 function dayOf(ts) { return ts ? isoDay(new Date(ts)) : null; }
 function monday(iso) { const d = new Date(iso + 'T00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDay(d); }
 function chunk(list, n) { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; }
@@ -200,8 +202,8 @@ export default function WorkOrdersPresent({ wos, scopeName, onClose, onOpen, pau
     return {
       done, late, before, issued, issuedBefore, open, overdue, dueNext, days, trend, streak, pms, forList, next,
       makers: Object.values(makers).sort((a, b) => b.n - a.n),
-      process: part(process, IN_PROCESS), pending: part(pending, PENDING.concat(WO_STATUSES.filter((st) => st !== 'completed' && st !== 'cancelled' && !IN_PROCESS.includes(st) && !PENDING.includes(st)))),
-      flow: FLOW.map((st) => ({ key: st, n: open.filter((t) => t.status === st).length, late: open.filter((t) => t.status === st && t.overdue).length })),
+      process: part(process, IN_PROCESS), pending: part(pending, PENDING.concat(woStatuses().filter((st) => st !== 'completed' && st !== 'cancelled' && !IN_PROCESS.includes(st) && !PENDING.includes(st)))),
+      flow: flowOf().map((st) => ({ key: st, n: open.filter((t) => t.status === st).length, late: open.filter((t) => t.status === st && t.overdue).length })),
       median: median(done.map((t) => t.daysToClose).filter((n) => n !== null && n !== undefined)),
       hl: { fastest, biggest, busiest: busiest && busiest.n ? busiest : null, topFor, star, oldest }
     };
@@ -379,7 +381,7 @@ export default function WorkOrdersPresent({ wos, scopeName, onClose, onOpen, pau
                 {f.late > 0 && <em>{f.late === 1 ? tr('1 past due') : tr('{n} past due', { n: f.late })}</em>}
               </div>
             ))}
-            <div className="sk-step is-completed is-goal" style={{ '--d': FLOW.length }}>
+            <div className="sk-step is-completed is-goal" style={{ '--d': data.flow.length }}>
               <span className="sk-step-glyph"><StatusGlyph status="completed" /></span>
               <b><CountUp value={data.done.length} /></b>
               <strong>{tr('Completed this week')}</strong>

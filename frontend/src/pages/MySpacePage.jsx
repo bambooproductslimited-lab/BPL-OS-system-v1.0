@@ -328,7 +328,7 @@ export default function MySpacePage() {
                     <span className={'msx-due' + (late ? ' is-late' : soon ? ' is-soon' : '')}>
                       {days === null ? tr('no due date') : late ? (days === -1 ? tr('1 day late') : tr('{n} days late', { n: -days })) : days === 0 ? tr('due today') : days === 1 ? tr('due tomorrow') : tr('due in {n} days', { n: days })}
                     </span>
-                    <Status tone={late ? 'bad' : TASK_DONE.includes(t.status) ? 'good' : 'muted'}>{woStatusLabel(t.status)}</Status>
+                    <Status tone={late ? 'bad' : TASK_DONE.includes(t.status) ? 'good' : 'muted'}>{woStatusLabel(t.status, t.board || 'bpl')}</Status>
                   </span>
                 </Link>
               );

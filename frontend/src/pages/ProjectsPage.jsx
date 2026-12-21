@@ -635,7 +635,7 @@ export default function ProjectsPage() {
                           <button type="button" className="pj-task-title is-link" onClick={() => navigate('/tasks?open=' + t.id)} title={tr('Open {no}', { no: t.number || t.title })}>{t.number ? <span className="pj-wo">{t.number}</span> : null}{t.title}</button>
                           <Faces people={t.assignees} size={22} max={2} />
                           <span className={'pj-task-due' + (t.overdue ? ' is-bad' : '')}>{t.status === 'completed' ? tr('Done') : t.dueDate ? fmtDate(t.dueDate) : '—'}</span>
-                          <span className="dk-muted pj-task-status">{woStatusLabel(t.status)}</span>
+                          <span className="dk-muted pj-task-status">{woStatusLabel(t.status, t.board || 'bpl')}</span>
                         </li>
                       ))}
                     </ul>

@@ -13,7 +13,27 @@ const LABELS = {
   discussing: msg('Discussing'), not_started: msg('Issued'), in_progress: msg('In process'), awaiting_material: msg('Awaiting material'),
   waiting: msg('Suspended'), under_review: msg('Ready for check'), completed: msg('Completed'), cancelled: msg('Cancelled')
 };
-export function woStatusLabel(status) { return LABELS[status] ? tr(LABELS[status]) : codeLabel(status); }
+
+// Marketing's WOs have their own steps (the server's tasks.service.js
+// MK_STATUSES, migration 0254): the same stored codes, named for marketing
+// work, and one more — scheduled: approved and waiting for its day to go out.
+export const MK_STATUSES = ['discussing', 'not_started', 'in_progress', 'awaiting_material', 'waiting', 'under_review', 'scheduled', 'completed', 'cancelled'];
+const MK_LABELS = {
+  discussing: msg('Idea'), not_started: msg('Briefed'), in_progress: msg('In progress'), awaiting_material: msg('Waiting for content'),
+  waiting: msg('On hold'), under_review: msg('For approval'), scheduled: msg('Scheduled to post'), completed: msg('Done'), cancelled: msg('Cancelled')
+};
+
+// The board on screen: the WO pages (WorkOrdersPage.jsx WorkshopOrders) set
+// it as they draw, so everything inside them — the cards, the columns, the
+// slides — names the steps of that board. A list with WOs of both boards
+// (My space, the All list) passes each WO's own board instead.
+let shownBoard = 'bpl';
+export function setWoBoard(board) { shownBoard = board === 'marketing' ? 'marketing' : 'bpl'; }
+export function woStatuses(board) { return (board || shownBoard) === 'marketing' ? MK_STATUSES : WO_STATUSES; }
+export function woStatusLabel(status, board) {
+  const L = (board || shownBoard) === 'marketing' ? MK_LABELS : LABELS;
+  return L[status] ? tr(L[status]) : codeLabel(status);
+}
 
 // WO-0042, for a number the server sent without its label.
 export function woNumber(n) { return n === null || n === undefined ? '' : 'WO-' + String(n).padStart(4, '0'); }

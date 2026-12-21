@@ -5,7 +5,7 @@ import RowMenu from '../components/RowMenu';
 import { Icon, fmtDate } from '../components/DashKit';
 import { activeIntlLocale, msg, tr } from '../lib/i18n.jsx';
 import { codeLabel } from '../lib/codeLabels.js';
-import { WO_OPEN, WO_STATUSES, weekNum, weekSpan, weekTitle, woStatusLabel, woWeek } from '../lib/workOrders.js';
+import { MK_STATUSES, WO_OPEN, weekNum, weekSpan, weekTitle, woStatusLabel, woStatuses, woWeek } from '../lib/workOrders.js';
 
 // The work-order page's livelier pieces (WorkOrdersPage.jsx): a banner
 // with the key numbers, the flow of statuses a WO moves through, who the
@@ -114,8 +114,8 @@ export function WoBanner({ eyebrow, title, sub, actions, tiles }) {
 }
 
 // ── the flow: every status a WO passes through, with how many are there ──
-const FLOW = ['discussing', 'not_started', 'in_progress', 'awaiting_material', 'waiting', 'under_review', 'completed'];
 export function Pipeline({ counts, active, onPick, doneLabel }) {
+  const FLOW = woStatuses().filter((s) => s !== 'cancelled');
   return (
     <nav className="wo-flow" aria-label={tr('Work orders by status')}>
       {FLOW.map((s, i) => (
@@ -298,19 +298,32 @@ export function Speed({ wos, today }) {
 // ── the board ──────────────────────────────────────────────────────────
 // The step a WO usually takes next from where it is, and what the button
 // on its card says: "Start", "Ready for check", "Complete"…
-export const NEXT = { discussing: 'not_started', not_started: 'in_progress', in_progress: 'under_review', awaiting_material: 'in_progress', waiting: 'in_progress', under_review: 'completed' };
+const NEXT = { discussing: 'not_started', not_started: 'in_progress', in_progress: 'under_review', awaiting_material: 'in_progress', waiting: 'in_progress', under_review: 'completed' };
 const NEXT_LABEL = {
   discussing: msg('Issue it'), not_started: msg('Start'), in_progress: msg('Ready for check'),
   awaiting_material: msg('Material is here'), waiting: msg('Resume'), under_review: msg('Complete')
 };
-export function nextLabel(status) { return NEXT_LABEL[status] ? tr(NEXT_LABEL[status]) : ''; }
+// Marketing: approved work is scheduled to post, then done once it is out.
+const MK_NEXT = { ...NEXT, under_review: 'scheduled', scheduled: 'completed' };
+const MK_NEXT_LABEL = {
+  discussing: msg('Brief it'), not_started: msg('Start'), in_progress: msg('Send for approval'),
+  awaiting_material: msg('Content is here'), waiting: msg('Resume'), under_review: msg('Approve and schedule'), scheduled: msg('Posted')
+};
+const mkShown = () => woStatuses() === MK_STATUSES;
+export function nextOf(status) { return (mkShown() ? MK_NEXT : NEXT)[status] || null; }
+export function nextLabel(status) { const L = mkShown() ? MK_NEXT_LABEL : NEXT_LABEL; return L[status] ? tr(L[status]) : ''; }
 // What each column holds, in a few words, under its name.
 const COL_HINT = {
   discussing: msg('Being talked over'), not_started: msg('Issued, not begun'), in_progress: msg('Being made'),
   awaiting_material: msg('Waiting for material'), waiting: msg('Stopped for now'), under_review: msg('Waiting to be checked'),
   completed: msg('Finished'), cancelled: msg('Called off')
 };
-export function colHint(status) { return COL_HINT[status] ? tr(COL_HINT[status]) : ''; }
+const MK_COL_HINT = {
+  discussing: msg('An idea, not briefed yet'), not_started: msg('Briefed, not begun'), in_progress: msg('Being made'),
+  awaiting_material: msg('Waiting for photos, copy or other content'), waiting: msg('Stopped for now'), under_review: msg('Waiting for approval'),
+  scheduled: msg('Approved, waiting for its day to post'), completed: msg('Out and done'), cancelled: msg('Called off')
+};
+export function colHint(status) { const H = mkShown() ? MK_COL_HINT : COL_HINT; return H[status] ? tr(H[status]) : ''; }
 const STATUS_GLYPH = {
   discussing: <><path d="M4.5 15.5 5.4 12.6A6 6 0 1 1 8 15" /><path d="M10 18.5a5.5 5.5 0 0 0 8.6 1.2l1.9.6-.6-1.9A5.5 5.5 0 0 0 16 10" /></>,
   not_started: <><rect x="6" y="4.5" width="12" height="16" rx="1.5" /><path d="M9.5 4.5v-1h5v1M9 10h6M9 13.5h6M9 17h3.5" /></>,
@@ -319,6 +332,7 @@ const STATUS_GLYPH = {
   waiting: <><circle cx="12" cy="12" r="8" /><path d="M10 9v6M14 9v6" /></>,
   under_review: <><circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 5 5" /><path d="m8.2 10.6 1.6 1.6 2.9-3" /></>,
   completed: <><path d="M12 3.5 14.4 6l3.4-.4.4 3.4L20.5 12l-2.3 2.6-.4 3.4-3.4-.4L12 20.5 9.6 18l-3.4.4-.4-3.4L3.5 12l2.3-2.6.4-3.4 3.4.4z" /><path d="m8.8 12.2 2.2 2.2 4.2-4.4" /></>,
+  scheduled: <><rect x="4" y="5.5" width="16" height="15" rx="1.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /><path d="m9.5 15 1.8 1.8 3.4-3.6" /></>,
   cancelled: <><circle cx="12" cy="12" r="8" /><path d="m9 9 6 6M15 9l-6 6" /></>
 };
 export function StatusGlyph({ status }) {
@@ -358,7 +372,7 @@ export function TimeBar({ t, today }) {
 // ── a card on the board ───────────────────────────────────────────────
 export function WoCard({ t, today, onOpen, onCardClick, menu, dragging, onDragStart, onDragEnd, onNext, justDone }) {
   const who = forName(t);
-  const next = NEXT[t.status];
+  const next = nextOf(t.status);
   return (
     <article className={'wo-card is-' + t.status + (t.overdue ? ' is-overdue' : '') + (dragging ? ' is-dragging' : '') + (justDone ? ' is-just-done' : '')} draggable
       onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={onCardClick}>
@@ -424,7 +438,7 @@ export function StatusSelect({ status, onChange, label }) {
     <span className={'wo-st-select is-' + status}>
       <i aria-hidden="true" />
       <select value={status} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-        {WO_STATUSES.map((s) => <option key={s} value={s}>{woStatusLabel(s)}</option>)}
+        {woStatuses().map((s) => <option key={s} value={s}>{woStatusLabel(s)}</option>)}
       </select>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
     </span>

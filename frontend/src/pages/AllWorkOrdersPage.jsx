@@ -22,7 +22,7 @@ const PAGE = 100;
 function readPref(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
 function writePref(key, value) { try { localStorage.setItem(key, value); } catch { /* remembered for this visit only */ } }
 function day(iso) { return iso ? new Date(iso + 'T00:00:00Z').toLocaleDateString(activeIntlLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'; }
-function statusOf(x) { return x.kind === 'property' ? statusName(x.status) : woStatusLabel(x.status); }
+function statusOf(x) { return x.kind === 'property' ? statusName(x.status) : woStatusLabel(x.status, x.kind); }
 function linkOf(x) {
   if (x.kind === 'property') return '/maintenance?job=' + x.id;
   return (x.kind === 'marketing' ? '/marketing-wo' : '/tasks') + '?open=' + x.id;

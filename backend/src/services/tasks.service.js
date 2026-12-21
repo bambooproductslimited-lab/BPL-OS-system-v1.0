@@ -21,6 +21,8 @@ var MAX_DONE_PHOTOS = 3;
 // finished work (done_photos) may go with "completed"; none are needed.
 
 var STATUSES = ['discussing', 'not_started', 'in_progress', 'awaiting_material', 'waiting', 'under_review', 'completed', 'cancelled'];
+// Marketing's WOs have one more step: approved and scheduled to go out (migration 0254).
+var MK_STATUSES = ['discussing', 'not_started', 'in_progress', 'awaiting_material', 'waiting', 'under_review', 'scheduled', 'completed', 'cancelled'];
 var CLOSED = ['completed', 'cancelled'];
 
 function todayISO() { return new Date().toISOString().slice(0, 10); }
@@ -373,7 +375,7 @@ async function setStatus(ctx, id, status, body) {
   var task = await loadTask(id);
   if (!task) fail('notfound', 'Work order not found.');
   if (!(await taskVisible(ctx, task))) fail('forbidden', 'Outside your scope.');
-  status = V.oneOf(status, STATUSES, 'Status');
+  status = V.oneOf(status, task.board === 'marketing' ? MK_STATUSES : STATUSES, 'Status');
 
   if (status === task.status) return get(ctx, id);
   var label = woNumber(task.woNo, task.board) + ' "' + task.title + '"';
@@ -418,8 +420,8 @@ async function setStatus(ctx, id, status, body) {
       var told = [task.createdBy, task.projectManagerId].filter(function (x, i, all) { return x && x !== ctx.employee.id && all.indexOf(x) === i; });
       for (var i = 0; i < told.length; i++) {
         await notify(client, told[i],
-          status === 'completed' ? 'Work order completed' : 'Work order ready for checking',
-          who + (status === 'completed' ? ' completed ' : ' sent ') + label + (status === 'completed' ? '.' : ' for checking.'),
+          status === 'completed' ? 'Work order completed' : task.board === 'marketing' ? 'Work order ready for approval' : 'Work order ready for checking',
+          who + (status === 'completed' ? ' completed ' : ' sent ') + label + (status === 'completed' ? '.' : task.board === 'marketing' ? ' for approval.' : ' for checking.'),
           woLink(task.board, id));
       }
     }
@@ -667,6 +669,6 @@ async function options(ctx) {
 
 module.exports = {
   list: list, get: get, create: create, setStatus: setStatus, update: update, remove: remove, addComment: addComment, setManager: setManager,
-  options: options, setProject: setProject, taskVisible: taskVisible, woNumber: woNumber, woLink: woLink, BOARDS: BOARDS, STATUSES: STATUSES, photoOf: photoOf,
+  options: options, setProject: setProject, taskVisible: taskVisible, woNumber: woNumber, woLink: woLink, BOARDS: BOARDS, STATUSES: STATUSES, MK_STATUSES: MK_STATUSES, photoOf: photoOf,
   setCompletedOn: setCompletedOn
 };

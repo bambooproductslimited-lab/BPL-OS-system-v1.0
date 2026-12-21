@@ -10,7 +10,7 @@
   --wo-line: color-mix(in srgb, var(--color-border) 80%, transparent);
   --wo-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 12px 30px -20px rgba(15, 23, 42, .3);
   --wo-discussing: #7a5af0; --wo-not_started: #2a78d6; --wo-in_progress: #0f8f86; --wo-awaiting_material: #b87400;
-  --wo-waiting: #66758c; --wo-under_review: #c2417e; --wo-completed: #1a8f4c; --wo-cancelled: #8e959f;
+  --wo-waiting: #66758c; --wo-under_review: #c2417e; --wo-scheduled: #0f7f86; --wo-completed: #1a8f4c; --wo-cancelled: #8e959f;
   --wo-s1: #2a78d6; --wo-s2: #eb6834; --wo-s3: #1baf7a;
   --wo-late: #c2410c;
   --wo-hero: linear-gradient(135deg, #0e2b22 0%, #1b5139 46%, #6f4710 100%);
@@ -21,7 +21,7 @@
   --wo-line: var(--color-border);
   --wo-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 14px 32px -20px rgba(0, 0, 0, .7);
   --wo-discussing: #a48bff; --wo-not_started: #5aa2f0; --wo-in_progress: #2cc4b8; --wo-awaiting_material: #f0b43c;
-  --wo-waiting: #94a3b8; --wo-under_review: #f07ab0; --wo-completed: #4ade80; --wo-cancelled: #8b929c;
+  --wo-waiting: #94a3b8; --wo-under_review: #f07ab0; --wo-scheduled: #2dd4bf; --wo-completed: #4ade80; --wo-cancelled: #8b929c;
   --wo-s1: #3987e5; --wo-s2: #d95926; --wo-s3: #199e70;
   --wo-late: #fb923c;
   --wo-hero: linear-gradient(135deg, #07170f 0%, #10321f 46%, #4a2e07 100%);
@@ -32,6 +32,7 @@
 .wo [class*='is-awaiting_material'] { --st: var(--wo-awaiting_material); }
 .wo [class*='is-waiting'] { --st: var(--wo-waiting); }
 .wo [class*='is-under_review'] { --st: var(--wo-under_review); }
+.wo [class*='is-scheduled'] { --st: var(--wo-scheduled); }
 .wo [class*='is-completed'] { --st: var(--wo-completed); }
 .wo [class*='is-cancelled'] { --st: var(--wo-cancelled); }
 .wo-small { font-size: 12.5px; line-height: 1.45; }
@@ -277,6 +278,7 @@ i.is-late { background: var(--wo-s2); }
 .wo-next.to-not_started { --to: var(--wo-not_started); }
 .wo-next.to-in_progress { --to: var(--wo-in_progress); }
 .wo-next.to-under_review { --to: var(--wo-under_review); }
+.wo-next.to-scheduled { --to: var(--wo-scheduled); }
 .wo-next.to-completed { --to: var(--wo-completed); }
 .wo-card-title { padding: 0; border: 0; background: none; color: var(--color-text); font: inherit; font-size: 14px; font-weight: 700; line-height: 1.35; text-align: left; cursor: pointer; }
 .wo-card-title:hover { color: var(--color-accent); }
@@ -547,7 +549,7 @@ i.is-late { background: var(--wo-s2); }
     --color-accent: #3f7d3b; --color-accent-700: #2f5f2c; --color-danger: #b3261e;
     --wo-card: #fff; --wo-soft: #f6f6f5; --wo-line: #e0ddd9; --wo-shadow: none;
     --wo-discussing: #7a5af0; --wo-not_started: #2a78d6; --wo-in_progress: #0f8f86; --wo-awaiting_material: #b87400;
-    --wo-waiting: #66758c; --wo-under_review: #c2417e; --wo-completed: #1a8f4c; --wo-cancelled: #8e959f;
+    --wo-waiting: #66758c; --wo-under_review: #c2417e; --wo-scheduled: #0f7f86; --wo-completed: #1a8f4c; --wo-cancelled: #8e959f;
     --wo-late: #c2410c;
   }
   html:has(.wo-print-copy), html:has(.wo-print-copy) body { background: #fff; }

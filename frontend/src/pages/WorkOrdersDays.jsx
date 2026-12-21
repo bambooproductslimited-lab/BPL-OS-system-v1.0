@@ -3,8 +3,8 @@ import RowMenu from '../components/RowMenu';
 import { fmtDate } from '../components/DashKit';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
 import { codeLabel } from '../lib/codeLabels.js';
-import { WO_OPEN, WO_STATUSES, woStatusLabel } from '../lib/workOrders.js';
-import { Faces, ForBadge, NEXT, WeekTag, addDays, daysBetween, forName, isoDay, nextLabel, pmOf } from './WorkOrdersFun.jsx';
+import { WO_OPEN, woStatusLabel, woStatuses } from '../lib/workOrders.js';
+import { Faces, ForBadge, WeekTag, addDays, daysBetween, forName, isoDay, nextLabel, nextOf, pmOf } from './WorkOrdersFun.jsx';
 import './WorkOrdersDays.css';
 
 // Work orders as cards by day, laid out as Maintenance's Jobs to do
@@ -19,8 +19,9 @@ import './WorkOrdersDays.css';
 
 // How far along: Discussing → Issued → In process → Ready for check →
 // Completed; awaiting material and suspended sit where In process is.
-const STEPS = ['discussing', 'not_started', 'in_progress', 'under_review', 'completed'];
-function stepOf(status) { return status === 'awaiting_material' || status === 'waiting' ? 2 : Math.max(0, STEPS.indexOf(status)); }
+// Marketing has one more: Scheduled to post, between For approval and Done.
+function stepsOf() { return woStatuses().filter((s) => s !== 'awaiting_material' && s !== 'waiting' && s !== 'cancelled'); }
+function stepOf(status, steps) { return status === 'awaiting_material' || status === 'waiting' ? 2 : Math.max(0, steps.indexOf(status)); }
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
 function dayOf(ts) { return ts ? isoDay(new Date(ts)) : null; }
 function shortDay(iso) { return new Date(iso + 'T00:00').toLocaleDateString(activeIntlLocale(), { weekday: 'short', day: 'numeric', month: 'short' }); }
@@ -48,7 +49,8 @@ function woWhen(t, today) {
 
 function Steps({ status }) {
   if (status === 'cancelled') return <span className="wd-cancelled">{woStatusLabel('cancelled')}</span>;
-  const at = stepOf(status);
+  const STEPS = stepsOf();
+  const at = stepOf(status, STEPS);
   return (
     <ol className={'wd-steps is-' + status} aria-label={tr('How far along')}>
       {STEPS.map((st, i) => (
@@ -64,7 +66,7 @@ function Steps({ status }) {
 function StatusMix({ wos }) {
   const n = {};
   wos.forEach((t) => { n[t.status] = (n[t.status] || 0) + 1; });
-  return <span className="wd-mix">{WO_STATUSES.filter((s) => n[s]).map((s) => <span key={s} className={'is-' + s}><i aria-hidden="true" />{n[s]} {woStatusLabel(s).toLowerCase()}</span>)}</span>;
+  return <span className="wd-mix">{woStatuses().filter((s) => n[s]).map((s) => <span key={s} className={'is-' + s}><i aria-hidden="true" />{n[s]} {woStatusLabel(s).toLowerCase()}</span>)}</span>;
 }
 
 // The first photo of the finished work, small; the rest are counted.
@@ -92,7 +94,7 @@ function Flame() {
 function DayCard({ t, today, canManage, menu, onOpen, onEdit, onStatus }) {
   const w = woWhen(t, today);
   const open = WO_OPEN(t);
-  const next = NEXT[t.status];
+  const next = nextOf(t.status);
   const who = forName(t);
   const pm = pmOf(t);
   const note = t.specification || t.description || t.process;

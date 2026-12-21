@@ -12,9 +12,9 @@ import SearchInput, { matchesQuery } from '../components/SearchInput';
 import { Glossary, Insights, Section, Status, fmtDate, jump } from '../components/DashKit';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
 import { codeLabel } from '../lib/codeLabels.js';
-import { MK_CHANNELS, MK_KINDS, WO_OPEN, WO_STATUSES, channelName, mkKindName, weekSpan, weekTitle, woStatusLabel, woWeek } from '../lib/workOrders.js';
+import { MK_CHANNELS, MK_KINDS, WO_OPEN, channelName, mkKindName, setWoBoard, weekSpan, weekTitle, woStatusLabel, woStatuses, woWeek } from '../lib/workOrders.js';
 import {
-  Confetti, DaysChip, ForBadge, ForWhom, Linked, Managers, MiniTimeline, NEXT, PanelHead, Pipeline, ProcessSteps, Speed, StatusGlyph, StatusPill, StatusSelect, WeekTag, Weekly, WoBanner, WoCard, WoImport, WoManagerDialog, colHint, downloadCsv,
+  Confetti, DaysChip, ForBadge, ForWhom, Linked, Managers, MiniTimeline, PanelHead, Pipeline, ProcessSteps, Speed, StatusGlyph, StatusPill, StatusSelect, WeekTag, Weekly, WoBanner, WoCard, WoImport, WoManagerDialog, colHint, nextOf, downloadCsv,
   addDays, dueInfo, forName, isoDay, pmOf
 } from './WorkOrdersFun.jsx';
 import WorkOrdersDays from './WorkOrdersDays';
@@ -40,7 +40,7 @@ import './WorkOrdersPage.css';
 // move it and comment; issuing, editing, deleting and importing the sheet
 // need task.manage.
 
-const BOARD = ['discussing', 'not_started', 'in_progress', 'awaiting_material', 'waiting', 'under_review', 'completed'];
+// The board's columns are its steps, all but Cancelled (lib/workOrders.js woStatuses).
 const DONE_SHOWN = 12;
 const RECENT_DAYS = 14;
 const PAGE = 60;
@@ -552,6 +552,10 @@ function stockMissing(form) { return form.forStock && !form.stockItems.length ? 
 const BOARD_PATH = { bpl: '/tasks', marketing: '/marketing-wo' };
 function WorkshopOrders({ board = 'bpl' }) {
   const isMk = board === 'marketing';
+  // Everything drawn below names the steps of this board (Marketing has its own).
+  setWoBoard(board);
+  const STATUSES = woStatuses(board);
+  const BOARD = STATUSES.filter((s) => s !== 'cancelled');
   const navigate = useNavigate();
   const { session, can } = useAuth();
   const canManage = can('task.manage');
@@ -881,14 +885,14 @@ function WorkshopOrders({ board = 'bpl' }) {
     week: (t) => WO_OPEN(t) && t.dueDate && t.dueDate >= today && t.dueDate <= weekEnd,
     all: () => true
   };
-  WO_STATUSES.forEach((s) => { chipTest[s] = (t) => t.status === s; });
+  STATUSES.forEach((s) => { chipTest[s] = (t) => t.status === s; });
   function showOnly(key) { setChip(chip === key ? 'active' : key); jump('wo-list'); }
   const visible = scoped
     .filter(chipTest[chip] || chipTest.active)
     .filter((t) => matchesQuery(search, t.number, t.title, forName(t), pmOf(t), t.process, t.materials, t.itemCode, t.projectName, ...(t.assigneeNames || [])));
 
   const tiles = [
-    { icon: 'doc', value: String(open.length), label: tr('open work orders'), note: counts.awaiting_material ? tr('{n} awaiting material', { n: counts.awaiting_material }) : tr('none awaiting material'), onClick: () => showOnly('open'), active: chip === 'open' },
+    { icon: 'doc', value: String(open.length), label: tr('open work orders'), note: isMk ? (counts.awaiting_material ? tr('{n} waiting for content', { n: counts.awaiting_material }) : tr('none waiting for content')) : counts.awaiting_material ? tr('{n} awaiting material', { n: counts.awaiting_material }) : tr('none awaiting material'), onClick: () => showOnly('open'), active: chip === 'open' },
     { icon: 'warn', value: String(overdue.length), label: tr('overdue'), note: overdue.length ? tr('oldest {n} days late', { n: Math.max(...overdue.map((t) => t.daysOverdue || 0)) }) : tr('nothing late'), tone: overdue.length ? 'alert' : 'good', onClick: () => showOnly('overdue'), active: chip === 'overdue' },
     { icon: 'calendar', value: String(dueWeek.length), label: tr('due this week'), note: dueToday.length ? tr('{n} due today', { n: dueToday.length }) : tr('in the next 7 days'), onClick: () => showOnly('week'), active: chip === 'week' },
     { icon: 'check', value: String(doneWeek.length), label: tr('done this week'), note: doneWeek.length ? (doneWeekLate.length ? tr('{n} of them late', { n: doneWeekLate.length }) : tr('all on time')) : tr('in the last 7 days'), tone: doneWeek.length && !doneWeekLate.length ? 'good' : '', onClick: () => showOnly('completed'), active: chip === 'completed' }
@@ -904,9 +908,9 @@ function WorkshopOrders({ board = 'bpl' }) {
   }
   const oldest = overdue.slice().sort((a, b) => (b.daysOverdue || 0) - (a.daysOverdue || 0))[0];
   if (oldest) insights.push({ tone: 'bad', icon: 'clock', text: tr('{no} "{title}" is {n} days overdue ({who}).', { no: oldest.number, title: oldest.title, n: oldest.daysOverdue, who: pmOf(oldest) || (oldest.assigneeNames || []).join(', ') || tr('nobody yet') }), action: { label: tr('Open'), run: () => openDetail(oldest) } });
-  if (checkForMe.length) insights.push({ tone: 'warn', icon: 'check', text: checkForMe.length === 1 ? tr('{no} "{title}" is ready for you to check.', { no: checkForMe[0].number, title: checkForMe[0].title }) : tr('{n} work orders are ready for you to check.', { n: checkForMe.length }), action: { label: tr('Check'), run: () => (checkForMe.length === 1 ? openDetail(checkForMe[0]) : showOnly('under_review')) } });
+  if (checkForMe.length) insights.push({ tone: 'warn', icon: 'check', text: isMk ? (checkForMe.length === 1 ? tr('{no} "{title}" is waiting for your approval.', { no: checkForMe[0].number, title: checkForMe[0].title }) : tr('{n} work orders are waiting for your approval.', { n: checkForMe.length })) : checkForMe.length === 1 ? tr('{no} "{title}" is ready for you to check.', { no: checkForMe[0].number, title: checkForMe[0].title }) : tr('{n} work orders are ready for you to check.', { n: checkForMe.length }), action: { label: isMk ? tr('Review') : tr('Check'), run: () => (checkForMe.length === 1 ? openDetail(checkForMe[0]) : showOnly('under_review')) } });
   const mat = open.filter((t) => t.status === 'awaiting_material');
-  if (mat.length) insights.push({ tone: 'warn', icon: 'layers', text: mat.length === 1 ? tr('{no} "{title}" is waiting for material.', { no: mat[0].number, title: mat[0].title }) : tr('{n} work orders are waiting for material.', { n: mat.length }), action: { label: tr('Show them'), run: () => showOnly('awaiting_material') } });
+  if (mat.length) insights.push({ tone: 'warn', icon: 'layers', text: isMk ? (mat.length === 1 ? tr('{no} "{title}" is waiting for content.', { no: mat[0].number, title: mat[0].title }) : tr('{n} work orders are waiting for content.', { n: mat.length })) : mat.length === 1 ? tr('{no} "{title}" is waiting for material.', { no: mat[0].number, title: mat[0].title }) : tr('{n} work orders are waiting for material.', { n: mat.length }), action: { label: tr('Show them'), run: () => showOnly('awaiting_material') } });
   const talk = open.filter((t) => t.status === 'discussing' && t.daysOpen !== null && t.daysOpen >= 7);
   if (talk.length) insights.push({ tone: 'info', icon: 'info', text: talk.length === 1 ? tr('{no} "{title}" has been under discussion for {n} days.', { no: talk[0].number, title: talk[0].title, n: talk[0].daysOpen }) : tr('{n} work orders have been under discussion for a week or more.', { n: talk.length }), action: { label: tr('Show them'), run: () => showOnly('discussing') } });
   const myToday = dueToday.filter((t) => (t.assigneeIds || []).includes(myId) || t.projectManagerId === myId);
@@ -920,12 +924,13 @@ function WorkshopOrders({ board = 'bpl' }) {
     ['discussing', woStatusLabel('discussing'), counts.discussing || 0],
     ['awaiting_material', woStatusLabel('awaiting_material'), counts.awaiting_material || 0],
     ['under_review', woStatusLabel('under_review'), counts.under_review || 0],
+    ...(isMk ? [['scheduled', woStatusLabel('scheduled'), counts.scheduled || 0]] : []),
     ['completed', woStatusLabel('completed'), counts.completed || 0],
     ['cancelled', woStatusLabel('cancelled'), counts.cancelled || 0],
     ['all', tr('All'), scoped.length]
   ].filter(([k, , n]) => n > 0 || k === 'active' || k === chip);
 
-  const columns = chip === 'cancelled' ? ['cancelled'] : chipTest[chip] && WO_STATUSES.includes(chip) ? [chip] : BOARD;
+  const columns = chip === 'cancelled' ? ['cancelled'] : chipTest[chip] && STATUSES.includes(chip) ? [chip] : BOARD;
   const sortOpen = (a, b) => (a.overdue === b.overdue ? 0 : a.overdue ? -1 : 1)
     || ({ high: 0, medium: 1, low: 2 }[a.priority] - { high: 0, medium: 1, low: 2 }[b.priority])
     || String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999'));
@@ -949,7 +954,7 @@ function WorkshopOrders({ board = 'bpl' }) {
 
   const SORTS = {
     wo: (t) => t.woNo, title: (t) => t.title.toLowerCase(), for: (t) => forName(t).toLowerCase(), qty: (t) => parseFloat(String(t.quantity).replace(',', '.')) || 0,
-    due: (t) => t.dueDate || '9999', status: (t) => WO_STATUSES.indexOf(t.status), days: (t) => (t.daysToClose !== null ? t.daysToClose : t.daysOpen !== null ? t.daysOpen : -1),
+    due: (t) => t.dueDate || '9999', status: (t) => STATUSES.indexOf(t.status), days: (t) => (t.daysToClose !== null ? t.daysToClose : t.daysOpen !== null ? t.daysOpen : -1),
     week: (t) => (woWeek(t) || { key: 0 }).key
   };
   const sortedRows = regSort ? rows.slice().sort((a, b) => {
@@ -1002,7 +1007,7 @@ function WorkshopOrders({ board = 'bpl' }) {
   function moveMenu(t) {
     return [
       { label: tr('Open'), onClick: () => openDetail(t) },
-      ...WO_STATUSES.filter((s) => s !== t.status).map((s) => ({ label: tr('Move to {status}', { status: woStatusLabel(s) }), onClick: () => setStatus(t, s) })),
+      ...STATUSES.filter((s) => s !== t.status).map((s) => ({ label: tr('Move to {status}', { status: woStatusLabel(s) }), onClick: () => setStatus(t, s) })),
       { label: tr('Delete'), onClick: () => setDeleteTarget(t), danger: true, hidden: !canManage }
     ];
   }
@@ -1185,7 +1190,7 @@ function WorkshopOrders({ board = 'bpl' }) {
                   {dragId && dropCol === s && !inCol.some((t) => t.id === dragId) && <div className="wo-drop-here">{tr('Drop here to move it to {status}', { status: woStatusLabel(s) })}</div>}
                   {shown.map((t) => (
                     <WoCard key={t.id} t={t} today={today} onOpen={() => openDetail(t)} onCardClick={(e) => openFromRow(e, t)} menu={moveMenu(t)} dragging={dragId === t.id}
-                      onNext={NEXT[t.status] ? () => setStatus(t, NEXT[t.status]) : null} justDone={cheer && cheer.id === t.id && t.status === 'completed'}
+                      onNext={nextOf(t.status) ? () => setStatus(t, nextOf(t.status)) : null} justDone={cheer && cheer.id === t.id && t.status === 'completed'}
                       onDragStart={(e) => { setDragId(t.id); e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move'; }}
                       onDragEnd={() => { setDragId(null); setDropCol(null); }} />
                   ))}
@@ -1295,13 +1300,24 @@ function WorkshopOrders({ board = 'bpl' }) {
         onOpenWo={(id) => openDetail({ id })} onChanged={load} onSay={setToast} />
 
       <Glossary items={[
+        ...(isMk ? [
+        [woStatusLabel('discussing'), tr('An idea for a post, video or campaign, not yet briefed.')],
+        [woStatusLabel('not_started'), tr('The brief is written and given to whoever makes it; work has not begun.')],
+        [woStatusLabel('in_progress'), tr('Being designed, written, shot or edited.')],
+        [woStatusLabel('awaiting_material'), tr('Waiting for photos, copy, products or anything else it needs.')],
+        [woStatusLabel('waiting'), tr('Stopped for now, for another reason. Say why in a comment.')],
+        [woStatusLabel('under_review'), tr('Made, waiting for whoever asked or the project manager to approve it. Both get a notification.')],
+        [woStatusLabel('scheduled'), tr('Approved and set to go out on its day.')],
+        [woStatusLabel('completed'), tr('Out and done. The day it was finished is kept, for the days it took and whether it was on time.')]
+        ] : [
         [woStatusLabel('discussing'), tr('Still being talked over with whoever asked (the sheet’s “Discussing” and “Awaiting WO”). Nothing is made yet.')],
         [woStatusLabel('not_started'), tr('The WO is issued to the team; work has not begun.')],
         [woStatusLabel('in_progress'), tr('The team is working on it.')],
         [woStatusLabel('awaiting_material'), tr('Work waits for material to arrive or be released from stock.')],
         [woStatusLabel('waiting'), tr('Stopped for now, for another reason. Say why in a comment.')],
         [woStatusLabel('under_review'), tr('Done by the team, waiting for whoever issued it or the project manager to check. Both get a notification.')],
-        [woStatusLabel('completed'), tr('Finished. The day it was completed is kept, for the days it took and whether it was on time.')],
+        [woStatusLabel('completed'), tr('Finished. The day it was completed is kept, for the days it took and whether it was on time.')]
+        ]),
         [tr('Week'), tr('The week number the sheet gives a WO: the week it was closed, Sunday to Saturday, with week 1 the one that has 1 January in it (Google Sheets’ WEEKNUM). Finished WOs are listed week by week, as on the sheet’s Closed tab. A WO still open shows the week it was issued, in a lighter tag, until it is closed.')],
         [tr('Days to close'), tr('From the date issued to the day it was completed, as the sheet counted it. Open WOs show the days so far.')],
         [tr('On time'), tr('Completed on or before the estimated date due.')],
@@ -1491,9 +1507,9 @@ function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelet
 
       {!printOnly && (
         <div className="wo-steps" role="radiogroup" aria-label={tr('Status')}>
-          {WO_STATUSES.map((s) => (
+          {woStatuses(d.board).map((s) => (
             <button key={s} type="button" role="radio" aria-checked={d.status === s} className={'wo-step is-' + s + (d.status === s ? ' is-on' : '')} onClick={() => onStatus(s)}>
-              {woStatusLabel(s)}
+              {woStatusLabel(s, d.board)}
             </button>
           ))}
         </div>

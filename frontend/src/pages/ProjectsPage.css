@@ -109,6 +109,7 @@
 .pj-task-dot.is-in_progress { background: #2a78d6; }
 .pj-task-dot.is-waiting { background: var(--dk-warn); }
 .pj-task-dot.is-under_review { background: #7d3f9c; }
+.pj-task-dot.is-scheduled { background: #0f7f86; }
 .pj-task-dot.is-completed { background: var(--color-accent); }
 .pj-task-title { overflow-wrap: anywhere; font-weight: 600; }
 .pj-task-title.is-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
