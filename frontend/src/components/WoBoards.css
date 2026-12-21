@@ -1,12 +1,41 @@
-/* The switch between the three kinds of work order (WoBoards.jsx), in the
-   look of the CRM's tabs (pages/crm/CrmHub.css .hub-tabs). */
-.wob-bar { display: flex; align-items: flex-end; gap: 12px; margin: 0 0 18px; border-bottom: 1px solid var(--color-divider); }
-.wob-tabs { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.wob-tab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px 11px; margin-bottom: -1px; border-bottom: 2.5px solid transparent; color: var(--color-text-muted); font-size: 14px; font-weight: 700; white-space: nowrap; text-decoration: none; border-radius: 8px 8px 0 0; }
-.wob-tab:hover { color: var(--color-text); background: var(--color-bg-subtle); }
-.wob-tab.is-on { color: var(--color-accent); border-bottom-color: var(--color-accent); }
-.wob-tab svg { width: 17px; height: 17px; flex: none; }
-.wob-new-btn { flex: none; margin-bottom: 7px; white-space: nowrap; }
+/* The switch on the one Work orders page (WoBoards.jsx): a big button
+   per kind to tap, each in its own colour (the All list's type colours),
+   with how many are open. */
+.wob-bar { margin: 0 0 22px; }
+.wob-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.wob-ask { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--color-text-muted); }
+.wob-new-btn { flex: none; white-space: nowrap; }
+.wob-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.wob-opt {
+  --k: var(--color-accent); --k-soft: color-mix(in srgb, var(--k) 14%, var(--color-bg));
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 14px 16px;
+  text-align: left; font: inherit; color: var(--color-text); cursor: pointer;
+  background: var(--color-bg); border: 1.5px solid var(--color-divider); border-radius: 16px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease, background-color .16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.wob-opt.is-factory { --k: #3f8a49; }
+.wob-opt.is-property { --k: #3a6fb0; }
+.wob-opt.is-marketing { --k: #b8407f; }
+.wob-opt:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--k) 55%, var(--color-divider)); box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--k) 60%, transparent); }
+.wob-opt:active { transform: translateY(0) scale(.98); }
+.wob-opt:focus-visible { outline: 3px solid color-mix(in srgb, var(--k) 45%, transparent); outline-offset: 2px; }
+.wob-opt.is-on { background: var(--k-soft); border-color: var(--k); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--k) 75%, transparent), inset 0 0 0 1px var(--k); }
+.wob-opt-icon { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 13px; color: var(--k); background: color-mix(in srgb, var(--k) 13%, transparent); transition: background-color .16s ease, color .16s ease; }
+.wob-opt-icon svg { width: 23px; height: 23px; }
+.wob-opt.is-on .wob-opt-icon { background: var(--k); color: #fff; }
+.wob-opt-words { display: grid; gap: 2px; min-width: 0; }
+.wob-opt-words b { font-size: 15.5px; line-height: 1.2; }
+.wob-opt-words small { color: var(--color-text-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wob-opt.is-on .wob-opt-words b { color: color-mix(in srgb, var(--k) 80%, var(--color-text)); }
+.wob-opt-tick { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--k); color: #fff; box-shadow: 0 0 0 3px var(--color-bg); }
+.wob-opt-tick svg { width: 13px; height: 13px; }
+:root[data-theme='dark'] .wob-opt.is-factory { --k: #6cc178; }
+:root[data-theme='dark'] .wob-opt.is-property { --k: #6fa3e6; }
+:root[data-theme='dark'] .wob-opt.is-marketing { --k: #e07ab3; }
+:root[data-theme='dark'] .wob-opt.is-on .wob-opt-icon { color: #10151c; }
+@media (prefers-reduced-motion: reduce) { .wob-opt, .wob-opt-icon { transition: none; } .wob-opt:hover, .wob-opt:active { transform: none; } }
 /* The New WO chooser: what kind first. */
 .wob-new { max-width: 460px; }
 .wob-new h2 { margin: 0 0 4px; }
@@ -19,5 +48,5 @@
 .wob-kind-words { display: grid; gap: 2px; }
 .wob-kind-words b { font-size: 15px; }
 .wob-kind-words small { color: var(--color-text-muted); font-size: 13px; }
-@media (max-width: 560px) { .wob-bar { flex-wrap: wrap; } .wob-new-btn { order: -1; margin-left: auto; } }
+@media (max-width: 760px) { .wob-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .wob-opt { min-height: 64px; padding: 12px; gap: 10px; } .wob-opt-icon { width: 38px; height: 38px; border-radius: 11px; } }
 @media print { .wob-bar { display: none; } }

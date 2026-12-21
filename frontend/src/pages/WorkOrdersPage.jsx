@@ -20,8 +20,6 @@ import {
 import WorkOrdersDays from './WorkOrdersDays';
 import WorkOrdersPresent from './WorkOrdersPresent';
 import WoRoutines from './WoRoutines';
-import MaintenanceOrders from './MaintenanceOrders';
-import WoBoards from '../components/WoBoards';
 import './EmployeesPage.css';
 import './WorkOrdersPage.css';
 
@@ -549,8 +547,11 @@ function stockMissing(form) { return form.forStock && !form.stockItems.length ? 
 
 // board: 'bpl' (Work → BPL WO, /tasks) or 'marketing' (Work → Marketing WO,
 // /marketing-wo) — the same page over each board's own work orders.
-const BOARD_PATH = { bpl: '/tasks', marketing: '/marketing-wo' };
-function WorkshopOrders({ board = 'bpl' }) {
+const BOARD_PATH = { bpl: '/work-orders?type=factory', marketing: '/work-orders?type=marketing' };
+// The boards keep the kind on screen (?type=, the one Work orders page) in
+// the address when they tidy their own away.
+function keepType(params, rest) { const t = params.get('type'); return t ? { type: t, ...rest } : rest; }
+export function WorkshopOrders({ board = 'bpl' }) {
   const isMk = board === 'marketing';
   // Everything drawn below names the steps of this board (Marketing has its own).
   setWoBoard(board);
@@ -738,7 +739,7 @@ function WorkshopOrders({ board = 'bpl' }) {
     const id = params.get('open');
     if (!id) return;
     openDetail({ id });
-    setParams({}, { replace: true });
+    setParams(keepType(params, {}), { replace: true });
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
   // /tasks?project=<id>&new=1 (a project's "+ Work order") opens a new WO
   // for that project, once the people to fill it in with have loaded.
@@ -752,11 +753,11 @@ function WorkshopOrders({ board = 'bpl' }) {
     const pid = params.get('project');
     fromAll.current = params.get('from') === 'all';
     openNew(projects.find((p) => p.id === pid) || null);
-    setParams(pid ? { project: pid } : {}, { replace: true });
+    setParams(keepType(params, pid ? { project: pid } : {}), { replace: true });
   }, [wantNew, loading, employees, projects, canManage]); // eslint-disable-line react-hooks/exhaustive-deps
   function closeNew() {
     setNewOpen(false);
-    if (fromAll.current) { fromAll.current = false; navigate('/work-orders'); }
+    if (fromAll.current) { fromAll.current = false; navigate('/work-orders?type=all'); }
   }
   // edit: straight into its form (the Edit on a card).
   async function openDetail(t, edit) {
@@ -770,7 +771,7 @@ function WorkshopOrders({ board = 'bpl' }) {
       const d = await api.get('/tasks/' + t.id);
       if (openingId.current !== t.id) return;
       // A WO of the other board (a link from My space, a project or a chat) opens on its own page.
-      if (d.board && d.board !== board && BOARD_PATH[d.board]) { closeOpening(); navigate(BOARD_PATH[d.board] + '?open=' + d.id); return; }
+      if (d.board && d.board !== board && BOARD_PATH[d.board]) { closeOpening(); navigate(BOARD_PATH[d.board] + '&open=' + d.id); return; }
       setDetail(d); setOpening(null);
       if (edit === true) setEditing(formFrom(d));
     } catch (err) {
@@ -1587,30 +1588,18 @@ function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelet
   );
 }
 
-// BPL's work orders (Work → BPL WO). Property management's (/maintenance)
-// and Marketing's (/marketing-wo) are their own pages, under the same menu
-// entry, with a switch at the top of each (WoBoards); an old link to
-// /tasks?side=maint, as earlier notifications carry, is sent on there.
-export default function WorkOrdersPage() {
+// The old addresses of the three boards (in notifications, chats and
+// bookmarks) open the one Work orders page (AllWorkOrdersPage.jsx) on that
+// kind, with the rest of the link (?open=, ?new=, ?project=, ?job=) kept.
+// An older /tasks?side=maint means Property.
+function ToWorkOrders({ type }) {
   const { search } = useLocation();
   const q = new URLSearchParams(search);
-  if (q.get('side') === 'maint') {
-    q.delete('side');
-    const rest = q.toString();
-    return <Navigate to={'/maintenance' + (rest ? '?' + rest : '')} replace />;
-  }
-  return <><WoBoards /><WorkshopOrders board="bpl" /></>;
+  if (q.get('side') === 'maint') { q.delete('side'); type = 'property'; }
+  q.delete('type');
+  const rest = q.toString();
+  return <Navigate to={'/work-orders?type=' + type + (rest ? '&' + rest : '')} replace />;
 }
-
-// BPL WO → Marketing: the same page and form, over Marketing's own work
-// orders (numbered MWO-0001 …).
-export function MarketingWorkOrdersPage() {
-  return <><WoBoards /><WorkshopOrders key="marketing" board="marketing" /></>;
-}
-
-// BPL WO → Property Mgmt. (Maintenance & IT).
-export function MaintenancePage() {
-  const { session } = useAuth();
-  const myId = session && session.employee ? session.employee.id : null;
-  return <><WoBoards /><MaintenanceOrders myId={myId} /></>;
-}
+export default function WorkOrdersPage() { return <ToWorkOrders type="factory" />; }
+export function MarketingWorkOrdersPage() { return <ToWorkOrders type="marketing" />; }
+export function MaintenancePage() { return <ToWorkOrders type="property" />; }

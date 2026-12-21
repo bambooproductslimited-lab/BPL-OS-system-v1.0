@@ -55,19 +55,15 @@ export const NAV_GROUPS = [
     { key: 'voice', label: msg('Staff voice'), icon: 'chat' }
   ] },
   { label: msg('Oseitutu Work Orders'), items: [
-    // Three kinds of work order, under the one BPL WO entry, with a switch
-    // at the top of each (components/WoBoards.jsx): BPL's (what is made,
-    // the WO form and sheet — pages/WorkOrdersPage.jsx), property
-    // management's (Maintenance & IT, the jobs around our places —
-    // pages/MaintenanceOrders.jsx) and Marketing's (the same form as BPL's,
-    // its own MWO numbers — WorkOrdersPage.jsx's MarketingWorkOrdersPage).
-    // The other two keep their own address (hidden, `under` the entry that
-    // lights up for them).
-    { key: 'tasks', label: msg('BPL WO'), perm: 'task.read', icon: 'toolbox' },
-    { key: 'maintenance', label: msg('Property Mgmt. WO'), perm: 'task.read', icon: 'gear', hidden: true, under: 'tasks' },
-    { key: 'marketing-wo', label: msg('Marketing WO'), perm: 'task.read', icon: 'megaphone', hidden: true, under: 'tasks' },
-    // …and all three kinds in one list, with a Type filter (pages/AllWorkOrdersPage.jsx).
-    { key: 'work-orders', label: msg('All work orders'), perm: 'task.read', icon: 'checklist', hidden: true, under: 'tasks' },
+    // One Work orders page for every kind (pages/AllWorkOrdersPage.jsx), with
+    // a big button for each at the top (components/WoBoards.jsx): All in one
+    // list, the factory's (pages/WorkOrdersPage.jsx), property management's
+    // (pages/MaintenanceOrders.jsx) and Marketing's. The boards' old
+    // addresses are kept (hidden, `under` this entry) and send you on to it.
+    { key: 'work-orders', label: msg('Work orders'), perm: 'task.read', icon: 'checklist' },
+    { key: 'tasks', label: msg('Work orders'), perm: 'task.read', icon: 'toolbox', hidden: true, under: 'work-orders' },
+    { key: 'maintenance', label: msg('Work orders'), perm: 'task.read', icon: 'gear', hidden: true, under: 'work-orders' },
+    { key: 'marketing-wo', label: msg('Work orders'), perm: 'task.read', icon: 'megaphone', hidden: true, under: 'work-orders' },
     // Out of the menu (hidden), still reached from links: the dashboard's
     // and My space's announcement and message cards, the notifications, the
     // employee directory's message button.

@@ -97,3 +97,13 @@ export const MK_CHANNELS = [
 const BRANDS = new Set(['facebook', 'instagram', 'tiktok', 'whatsapp', 'linkedin', 'x', 'youtube']);
 export function mkKindName(k) { const f = MK_KINDS.find((x) => x[0] === k); return f ? tr(f[1]) : ''; }
 export function channelName(c) { const f = MK_CHANNELS.find((x) => x[0] === c); return f ? (BRANDS.has(c) ? f[1] : tr(f[1])) : c; }
+
+// The kinds on the one Work orders page, in the order of its switch
+// (components/WoBoards.jsx, pages/AllWorkOrdersPage.jsx).
+export const WO_TYPES = [
+  { key: 'all', label: msg('All'), hint: msg('Every kind in one list'), icon: 'checklist' },
+  { key: 'factory', label: msg('Factory'), hint: msg('Made in the BPL workshop'), icon: 'toolbox' },
+  { key: 'property', label: msg('Property'), hint: msg('Repairs, maintenance and IT'), icon: 'gear' },
+  { key: 'marketing', label: msg('Marketing'), hint: msg('Design, posts and campaigns'), icon: 'megaphone' }
+];
+export const WO_TYPE_KEYS = WO_TYPES.map((t) => t.key);

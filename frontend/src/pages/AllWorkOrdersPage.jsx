@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import WoBoards from '../components/WoBoards';
+import { WorkshopOrders } from './WorkOrdersPage';
+import MaintenanceOrders from './MaintenanceOrders';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
 import { activeIntlLocale, tr, msg } from '../lib/i18n.jsx';
-import { woStatusLabel } from '../lib/workOrders.js';
+import { WO_TYPE_KEYS, woStatusLabel } from '../lib/workOrders.js';
 import { priorityName, statusName } from '../lib/maintenance.js';
 import './AllWorkOrdersPage.css';
 
-// BPL WO → All: every kind of work order in one list (GET /api/tasks/all),
-// with a Type filter. A row opens the WO on its own board.
-const TYPES = [
-  { key: '', label: msg('All types') },
-  { key: 'factory', label: msg('Factory') },
-  { key: 'property', label: msg('Property') },
-  { key: 'marketing', label: msg('Marketing') }
-];
+// Work orders: one page for every kind. The switch at the top
+// (components/WoBoards.jsx) picks what is below it: All, every kind in one
+// list (GET /api/tasks/all); or one kind's own board — the factory's and
+// Marketing's (WorkOrdersPage.jsx WorkshopOrders) or property management's
+// (MaintenanceOrders.jsx). The choice is ?type=… in the address and is
+// remembered for next time. A row of the All list opens its WO on its board.
 const TYPE_NAME = { factory: msg('Factory'), property: msg('Property'), marketing: msg('Marketing') };
 const PAGE = 100;
 
@@ -24,23 +25,63 @@ function writePref(key, value) { try { localStorage.setItem(key, value); } catch
 function day(iso) { return iso ? new Date(iso + 'T00:00:00Z').toLocaleDateString(activeIntlLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'; }
 function statusOf(x) { return x.kind === 'property' ? statusName(x.status) : woStatusLabel(x.status, x.kind); }
 function linkOf(x) {
-  if (x.kind === 'property') return '/maintenance?job=' + x.id;
-  return (x.kind === 'marketing' ? '/marketing-wo' : '/tasks') + '?open=' + x.id;
+  if (x.kind === 'property') return '/work-orders?type=property&job=' + x.id;
+  return '/work-orders?type=' + (x.kind === 'marketing' ? 'marketing' : 'factory') + '&open=' + x.id;
 }
+function validType(t) { return WO_TYPE_KEYS.includes(t) ? t : null; }
 
 export default function AllWorkOrdersPage() {
+  const { session } = useAuth();
+  const myId = session && session.employee ? session.employee.id : null;
+  const [params, setParams] = useSearchParams();
+  // Kept here as well as in the address: the boards tidy their own
+  // ?open=, ?new= … away once used, and the kind stays as it is.
+  const [type, setType] = useState(() => validType(params.get('type')) || (params.get('made') ? 'all' : validType(readPref('bos.woType', 'all')) || 'all'));
+  useEffect(() => {
+    const t = validType(params.get('type')) || (params.get('made') ? 'all' : null);
+    if (t && t !== type) setType(t);
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  function pick(t) {
+    writePref('bos.woType', t);
+    setType(t);
+    if (t !== type || params.toString() !== 'type=' + t) setParams({ type: t });
+  }
+  // How many are open of each kind, for the switch; again on each change of kind.
+  const [counts, setCounts] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api.get('/tasks/all?scope=all').then((d) => {
+      if (!live) return;
+      const c = { all: 0, factory: 0, property: 0, marketing: 0 };
+      d.items.forEach((x) => { if (x.open) { c.all += 1; c[x.kind] = (c[x.kind] || 0) + 1; } });
+      setCounts(c);
+    }).catch(() => { /* the switch shows its hints instead */ });
+    return () => { live = false; };
+  }, [type]);
+  return (
+    <>
+      <WoBoards type={type} counts={counts} onPick={pick} />
+      {type === 'all' && <AllList />}
+      {type === 'factory' && <WorkshopOrders key="bpl" board="bpl" />}
+      {type === 'marketing' && <WorkshopOrders key="marketing" board="marketing" />}
+      {type === 'property' && <MaintenanceOrders myId={myId} />}
+    </>
+  );
+}
+
+// All: every kind in one list.
+function AllList() {
   const navigate = useNavigate();
   // ?made=<ref>: back from a board's New WO form, started here. Everything I
-  // can see, of every type, so the new one is in the list; it is marked.
+  // can see, of every kind, so the new one is in the list; it is marked.
   const [params, setParams] = useSearchParams();
   const [made, setMade] = useState(() => params.get('made') || '');
   const [scope, setScope] = useState(() => (made || readPref('bos.allWoScope', 'mine') === 'all' ? 'all' : 'mine'));
-  const [type, setType] = useState(() => (made ? '' : readPref('bos.allWoType', '')));
   useEffect(() => {
     const ref = params.get('made');
     if (!ref) return;
-    setMade(ref); setScope('all'); setType(''); setShow('open'); setQ('');
-    setParams({}, { replace: true });
+    setMade(ref); setScope('all'); setShow('open'); setQ('');
+    setParams({ type: 'all' }, { replace: true });
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!made) return undefined;
@@ -61,31 +102,16 @@ export default function AllWorkOrdersPage() {
   }, [scope]);
 
   const items = useMemo(() => (data ? data.items : []), [data]);
-  const counts = useMemo(() => {
-    const c = { '': 0, factory: 0, property: 0, marketing: 0 };
-    items.forEach((x) => { if (show === 'all' || (show === 'open') === x.open) { c[''] += 1; c[x.kind] += 1; } });
-    return c;
-  }, [items, show]);
   const rows = items.filter((x) =>
-    (!type || x.kind === type) &&
     (show === 'all' || (show === 'open') === x.open) &&
     (!q || matchesQuery(q, x.ref, x.title, x.forWhom, x.people.join(' '))));
 
   function pickScope(s) { setScope(s); writePref('bos.allWoScope', s); setShown(PAGE); }
-  function pickType(t) { setType(t); writePref('bos.allWoType', t); setShown(PAGE); }
 
   return (
-    <>
-      <WoBoards />
-      <div className="awo">
+    <div className="awo">
         <div className="awo-tools">
-          <div className="awo-types" role="group" aria-label={tr('Type')}>
-            {TYPES.map((t) => (
-              <button key={t.key || 'all'} type="button" className={'awo-chip' + (type === t.key ? ' is-on' : '') + (t.key ? ' is-' + t.key : '')} aria-pressed={type === t.key} onClick={() => pickType(t.key)}>
-                {tr(t.label)} <span className="awo-n">{counts[t.key]}</span>
-              </button>
-            ))}
-          </div>
+          <span className="awo-count">{data ? (rows.length === 1 ? tr('1 work order') : tr('{n} work orders', { n: rows.length })) : ''}</span>
           <div className="awo-right">
             <select className="awo-select" value={show} onChange={(e) => { setShow(e.target.value); setShown(PAGE); }} aria-label={tr('Show')}>
               <option value="open">{tr('Open')}</option>
@@ -131,7 +157,6 @@ export default function AllWorkOrdersPage() {
           </div>
         )}
         {rows.length > shown && <button type="button" className="btn btn-secondary awo-more" onClick={() => setShown(shown + PAGE)}>{tr('Show more ({n} left)', { n: rows.length - shown })}</button>}
-      </div>
-    </>
+    </div>
   );
 }

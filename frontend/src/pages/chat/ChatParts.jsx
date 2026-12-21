@@ -50,7 +50,7 @@ export function recordHref(r) {
   if (!r) return null;
   const id = encodeURIComponent(r.id);
   switch (r.type) {
-    case 'task': return '/tasks?open=' + id;
+    case 'task': return '/work-orders?type=factory&open=' + id;
     case 'invoice': return '/invoices?open=' + id;
     case 'quotation': return '/quotations?open=' + id;
     case 'customer': return '/customers?open=' + id;

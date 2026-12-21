@@ -737,7 +737,7 @@ export default function MaintenanceOrders({ myId }) {
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
   function closeForm() {
     setForm(null);
-    if (fromAll.current) { fromAll.current = false; navigate('/work-orders'); }
+    if (fromAll.current) { fromAll.current = false; navigate('/work-orders?type=all'); }
   }
   const [routineForm, setRoutineForm] = useState(null); // { routine? }
   const [routineDoing, setRoutineDoing] = useState(null); // a routine being marked done (with its photo)

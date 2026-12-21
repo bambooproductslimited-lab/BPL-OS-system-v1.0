@@ -20019,4 +20019,10 @@ export default {
   "Made, waiting for whoever asked or the project manager to approve it. Both get a notification.": "已制作完成，等待提出人或项目经理审批。两人都会收到通知。",
   "Approved and set to go out on its day.": "已批准，将在排定的日期发布。",
   "Out and done. The day it was finished is kept, for the days it took and whether it was on time.": "已发布完成。会记录完成日期，用于计算所用天数及是否按时。",
+  "Every kind in one list": "所有类型一览",
+  "Made in the BPL workshop": "BPL 车间制作",
+  "Repairs, maintenance and IT": "维修、保养和 IT",
+  "Design, posts and campaigns": "设计、帖子和活动",
+  "Which work orders?": "查看哪些工单？",
+  "1 open": "1 个未完成",
 };

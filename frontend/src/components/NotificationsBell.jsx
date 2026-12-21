@@ -168,7 +168,7 @@ export default function NotificationsBell() {
     const [kind, id] = n.link.split(':');
     if (kind === 'message') navigate('/messages?peer=' + id);
     else if (kind === 'chat') navigate('/messages?chat=' + id);
-    else if (kind === 'tasks' && id) navigate('/tasks?open=' + id);
+    else if (kind === 'tasks' && id) navigate('/work-orders?type=factory&open=' + id);
     else if (kind === 'expensesheet' && id) navigate('/expensesheets?sheet=' + id);
     else navigate('/' + kind);
   }
