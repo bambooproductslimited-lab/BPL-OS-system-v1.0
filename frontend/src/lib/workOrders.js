@@ -62,3 +62,18 @@ export function weekTitle(w) {
   if (!w) return '';
   return w.closed ? tr('Closed in week {n} ({days})', { n: w.n, days: weekSpan(w) }) : tr('Issued in week {n} ({days}); still open — it takes the week it is closed in', { n: w.n, days: weekSpan(w) });
 }
+
+// Marketing's WOs (pages/WorkOrdersPage.jsx MkWoForm): the kind of work and
+// where it goes out. The same lists as the server (tasks.service.js MK_KINDS,
+// MK_CHANNELS).
+export const MK_KINDS = [
+  ['design', msg('Design')], ['social_post', msg('Social post')], ['video', msg('Video')], ['photo', msg('Photos')],
+  ['campaign', msg('Campaign')], ['customer_follow_up', msg('Customer follow-up')], ['event', msg('Event')], ['report', msg('Report')], ['other', msg('Other')]
+];
+export const MK_CHANNELS = [
+  ['facebook', 'Facebook'], ['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['whatsapp', 'WhatsApp'], ['linkedin', 'LinkedIn'], ['x', 'X'],
+  ['youtube', 'YouTube'], ['website', msg('Website')], ['email', msg('Email')], ['print', msg('Print')], ['in_store', msg('In store')]
+];
+const BRANDS = new Set(['facebook', 'instagram', 'tiktok', 'whatsapp', 'linkedin', 'x', 'youtube']);
+export function mkKindName(k) { const f = MK_KINDS.find((x) => x[0] === k); return f ? tr(f[1]) : ''; }
+export function channelName(c) { const f = MK_CHANNELS.find((x) => x[0] === c); return f ? (BRANDS.has(c) ? f[1] : tr(f[1])) : c; }

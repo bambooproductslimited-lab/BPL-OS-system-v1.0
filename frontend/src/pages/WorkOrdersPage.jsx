@@ -12,7 +12,7 @@ import SearchInput, { matchesQuery } from '../components/SearchInput';
 import { Glossary, Insights, Section, Status, fmtDate, jump } from '../components/DashKit';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
 import { codeLabel } from '../lib/codeLabels.js';
-import { WO_OPEN, WO_STATUSES, weekSpan, weekTitle, woStatusLabel, woWeek } from '../lib/workOrders.js';
+import { MK_CHANNELS, MK_KINDS, WO_OPEN, WO_STATUSES, channelName, mkKindName, weekSpan, weekTitle, woStatusLabel, woWeek } from '../lib/workOrders.js';
 import {
   Confetti, DaysChip, ForBadge, ForWhom, Linked, Managers, MiniTimeline, NEXT, PanelHead, Pipeline, ProcessSteps, Speed, StatusGlyph, StatusPill, StatusSelect, WeekTag, Weekly, WoBanner, WoCard, WoImport, WoManagerDialog, colHint, downloadCsv,
   addDays, dueInfo, forName, isoDay, pmOf
@@ -49,7 +49,7 @@ const EMPTY_FORM = {
   title: '', description: '', projectId: '', assigneeIds: [], priority: 'medium', issuedOn: '', dueDate: '', status: 'not_started',
   forKind: 'company', forCompanyId: '', customerText: '', contact: '', soRef: '', itemCode: '', quantity: '', specification: '',
   materials: '', materialQuantity: '', materialSpec: '', process: '', projectManagerId: '', workers: '', workDays: '', teamNames: '',
-  forStock: false, stockItems: []
+  forStock: false, stockItems: [], workKind: '', channels: []
 };
 
 function qtyText(n) { return String(Math.round(Number(n) * 100) / 100); }
@@ -276,47 +276,12 @@ function WoForm({ form, setForm, projects, employees, options, editing }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const onSheet = form.stockItems.find((x) => x.addedOn);
   const textNames = (options.stockTextIds || []).map((id) => employees.find((e) => e.id === id)).filter(Boolean).map((e) => e.firstName + ' ' + e.lastName);
-  const setFor = (k) => (e) => setForm({ ...form, [k]: e.target.value, forTouched: true });
-  const staffIds = new Set(employees.map((e) => e.id));
-  const companies = options.companies || [];
   return (
     <>
       {form.filled && <p className="wo-filled">{tr('Filled in from the project {project}: {what}. Change anything that differs.', { project: form.filled.project, what: form.filled.what.join(', ') })}</p>}
       <fieldset className="wo-fs">
         <legend><b>1</b>{tr('The request')}</legend>
-        <div className="field">
-          <span className="wo-label">{tr('Who it is for')}</span>
-          <div className="wo-seg" role="radiogroup" aria-label={tr('Who it is for')}>
-            {[['company', tr('One of our companies')], ['customer', tr('A customer')]].map(([k, label]) => (
-              <button key={k} type="button" role="radio" aria-checked={form.forKind === k} className={form.forKind === k ? 'is-on' : ''} onClick={() => setForm({ ...form, forKind: k, forTouched: true })}>{label}</button>
-            ))}
-          </div>
-        </div>
-        <div className="wo-grid">
-          {form.forKind === 'company' ? (
-            <div className="field">
-              <label htmlFor="wo-for-co">{tr('Company')}</label>
-              <select id="wo-for-co" className="input" value={form.forCompanyId} onChange={setFor('forCompanyId')}>
-                <option value="">{tr('Not said')}</option>
-                {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </div>
-          ) : (
-            <div className="field">
-              <label htmlFor="wo-for-cu">{tr('Customer')}</label>
-              <input id="wo-for-cu" className="input" list="wo-customers" value={form.customerText} maxLength={120} onChange={setFor('customerText')} placeholder={tr('Pick or type a name')} />
-              <datalist id="wo-customers">{(options.customers || []).map((c) => <option key={c.id} value={c.name} />)}</datalist>
-            </div>
-          )}
-          <div className="field">
-            <label htmlFor="wo-contact">{tr('Contact')}</label>
-            <input id="wo-contact" className="input" value={form.contact} maxLength={120} onChange={set('contact')} placeholder={tr('Name or phone')} />
-          </div>
-          <div className="field">
-            <label htmlFor="wo-so">{tr('Sales order no.')}</label>
-            <input id="wo-so" className="input" value={form.soRef} maxLength={40} onChange={set('soRef')} placeholder={tr('If there is one')} />
-          </div>
-        </div>
+        <WoForWhom form={form} setForm={setForm} options={options} withSo />
       </fieldset>
 
       <fieldset className="wo-fs">
@@ -387,8 +352,18 @@ function WoForm({ form, setForm, projects, employees, options, editing }) {
         </div>
       </fieldset>
 
+      <WoPeopleDates n={4} form={form} setForm={setForm} projects={projects} employees={employees} editing={editing} />
+    </>
+  );
+}
+
+// Who does it and when: the last part of both forms (the factory's and Marketing's).
+function WoPeopleDates({ n, form, setForm, projects, employees, editing }) {
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const staffIds = new Set(employees.map((e) => e.id));
+  return (
       <fieldset className="wo-fs">
-        <legend><b>4</b>{tr('People and dates')}</legend>
+        <legend><b>{n}</b>{tr('People and dates')}</legend>
         <div className="wo-grid">
           <div className="field">
             <label htmlFor="wo-pm">{tr('Project manager')}</label>
@@ -459,6 +434,97 @@ function WoForm({ form, setForm, projects, employees, options, editing }) {
           <textarea id="wo-notes" className="input" rows={2} value={form.description} maxLength={4000} onChange={set('description')} placeholder={tr('Anything else the team should know.')} />
         </div>
       </fieldset>
+  );
+}
+
+// Who it is for: one of our companies or a customer, and a contact.
+function WoForWhom({ form, setForm, options, withSo, noLabel }) {
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const setFor = (k) => (e) => setForm({ ...form, [k]: e.target.value, forTouched: true });
+  const companies = options.companies || [];
+  return (
+    <>
+      <div className="field">
+        {!noLabel && <span className="wo-label">{tr('Who it is for')}</span>}
+        <div className="wo-seg" role="radiogroup" aria-label={tr('Who it is for')}>
+          {[['company', tr('One of our companies')], ['customer', tr('A customer')]].map(([k, label]) => (
+            <button key={k} type="button" role="radio" aria-checked={form.forKind === k} className={form.forKind === k ? 'is-on' : ''} onClick={() => setForm({ ...form, forKind: k, forTouched: true })}>{label}</button>
+          ))}
+        </div>
+      </div>
+      <div className="wo-grid">
+        {form.forKind === 'company' ? (
+          <div className="field">
+            <label htmlFor="wo-for-co">{tr('Company')}</label>
+            <select id="wo-for-co" className="input" value={form.forCompanyId} onChange={setFor('forCompanyId')}>
+              <option value="">{tr('Not said')}</option>
+              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+        ) : (
+          <div className="field">
+            <label htmlFor="wo-for-cu">{tr('Customer')}</label>
+            <input id="wo-for-cu" className="input" list="wo-customers" value={form.customerText} maxLength={120} onChange={setFor('customerText')} placeholder={tr('Pick or type a name')} />
+            <datalist id="wo-customers">{(options.customers || []).map((c) => <option key={c.id} value={c.name} />)}</datalist>
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor="wo-contact">{tr('Contact')}</label>
+          <input id="wo-contact" className="input" value={form.contact} maxLength={120} onChange={set('contact')} placeholder={tr('Name or phone')} />
+        </div>
+        {withSo && (
+          <div className="field">
+            <label htmlFor="wo-so">{tr('Sales order no.')}</label>
+            <input id="wo-so" className="input" value={form.soRef} maxLength={40} onChange={set('soRef')} placeholder={tr('If there is one')} />
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+// Marketing's WO form: what the work is, what kind, where it goes out and
+// the brief, in place of the factory's item, materials and process.
+function MkWoForm({ form, setForm, projects, employees, options, editing }) {
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const toggleChannel = (c) => setForm({ ...form, channels: form.channels.includes(c) ? form.channels.filter((x) => x !== c) : form.channels.concat([c]) });
+  return (
+    <>
+      {form.filled && <p className="wo-filled">{tr('Filled in from the project {project}: {what}. Change anything that differs.', { project: form.filled.project, what: form.filled.what.join(', ') })}</p>}
+      <fieldset className="wo-fs">
+        <legend><b>1</b>{tr('The work')}</legend>
+        <div className="field">
+          <label htmlFor="wo-title">{tr('What needs doing')}</label>
+          <input id="wo-title" className="input" value={form.title} maxLength={200} onChange={set('title')} placeholder={tr('e.g. Christmas flyer for Star Bar')} required autoFocus={!editing} />
+        </div>
+        <div className="field">
+          <span className="wo-label">{tr('Kind of work')}</span>
+          <div className="wo-chips" role="radiogroup" aria-label={tr('Kind of work')}>
+            {MK_KINDS.map(([k]) => (
+              <button key={k} type="button" role="radio" aria-checked={form.workKind === k} className={'wo-chip' + (form.workKind === k ? ' is-on' : '')} onClick={() => setForm({ ...form, workKind: form.workKind === k ? '' : k })}>{mkKindName(k)}</button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <span className="wo-label">{tr('Where it goes out')} <small className="dk-muted">{tr('pick all that apply')}</small></span>
+          <div className="wo-chips" role="group" aria-label={tr('Where it goes out')}>
+            {MK_CHANNELS.map(([c]) => (
+              <button key={c} type="button" aria-pressed={form.channels.includes(c)} className={'wo-chip' + (form.channels.includes(c) ? ' is-on' : '')} onClick={() => toggleChannel(c)}>{channelName(c)}</button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="wo-spec">{tr('Brief and links')}</label>
+          <textarea id="wo-spec" className="input" rows={3} value={form.specification} maxLength={1000} onChange={set('specification')} placeholder={tr('What it should say or show, sizes, and links to the artwork or examples.')} />
+        </div>
+      </fieldset>
+
+      <fieldset className="wo-fs">
+        <legend><b>2</b>{tr('Who it is for')}</legend>
+        <WoForWhom form={form} setForm={setForm} options={options} noLabel />
+      </fieldset>
+
+      <WoPeopleDates n={3} form={form} setForm={setForm} projects={projects} employees={employees} editing={editing} />
     </>
   );
 }
@@ -474,6 +540,7 @@ function payload(form, options) {
     customerName: form.forKind === 'customer' && !cu ? form.customerText : '', contact: form.contact, soRef: form.soRef, itemCode: form.itemCode,
     quantity: form.quantity, specification: form.specification, materials: form.materials, materialQuantity: form.materialQuantity,
     materialSpec: form.materialSpec, process: form.process, projectManagerId: form.projectManagerId || null,
+    workKind: form.workKind || '', channels: form.channels || [],
     stockItems: form.forStock ? form.stockItems.map((x) => ({ productId: x.productId, qty: Number(x.qty) })) : []
   };
 }
@@ -723,7 +790,8 @@ function WorkshopOrders({ board = 'bpl' }) {
       materialQuantity: d.materialQuantity || '', materialSpec: d.materialSpec || '', process: d.process || '',
       projectManagerId: d.projectManagerId || '', pmName: d.projectManagerId ? '' : d.pmName, teamNames: d.teamNames || '',
       workers: d.workers === null || d.workers === undefined ? '' : String(d.workers), workDays: d.workDays === null || d.workDays === undefined ? '' : String(d.workDays),
-      forStock: (d.stockItems || []).length > 0, stockItems: (d.stockItems || []).map((x) => ({ ...x }))
+      forStock: (d.stockItems || []).length > 0, stockItems: (d.stockItems || []).map((x) => ({ ...x })),
+      workKind: d.workKind || '', channels: (d.channels || []).slice()
     };
   }
   async function saveEdit(e) {
@@ -1244,8 +1312,10 @@ function WorkshopOrders({ board = 'bpl' }) {
         <div className="dialog-backdrop" onClick={closeNew}>
           <form className="dialog wo-dialog" onClick={(e) => e.stopPropagation()} onSubmit={createWo}>
             <h2>{tr('New work order')}</h2>
-            <p className="dk-muted wo-small">{tr('The same questions as the WO form. Only the description is needed; fill in what you know, and the rest can be added later.')}</p>
-            <WoForm form={form} setForm={setForm} projects={projects} employees={employees} options={options} />
+            <p className="dk-muted wo-small">{isMk ? tr('Only what needs doing is needed; fill in what you know, and the rest can be added later.') : tr('The same questions as the WO form. Only the description is needed; fill in what you know, and the rest can be added later.')}</p>
+            {isMk
+              ? <MkWoForm form={form} setForm={setForm} projects={projects} employees={employees} options={options} />
+              : <WoForm form={form} setForm={setForm} projects={projects} employees={employees} options={options} />}
             <p className="dk-muted wo-small">{tr('Everyone you add, and the project manager, gets a notification. The WO gets the next number.')}</p>
             {formError && <div className="error-banner">{formError}</div>}
             <div className="dialog-actions">
@@ -1301,7 +1371,9 @@ function WorkshopOrders({ board = 'bpl' }) {
             {editing ? (
               <form onSubmit={saveEdit} className="wo-edit">
                 <h2>{tr('Edit {no}', { no: detail.number })}</h2>
-                <WoForm form={editing} setForm={setEditing} projects={projects} employees={employees} options={options} editing />
+                {isMk
+                  ? <MkWoForm form={editing} setForm={setEditing} projects={projects} employees={employees} options={options} editing />
+                  : <WoForm form={editing} setForm={setEditing} projects={projects} employees={employees} options={options} editing />}
                 <div className="dialog-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>{tr('Cancel')}</button>
                   <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? tr('Saving…') : tr('Save changes')}</button>
@@ -1371,16 +1443,19 @@ function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelet
   const due = dueInfo(d, today);
   const closedDay = d.completedAt ? dayOf(d.completedAt) : d.cancelledAt ? dayOf(d.cancelledAt) : null;
   const facts = (rows) => rows.filter(([, v]) => v !== null && v !== undefined && v !== '' && v !== false);
+  const isMk = d.board === 'marketing';
   const request = facts([
     [tr('For'), forName(d) ? <>{forName(d)}{d.forCompanyCode && <span className="wo-ours">{tr('ours')}</span>}</> : null],
     [tr('Contact'), d.contact],
     [tr('Sales order'), d.soRef ? <>{d.soRef}{d.salesOrderId && <span className="wo-linked">{tr('in the OS')}</span>}</> : null],
+    [tr('Kind of work'), d.workKind ? mkKindName(d.workKind) : null],
+    [tr('Where it goes out'), (d.channels || []).length ? d.channels.map(channelName).join(', ') : null],
     [tr('Item number'), d.itemCode ? <>{d.itemCode}{d.product && <span className="dk-muted"> — {d.product.name}</span>}</> : null],
     [tr('Quantity'), d.quantity],
     [tr('Project'), d.projectName !== '—' ? d.projectName : null]
   ]);
   const work = facts([
-    [tr('Specification'), d.specification ? <Linked text={d.specification} /> : null],
+    [isMk ? tr('Brief and links') : tr('Specification'), d.specification ? <Linked text={d.specification} /> : null],
     [tr('Material needed'), d.materials],
     [tr('Material quantity'), d.materialQuantity],
     [tr('Material specification'), d.materialSpec],
@@ -1432,7 +1507,7 @@ function WoSheet({ d, today, myId, canManage, onClose, onStatus, onEdit, onDelet
           <div><dt>{tr('Team')}</dt><dd className="wo-people">{d.assignees.map((a) => <span key={a.id} className="wo-person"><Photo id={a.id} name={a.name} photo={a.photo} size={26} />{a.name}</span>)}{d.teamNames && <span className="wo-person is-text">{d.teamNames}</span>}{!d.assignees.length && !d.teamNames && <span className="dk-muted">{tr('Nobody yet')}</span>}</dd></div>
           <div><dt>{tr('Prepared by')}</dt><dd>{d.createdByName}</dd></div>
         </dl>
-        {work.length > 0 && <dl className="wo-facts is-wide"><h4>{tr('Work, materials and process')}</h4>{work.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+        {work.length > 0 && <dl className="wo-facts is-wide"><h4>{isMk ? tr('The brief') : tr('Work, materials and process')}</h4>{work.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
         <dl className="wo-facts is-wide"><h4>{tr('Dates and timing')}</h4>{timing.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       </div>
       {d.description ? <p className="wo-desc">{d.description}</p> : null}

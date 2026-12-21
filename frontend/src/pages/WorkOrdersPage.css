@@ -71,6 +71,11 @@ button.wo-tile:hover { background: rgba(255, 255, 255, .17); transform: translat
 .wo-seg button { padding: 6px 13px; border: 0; border-radius: 999px; background: none; color: var(--color-text-muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .wo-seg button.is-on { background: var(--color-bg); color: var(--color-text); box-shadow: 0 1px 3px rgba(15, 23, 42, .14); }
 .wo-seg button.is-on.is-high { color: var(--color-danger); }
+/* Marketing's WO form (MkWoForm): the kind of work, and the channels (any number). */
+.wo-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wo-chip { padding: 6px 12px; border: 1px solid var(--wo-line); border-radius: 999px; background: var(--wo-soft); color: var(--color-text-muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.wo-chip:hover { color: var(--color-text); border-color: var(--color-accent); }
+.wo-chip.is-on { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
 .wo-seg.is-hero { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .25); }
 .wo-seg.is-hero button { color: rgba(255, 255, 255, .85); }
 .wo-seg.is-hero button.is-on { background: #fff; color: #10321f; }

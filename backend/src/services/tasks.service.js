@@ -157,6 +157,7 @@ function shape(r, people) {
     contact: r.contact, soRef: r.so_ref, salesOrderId: r.sales_order_id || null,
     itemCode: r.item_code, product: r.product || null, quantity: r.quantity, specification: r.specification,
     materials: r.materials, materialQuantity: r.material_quantity, materialSpec: r.material_spec, process: r.process,
+    workKind: r.work_kind || '', channels: r.channels || [],
     projectManagerId: r.project_manager_id, projectManager: pm ? { id: pm.id, name: pm.name, photo: pm.photo } : null,
     pmName: pm ? pm.name : r.pm_name || '',
     assigneeIds: assigneeIds, assigneeNames: assignees.map(function (a) { return a.name; }).concat(r.team_names ? [r.team_names] : []),
@@ -253,6 +254,18 @@ async function existing(table, id, label) {
 
 // The WO's own fields from a create/update body; `was` (on update) fills in
 // whatever the body leaves out.
+var MK_KINDS = ['design', 'social_post', 'video', 'photo', 'campaign', 'customer_follow_up', 'event', 'report', 'other'];
+var MK_CHANNELS = ['facebook', 'instagram', 'tiktok', 'whatsapp', 'linkedin', 'x', 'youtube', 'website', 'email', 'print', 'in_store'];
+function channelsOf(v) {
+  if (v === null || v === undefined || v === '') return [];
+  if (!Array.isArray(v)) fail('invalid', 'Channels must be a list.');
+  var out = [];
+  v.forEach(function (c) {
+    if (MK_CHANNELS.indexOf(c) < 0) fail('invalid', 'Channels: "' + String(c).slice(0, 30) + '" is not one of the choices.');
+    if (out.indexOf(c) < 0) out.push(c);
+  });
+  return out;
+}
 async function fields(p, was) {
   was = was || {};
   function pick(key, fallback) { return p[key] !== undefined ? p[key] : was[key] !== undefined ? was[key] : fallback; }
@@ -283,6 +296,9 @@ async function fields(p, was) {
     materialQuantity: opt(pick('materialQuantity', ''), 'Material quantity', 200),
     materialSpec: opt(pick('materialSpec', ''), 'Material specification', 500),
     process: opt(pick('process', ''), 'Process', 1000),
+    // Marketing's WOs: the kind of work and where it goes out (migration 0253).
+    workKind: V.oneOf(pick('workKind', '') || '', [''].concat(MK_KINDS), 'Kind of work'),
+    channels: channelsOf(pick('channels', [])),
     projectManagerId: (await existing('employees', pick('projectManagerId', null), 'That project manager')) || null,
     workers: optNumber(pick('workers', null), 'Number of workers', 500, true),
     workDays: optNumber(pick('workDays', null), 'Number of days', 3650, false)
@@ -292,7 +308,8 @@ var COLUMNS = [
   ['title', 'title'], ['description', 'description'], ['projectId', 'project_id'], ['priority', 'priority'], ['issuedOn', 'issued_on'], ['dueDate', 'due_date'],
   ['forCompanyId', 'for_company_id'], ['customerId', 'customer_id'], ['customerName', 'customer_name'], ['contact', 'contact'], ['soRef', 'so_ref'],
   ['itemCode', 'item_code'], ['quantity', 'quantity'], ['specification', 'specification'], ['materials', 'materials'], ['materialQuantity', 'material_quantity'],
-  ['materialSpec', 'material_spec'], ['process', 'process'], ['projectManagerId', 'project_manager_id'], ['workers', 'workers'], ['workDays', 'work_days']
+  ['materialSpec', 'material_spec'], ['process', 'process'], ['projectManagerId', 'project_manager_id'], ['workers', 'workers'], ['workDays', 'work_days'],
+  ['workKind', 'work_kind'], ['channels', 'channels']
 ];
 // The fields of a stored WO, by the names fields() reads.
 function asInput(row) {
