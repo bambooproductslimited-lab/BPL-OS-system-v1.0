@@ -1,41 +1,56 @@
-/* The switch on the one Work orders page (WoBoards.jsx): a big button
-   per kind to tap, each in its own colour (the All list's type colours),
-   with how many are open. */
-.wob-bar { margin: 0 0 22px; }
-.wob-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.wob-ask { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--color-text-muted); }
+/* The filter on the one Work orders page (WoBoards.jsx): one button that
+   says what is shown and opens the list of kinds, each in its own colour
+   (the All list's type colours), with how many are open. */
+.wob-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 20px; }
 .wob-new-btn { flex: none; white-space: nowrap; }
-.wob-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.wob-opt {
-  --k: var(--color-accent); --k-soft: color-mix(in srgb, var(--k) 14%, var(--color-bg));
-  position: relative; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 14px 16px;
-  text-align: left; font: inherit; color: var(--color-text); cursor: pointer;
-  background: var(--color-bg); border: 1.5px solid var(--color-divider); border-radius: 16px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
-  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease, background-color .16s ease;
-  -webkit-tap-highlight-color: transparent;
+.wob-filter { position: relative; min-width: 0; }
+.wob-filter-btn, .wob-item { --k: var(--color-accent); }
+.wob-bar .is-factory { --k: #3f8a49; }
+.wob-bar .is-property { --k: #3a6fb0; }
+.wob-bar .is-marketing { --k: #b8407f; }
+:root[data-theme='dark'] .wob-bar .is-factory { --k: #6cc178; }
+:root[data-theme='dark'] .wob-bar .is-property { --k: #6fa3e6; }
+:root[data-theme='dark'] .wob-bar .is-marketing { --k: #e07ab3; }
+.wob-filter-btn {
+  display: inline-flex; align-items: center; gap: 12px; max-width: 100%; padding: 8px 14px 8px 8px;
+  font: inherit; color: var(--color-text); text-align: left; cursor: pointer;
+  background: color-mix(in srgb, var(--k) 9%, var(--color-bg)); border: 1.5px solid color-mix(in srgb, var(--k) 45%, var(--color-divider)); border-radius: 999px;
+  box-shadow: 0 6px 18px -12px color-mix(in srgb, var(--k) 70%, transparent);
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; -webkit-tap-highlight-color: transparent;
 }
-.wob-opt.is-factory { --k: #3f8a49; }
-.wob-opt.is-property { --k: #3a6fb0; }
-.wob-opt.is-marketing { --k: #b8407f; }
-.wob-opt:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--k) 55%, var(--color-divider)); box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--k) 60%, transparent); }
-.wob-opt:active { transform: translateY(0) scale(.98); }
-.wob-opt:focus-visible { outline: 3px solid color-mix(in srgb, var(--k) 45%, transparent); outline-offset: 2px; }
-.wob-opt.is-on { background: var(--k-soft); border-color: var(--k); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--k) 75%, transparent), inset 0 0 0 1px var(--k); }
-.wob-opt-icon { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 13px; color: var(--k); background: color-mix(in srgb, var(--k) 13%, transparent); transition: background-color .16s ease, color .16s ease; }
-.wob-opt-icon svg { width: 23px; height: 23px; }
-.wob-opt.is-on .wob-opt-icon { background: var(--k); color: #fff; }
-.wob-opt-words { display: grid; gap: 2px; min-width: 0; }
-.wob-opt-words b { font-size: 15.5px; line-height: 1.2; }
-.wob-opt-words small { color: var(--color-text-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wob-opt.is-on .wob-opt-words b { color: color-mix(in srgb, var(--k) 80%, var(--color-text)); }
-.wob-opt-tick { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--k); color: #fff; box-shadow: 0 0 0 3px var(--color-bg); }
-.wob-opt-tick svg { width: 13px; height: 13px; }
-:root[data-theme='dark'] .wob-opt.is-factory { --k: #6cc178; }
-:root[data-theme='dark'] .wob-opt.is-property { --k: #6fa3e6; }
-:root[data-theme='dark'] .wob-opt.is-marketing { --k: #e07ab3; }
-:root[data-theme='dark'] .wob-opt.is-on .wob-opt-icon { color: #10151c; }
-@media (prefers-reduced-motion: reduce) { .wob-opt, .wob-opt-icon { transition: none; } .wob-opt:hover, .wob-opt:active { transform: none; } }
+.wob-filter-btn:hover, .wob-filter-btn.is-open { border-color: var(--k); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--k) 80%, transparent); }
+.wob-filter-btn:active { transform: scale(.98); }
+.wob-filter-btn:focus-visible, .wob-item:focus-visible { outline: 3px solid color-mix(in srgb, var(--k) 45%, transparent); outline-offset: 2px; }
+.wob-filter-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--k); color: #fff; }
+.wob-filter-icon svg { width: 21px; height: 21px; }
+:root[data-theme='dark'] .wob-filter-icon { color: #10151c; }
+.wob-filter-words { display: grid; min-width: 0; line-height: 1.15; }
+.wob-filter-words small { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--color-text-muted); }
+.wob-filter-words b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wob-filter-n { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--k) 16%, transparent); color: color-mix(in srgb, var(--k) 85%, var(--color-text)); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.wob-filter-caret { width: 18px; height: 18px; flex: none; color: var(--color-text-muted); transition: transform .18s ease; }
+.wob-filter-btn.is-open .wob-filter-caret { transform: rotate(180deg); }
+.wob-menu {
+  position: absolute; z-index: 40; top: calc(100% + 8px); left: 0; width: min(340px, calc(100vw - 32px)); padding: 6px;
+  display: grid; gap: 2px; background: var(--color-bg); border: 1px solid var(--color-divider); border-radius: 16px;
+  box-shadow: 0 18px 40px -16px rgb(0 0 0 / 35%), 0 2px 6px rgb(0 0 0 / 8%);
+  animation: wob-pop .14s ease-out;
+}
+@keyframes wob-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.wob-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; font: inherit; color: var(--color-text); text-align: left; background: none; border: 0; border-radius: 11px; cursor: pointer; }
+.wob-item:hover, .wob-item:focus-visible { background: var(--color-bg-subtle); }
+.wob-item.is-on { background: color-mix(in srgb, var(--k) 12%, transparent); }
+.wob-item-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); }
+.wob-item-icon svg { width: 20px; height: 20px; }
+.wob-item.is-on .wob-item-icon { background: var(--k); color: #fff; }
+:root[data-theme='dark'] .wob-item.is-on .wob-item-icon { color: #10151c; }
+.wob-item-words { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.wob-item-words b { font-size: 14.5px; }
+.wob-item-words small { color: var(--color-text-muted); font-size: 12px; }
+.wob-item-n { font-size: 12.5px; font-weight: 700; color: var(--color-text-muted); white-space: nowrap; }
+.wob-item-tick { display: grid; place-items: center; width: 18px; flex: none; color: var(--k); }
+.wob-item-tick svg { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .wob-menu { animation: none; } .wob-filter-btn, .wob-filter-caret { transition: none; } }
 /* The New WO chooser: what kind first. */
 .wob-new { max-width: 460px; }
 .wob-new h2 { margin: 0 0 4px; }
@@ -48,5 +63,13 @@
 .wob-kind-words { display: grid; gap: 2px; }
 .wob-kind-words b { font-size: 15px; }
 .wob-kind-words small { color: var(--color-text-muted); font-size: 13px; }
-@media (max-width: 760px) { .wob-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .wob-opt { min-height: 64px; padding: 12px; gap: 10px; } .wob-opt-icon { width: 38px; height: 38px; border-radius: 11px; } }
+/* A phone: "+ New WO" above, the filter the full width under it, its list as wide. */
+@media (max-width: 560px) {
+  .wob-bar { flex-wrap: wrap; }
+  .wob-new-btn { order: -1; margin-left: auto; }
+  .wob-filter { flex: 1 1 100%; }
+  .wob-filter-btn { width: 100%; }
+  .wob-filter-words { flex: 1; }
+  .wob-menu { width: auto; right: 0; }
+}
 @media print { .wob-bar { display: none; } }

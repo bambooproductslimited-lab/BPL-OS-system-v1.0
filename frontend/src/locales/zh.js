@@ -20025,4 +20025,5 @@ export default {
   "Design, posts and campaigns": "设计、帖子和活动",
   "Which work orders?": "查看哪些工单？",
   "1 open": "1 个未完成",
+  "Showing": "显示",
 };

@@ -15,8 +15,8 @@ import './AllWorkOrdersPage.css';
 // (components/WoBoards.jsx) picks what is below it: All, every kind in one
 // list (GET /api/tasks/all); or one kind's own board — the factory's and
 // Marketing's (WorkOrdersPage.jsx WorkshopOrders) or property management's
-// (MaintenanceOrders.jsx). The choice is ?type=… in the address and is
-// remembered for next time. A row of the All list opens its WO on its board.
+// (MaintenanceOrders.jsx). The choice is ?type=… in the address; without
+// one, all of them together. A row of the All list opens its WO on its board.
 const TYPE_NAME = { factory: msg('Factory'), property: msg('Property'), marketing: msg('Marketing') };
 const PAGE = 100;
 
@@ -36,13 +36,12 @@ export default function AllWorkOrdersPage() {
   const [params, setParams] = useSearchParams();
   // Kept here as well as in the address: the boards tidy their own
   // ?open=, ?new= … away once used, and the kind stays as it is.
-  const [type, setType] = useState(() => validType(params.get('type')) || (params.get('made') ? 'all' : validType(readPref('bos.woType', 'all')) || 'all'));
+  const [type, setType] = useState(() => validType(params.get('type')) || 'all');
   useEffect(() => {
     const t = validType(params.get('type')) || (params.get('made') ? 'all' : null);
     if (t && t !== type) setType(t);
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
   function pick(t) {
-    writePref('bos.woType', t);
     setType(t);
     if (t !== type || params.toString() !== 'type=' + t) setParams({ type: t });
   }
@@ -76,7 +75,7 @@ function AllList() {
   // can see, of every kind, so the new one is in the list; it is marked.
   const [params, setParams] = useSearchParams();
   const [made, setMade] = useState(() => params.get('made') || '');
-  const [scope, setScope] = useState(() => (made || readPref('bos.allWoScope', 'mine') === 'all' ? 'all' : 'mine'));
+  const [scope, setScope] = useState(() => (made || readPref('bos.allWoScope', 'all') === 'all' ? 'all' : 'mine'));
   useEffect(() => {
     const ref = params.get('made');
     if (!ref) return;

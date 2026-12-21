@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import NavIcon from '../layout/navIcons';
 import { useAuth } from '../auth/AuthContext';
 import { tr, msg } from '../lib/i18n.jsx';
-import { WO_TYPES, WO_TYPE_KEYS } from '../lib/workOrders.js';
+import { WO_TYPES } from '../lib/workOrders.js';
 import './WoBoards.css';
 
 // Work orders is one page (pages/AllWorkOrdersPage.jsx, /work-orders) with
@@ -48,15 +48,20 @@ function NewWoDialog({ kinds, onPick, onClose }) {
   );
 }
 
-// The switch: a big button per kind, with how many are open, and the one
-// "+ New WO". type is the kind on screen; counts, open WOs per kind (null
-// while they load).
+// The filter: one button saying what is shown (All, at first: every kind
+// together); pressed, it opens the list of kinds to pick from, each with
+// how many are open. Beside it the one "+ New WO". type is the kind on
+// screen; counts, open WOs per kind (null while they load).
 export default function WoBoards({ type, counts, onPick }) {
   const navigate = useNavigate();
   const { can } = useAuth();
   const [choosing, setChoosing] = useState(false);
   const closeChooser = useCallback(() => setChoosing(false), []);
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  const btn = useRef(null);
   const kinds = KINDS.filter((k) => !k.manage || can('task.manage'));
+  const now = WO_TYPES.find((t) => t.key === type) || WO_TYPES[0];
   // Started from the All list: the board sends you back there afterwards.
   function go(k) {
     setChoosing(false);
@@ -64,40 +69,53 @@ export default function WoBoards({ type, counts, onPick }) {
   }
   // Only one kind open to you (staff ask Property for a job): no question to ask.
   function start() { if (kinds.length === 1) go(kinds[0]); else setChoosing(true); }
-  function onKey(e) {
-    // Arrow keys move between the buttons, as in any group of choices.
-    const at = WO_TYPE_KEYS.indexOf(type);
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+  function countOf(key) { const n = counts ? counts[key] || 0 : null; return n === null ? '' : n === 1 ? tr('1 open') : tr('{n} open', { n }); }
+  function choose(key) { setOpen(false); onPick(key); if (btn.current) btn.current.focus(); }
+  // Open: the one shown has the focus; a click outside or Escape closes it.
+  useEffect(() => {
+    if (!open) return undefined;
+    const on = box.current && box.current.querySelector('.wob-item[aria-selected="true"]');
+    if (on) on.focus();
+    function away(e) { if (box.current && !box.current.contains(e.target)) setOpen(false); }
+    function esc(e) { if (e.key === 'Escape') { setOpen(false); if (btn.current) btn.current.focus(); } }
+    document.addEventListener('mousedown', away);
+    document.addEventListener('touchstart', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('touchstart', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  // Up and down move through the list.
+  function onListKey(e) {
+    const items = Array.from(box.current.querySelectorAll('.wob-item'));
+    const at = items.indexOf(document.activeElement);
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    const next = WO_TYPE_KEYS[(at + step + WO_TYPE_KEYS.length) % WO_TYPE_KEYS.length];
-    onPick(next);
-    const el = e.currentTarget.querySelector('[data-type="' + next + '"]');
-    if (el) el.focus();
+    items[(at + step + items.length) % items.length].focus();
   }
   return (
     <div className="wob-bar">
-      <div className="wob-head">
-        <span className="wob-ask">{tr('Which work orders?')}</span>
-        <button type="button" className="btn btn-primary wob-new-btn" onClick={start}>{kinds.length === 1 && !kinds[0].manage ? tr('+ Ask for a job') : tr('+ New WO')}</button>
+      <div className="wob-filter" ref={box}>
+        <button type="button" ref={btn} className={'wob-filter-btn is-' + now.key + (open ? ' is-open' : '')} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}
+          onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}>
+          <span className="wob-filter-icon"><NavIcon name={now.icon} /></span>
+          <span className="wob-filter-words"><small>{tr('Showing')}</small><b>{type === 'all' ? tr('All work orders') : tr(now.label)}</b></span>
+          {counts && <span className="wob-filter-n">{counts[now.key] || 0}</span>}
+          <svg className="wob-filter-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+        {open && (
+          <div className="wob-menu" role="listbox" aria-label={tr('Which work orders?')} onKeyDown={onListKey}>
+            {WO_TYPES.map((t) => (
+              <button key={t.key} type="button" role="option" aria-selected={type === t.key} className={'wob-item is-' + t.key + (type === t.key ? ' is-on' : '')} onClick={() => choose(t.key)}>
+                <span className="wob-item-icon"><NavIcon name={t.icon} /></span>
+                <span className="wob-item-words"><b>{tr(t.label)}</b><small>{tr(t.hint)}</small></span>
+                <span className="wob-item-n">{countOf(t.key)}</span>
+                <span className="wob-item-tick" aria-hidden="true">{type === t.key && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      <div className="wob-pick" role="radiogroup" aria-label={tr('Which work orders?')} onKeyDown={onKey}>
-        {WO_TYPES.map((t) => {
-          const on = type === t.key;
-          const n = counts ? counts[t.key] || 0 : null;
-          return (
-            <button key={t.key} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} data-type={t.key}
-              className={'wob-opt is-' + t.key + (on ? ' is-on' : '')} onClick={() => onPick(t.key)}>
-              <span className="wob-opt-icon"><NavIcon name={t.icon} /></span>
-              <span className="wob-opt-words">
-                <b>{tr(t.label)}</b>
-                <small>{n === null ? tr(t.hint) : n === 1 ? tr('1 open') : tr('{n} open', { n })}</small>
-              </span>
-              {on && <span className="wob-opt-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>}
-            </button>
-          );
-        })}
-      </div>
+      <button type="button" className="btn btn-primary wob-new-btn" onClick={start}>{kinds.length === 1 && !kinds[0].manage ? tr('+ Ask for a job') : tr('+ New WO')}</button>
       {choosing && <NewWoDialog kinds={kinds} onPick={go} onClose={closeChooser} />}
     </div>
   );
