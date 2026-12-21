@@ -73,7 +73,9 @@ function shape(r) {
 
 async function load(id, db) {
   if (!isUuid(id)) fail('notfound', 'That routine no longer exists.');
-  var r = (await (db || pool).query(SELECT_RT + 'WHERE r.id = $1', [id])).rows[0];
+  // Property Mgmt.'s routines share the table (migration 0255) but are
+  // its own (maintenanceWorkOrders.service.js), not handled here.
+  var r = (await (db || pool).query(SELECT_RT + "WHERE r.id = $1 AND r.board <> 'property'", [id])).rows[0];
   if (!r) fail('notfound', 'That routine no longer exists.');
   return r;
 }
@@ -277,7 +279,7 @@ async function remove(ctx, id) {
 // one. Returns how many were made.
 async function runDue(on) {
   var today = on || todayISO();
-  var due = (await pool.query(SELECT_RT + 'WHERE r.archived_at IS NULL AND r.next_on IS NOT NULL AND r.next_on <= $1::date ORDER BY r.next_on, r.ref',
+  var due = (await pool.query(SELECT_RT + "WHERE r.board <> 'property' AND r.archived_at IS NULL AND r.next_on IS NOT NULL AND r.next_on <= $1::date ORDER BY r.next_on, r.ref",
     [addDays(today, LEAD_DAYS)])).rows
     .filter(function (r) { return !r.open_task && r.next_day <= addDays(today, leadOf(r.every_days)); });
   var made = 0;
