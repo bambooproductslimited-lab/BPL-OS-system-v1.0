@@ -654,6 +654,7 @@ function WorkshopOrders({ board = 'bpl' }) {
     try {
       const created = await api.post('/tasks', { ...payload(form, options), status: form.status, board });
       setNewOpen(false);
+      if (fromAll.current) { fromAll.current = false; navigate('/work-orders?made=' + encodeURIComponent(created.number)); return; }
       setToast(projectNote(created.projectChanges) || tr('{no} issued.', { no: created.number }));
       await load();
       setDetail(created);
@@ -670,14 +671,22 @@ function WorkshopOrders({ board = 'bpl' }) {
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
   // /tasks?project=<id>&new=1 (a project's "+ Work order") opens a new WO
   // for that project, once the people to fill it in with have loaded.
-  const newFromUrl = useRef(params.get('new') === '1');
+  // The one "+ New WO" (components/WoBoards.jsx) asks the same way, also
+  // while this board is already open; &from=all: started from the All list,
+  // so saving or cancelling goes back there.
+  const wantNew = params.get('new') === '1';
+  const fromAll = useRef(false);
   useEffect(() => {
-    if (!newFromUrl.current || loading || !canManage || !employees.length) return;
-    newFromUrl.current = false;
+    if (!wantNew || loading || !canManage || !employees.length) return;
     const pid = params.get('project');
+    fromAll.current = params.get('from') === 'all';
     openNew(projects.find((p) => p.id === pid) || null);
     setParams(pid ? { project: pid } : {}, { replace: true });
-  }, [loading, employees, projects, canManage]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wantNew, loading, employees, projects, canManage]); // eslint-disable-line react-hooks/exhaustive-deps
+  function closeNew() {
+    setNewOpen(false);
+    if (fromAll.current) { fromAll.current = false; navigate('/work-orders'); }
+  }
   // edit: straight into its form (the Edit on a card).
   async function openDetail(t, edit) {
     setDetailError(null);
@@ -1232,7 +1241,7 @@ function WorkshopOrders({ board = 'bpl' }) {
       ]} />
 
       {newOpen && (
-        <div className="dialog-backdrop" onClick={() => setNewOpen(false)}>
+        <div className="dialog-backdrop" onClick={closeNew}>
           <form className="dialog wo-dialog" onClick={(e) => e.stopPropagation()} onSubmit={createWo}>
             <h2>{tr('New work order')}</h2>
             <p className="dk-muted wo-small">{tr('The same questions as the WO form. Only the description is needed; fill in what you know, and the rest can be added later.')}</p>
@@ -1240,7 +1249,7 @@ function WorkshopOrders({ board = 'bpl' }) {
             <p className="dk-muted wo-small">{tr('Everyone you add, and the project manager, gets a notification. The WO gets the next number.')}</p>
             {formError && <div className="error-banner">{formError}</div>}
             <div className="dialog-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setNewOpen(false)}>{tr('Cancel')}</button>
+              <button type="button" className="btn btn-secondary" onClick={closeNew}>{tr('Cancel')}</button>
               <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? tr('Saving…') : tr('Issue work order')}</button>
             </div>
           </form>

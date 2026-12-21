@@ -1,19 +1,20 @@
-import { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import NavIcon from '../layout/navIcons';
 import { useAuth } from '../auth/AuthContext';
 import { tr, msg } from '../lib/i18n.jsx';
 import './WoBoards.css';
 
 // The kinds of work order under the one BPL WO entry in the menu
-// (layout/navModel.js): all of them in one list (/work-orders), BPL's
-// factory WOs (/tasks), property management's (/maintenance) and
+// (layout/navModel.js): all of them in one list (/work-orders), the
+// factory's (/tasks), property management's (/maintenance) and
 // Marketing's (/marketing-wo). Each keeps its own address, so links in
 // notifications and on phones still open it; this switch, at the top of
-// each, moves between them.
+// each, moves between them. The tabs use the same names as the New WO
+// chooser and the All list's Type filter: Factory, Property, Marketing.
 const BOARDS = [
   { to: '/work-orders', label: msg('All'), icon: 'checklist' },
-  { to: '/tasks', label: msg('BPL'), icon: 'toolbox' },
+  { to: '/tasks', label: msg('Factory'), icon: 'toolbox' },
   { to: '/maintenance', label: msg('Property Mgmt.'), icon: 'gear' },
   { to: '/marketing-wo', label: msg('Marketing'), icon: 'megaphone' }
 ];
@@ -27,18 +28,22 @@ const KINDS = [
   { key: 'marketing', to: '/marketing-wo?new=1', label: msg('Marketing'), hint: msg('Design, posts, campaigns and customer follow-up.'), icon: 'megaphone', manage: true }
 ];
 
-export function NewWoDialog({ onClose }) {
-  const navigate = useNavigate();
-  const { can } = useAuth();
-  const kinds = KINDS.filter((k) => !k.manage || can('task.manage'));
+function NewWoDialog({ kinds, onPick, onClose }) {
+  const first = useRef(null);
+  useEffect(() => {
+    if (first.current) first.current.focus();
+    function onKey(e) { if (e.key === 'Escape') onClose(); }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <div className="dialog-backdrop" onClick={onClose}>
       <div className="dialog wob-new" role="dialog" aria-modal="true" aria-labelledby="wob-new-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="wob-new-title">{tr('New work order')}</h2>
         <p className="wob-new-ask">{tr('What kind of work order is it?')}</p>
         <div className="wob-new-kinds">
-          {kinds.map((k) => (
-            <button key={k.key} type="button" className={'wob-kind is-' + k.key} onClick={() => { onClose(); navigate(k.to); }}>
+          {kinds.map((k, i) => (
+            <button key={k.key} ref={i === 0 ? first : null} type="button" className={'wob-kind is-' + k.key} onClick={() => onPick(k)}>
               <span className="wob-kind-icon"><NavIcon name={k.icon} /></span>
               <span className="wob-kind-words"><b>{tr(k.label)}</b><small>{tr(k.hint)}</small></span>
             </button>
@@ -51,7 +56,19 @@ export function NewWoDialog({ onClose }) {
 }
 
 export default function WoBoards() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { can } = useAuth();
   const [choosing, setChoosing] = useState(false);
+  const closeChooser = useCallback(() => setChoosing(false), []);
+  const kinds = KINDS.filter((k) => !k.manage || can('task.manage'));
+  // Started from the All list: the board sends you back there afterwards.
+  function go(k) {
+    setChoosing(false);
+    navigate(k.to + (pathname === '/work-orders' ? '&from=all' : ''));
+  }
+  // Only one kind open to you (staff ask Property for a job): no question to ask.
+  function start() { if (kinds.length === 1) go(kinds[0]); else setChoosing(true); }
   return (
     <div className="wob-bar">
       <nav className="wob-tabs" aria-label={tr('Work orders')}>
@@ -62,8 +79,8 @@ export default function WoBoards() {
           </NavLink>
         ))}
       </nav>
-      <button type="button" className="btn btn-primary wob-new-btn" onClick={() => setChoosing(true)}>{tr('+ New WO')}</button>
-      {choosing && <NewWoDialog onClose={() => setChoosing(false)} />}
+      <button type="button" className="btn btn-primary wob-new-btn" onClick={start}>{kinds.length === 1 && !kinds[0].manage ? tr('+ Ask for a job') : tr('+ New WO')}</button>
+      {choosing && <NewWoDialog kinds={kinds} onPick={go} onClose={closeChooser} />}
     </div>
   );
 }

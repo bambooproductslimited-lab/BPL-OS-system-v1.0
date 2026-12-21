@@ -18149,6 +18149,7 @@ export default {
   "Design, posts, campaigns and customer follow-up.": "设计、帖子、推广活动和客户跟进。",
   "What kind of work order is it?": "这是哪一类工单？",
   "+ New WO": "+ 新工单",
+  "{ref} added.": "{ref} 已添加。",
   "All work orders": "全部工单",
   "All types": "全部类型",
   "Open and finished": "进行中和已完成",

@@ -1,4 +1,5 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import Photo, { useBlobUrl } from '../components/Photo';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
@@ -719,15 +720,25 @@ export default function MaintenanceOrders({ myId }) {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState(() => readPref('bos.mwTab', 'dash'));
   const [openId, setOpenId] = useState(() => new URLSearchParams(window.location.search).get('job') || null);
-  // { job? } — and /maintenance?new=1 (the one "+ New WO", components/WoBoards.jsx) opens a new one.
-  const [form, setForm] = useState(() => {
-    const p = new URLSearchParams(window.location.search);
-    if (p.get('new') !== '1') return null;
-    p.delete('new');
-    const rest = p.toString();
-    window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? '?' + rest : ''));
-    return {};
-  });
+  const [form, setForm] = useState(null); // { job? }
+  // /maintenance?new=1 (the one "+ New WO", components/WoBoards.jsx) opens a
+  // new one, also while this page is already open; &from=all: started from
+  // the All list, so saving or cancelling goes back there.
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const fromAll = useRef(false);
+  useEffect(() => {
+    if (params.get('new') !== '1') return;
+    fromAll.current = params.get('from') === 'all';
+    setForm({});
+    const rest = new URLSearchParams(params);
+    rest.delete('new'); rest.delete('from');
+    setParams(rest, { replace: true });
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  function closeForm() {
+    setForm(null);
+    if (fromAll.current) { fromAll.current = false; navigate('/work-orders'); }
+  }
   const [routineForm, setRoutineForm] = useState(null); // { routine? }
   const [routineDoing, setRoutineDoing] = useState(null); // a routine being marked done (with its photo)
   const [importing, setImporting] = useState(false);
@@ -758,7 +769,11 @@ export default function MaintenanceOrders({ myId }) {
   const moveJob = (job, body) => { setOpenDo(null); return act(() => api.post('/maint-work-orders/' + job.id + '/status', body), tr('{ref} is now {status}.', { ref: job.ref, status: statusName(body.status).toLowerCase() })).catch(() => {}); };
   const saveJob = (body) => act(() => (form.job ? api.patch('/maint-work-orders/' + form.job.id, body) : api.post('/maint-work-orders', body)),
     form.job ? tr('{ref} saved.', { ref: form.job.ref }) : data.can.manage ? tr('Job added.') : tr('Your request is in: the maintenance team has been told.'))
-    .then((o) => { setForm(null); if (o && o.id) setOpenId(o.id); }).catch(() => {});
+    .then((o) => {
+      setForm(null);
+      if (fromAll.current) { fromAll.current = false; navigate('/work-orders?made=' + encodeURIComponent((o && o.ref) || '')); return; }
+      if (o && o.id) setOpenId(o.id);
+    }).catch(() => {});
   const deleteJob = (job) => act(() => api.del('/maint-work-orders/' + job.id), tr('{ref} deleted.', { ref: job.ref })).then(() => setOpenId(null)).catch(() => {});
   const audit = (job, on) => act(() => api.post('/maint-work-orders/' + job.id + '/audit', { audited: on })).catch(() => {});
   const saveRoutine = (body) => act(() => (routineForm.routine ? api.patch('/maint-work-orders/routines/' + routineForm.routine.id, body) : api.post('/maint-work-orders/routines', body)), tr('Routine job saved.'))
@@ -1218,7 +1233,7 @@ export default function MaintenanceOrders({ myId }) {
       {presenting && <MaintenancePresent orders={orders} routines={data.routines} today={today} scopeName={can.seeAll ? tr('All places') : tr('My jobs')}
         onClose={() => setPresenting(false)} onOpen={(o) => setOpenId(o.id)} paused={!!job || !!form || !!routineForm || importing} />}
       {job && <JobPanel key={job.id + job.status} job={job} can={can} myId={myId} busy={busy} startWith={openDo} onAct={moveJob} onDelete={deleteJob} onEdit={(j) => { setOpenId(null); setOpenDo(null); setForm({ job: j }); }} onClose={() => { setOpenId(null); setOpenDo(null); }} />}
-      {form && <JobForm job={form.job} can={can} myId={myId} employees={employees} places={places} busy={busy} onSave={saveJob} onClose={() => setForm(null)} />}
+      {form && <JobForm job={form.job} can={can} myId={myId} employees={employees} places={places} busy={busy} onSave={saveJob} onClose={closeForm} />}
       {routineForm && <RoutineForm routine={routineForm.routine} employees={employees} places={places} busy={busy} onSave={saveRoutine} onClose={() => setRoutineForm(null)} />}
       {routineDoing && <RoutineDoneDialog routine={routineDoing} busy={busy} onDone={(body) => routineDone(routineDoing, body).catch(() => {})} onClose={() => setRoutineDoing(null)} />}
       {importing && <ImportSheet employees={employees} onClose={() => setImporting(false)} onDone={(r) => { setImporting(false); load(); say(tr('Imported: {a} jobs added, {u} brought up to date, {r} routines added.', { a: r.orders.added, u: r.orders.updated, r: r.routines.added })); }} />}

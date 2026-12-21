@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import WoBoards from '../components/WoBoards';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
@@ -30,8 +30,23 @@ function linkOf(x) {
 
 export default function AllWorkOrdersPage() {
   const navigate = useNavigate();
-  const [scope, setScope] = useState(() => (readPref('bos.allWoScope', 'mine') === 'all' ? 'all' : 'mine'));
-  const [type, setType] = useState(() => readPref('bos.allWoType', ''));
+  // ?made=<ref>: back from a board's New WO form, started here. Everything I
+  // can see, of every type, so the new one is in the list; it is marked.
+  const [params, setParams] = useSearchParams();
+  const [made, setMade] = useState(() => params.get('made') || '');
+  const [scope, setScope] = useState(() => (made || readPref('bos.allWoScope', 'mine') === 'all' ? 'all' : 'mine'));
+  const [type, setType] = useState(() => (made ? '' : readPref('bos.allWoType', '')));
+  useEffect(() => {
+    const ref = params.get('made');
+    if (!ref) return;
+    setMade(ref); setScope('all'); setType(''); setShow('open'); setQ('');
+    setParams({}, { replace: true });
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!made) return undefined;
+    const t = setTimeout(() => setMade(''), 8000);
+    return () => clearTimeout(t);
+  }, [made]);
   const [show, setShow] = useState('open');
   const [q, setQ] = useState('');
   const [data, setData] = useState(null);
@@ -85,6 +100,7 @@ export default function AllWorkOrdersPage() {
           </div>
         </div>
 
+        {made && <div className="awo-made" role="status">✅ {tr('{ref} added.', { ref: made })}</div>}
         {error && <div className="alert alert-error">{error}</div>}
         {!data && !error && <p className="awo-muted">{tr('Loading…')}</p>}
         {data && !rows.length && <p className="awo-empty">{tr('No work orders here.')}</p>}
@@ -100,7 +116,7 @@ export default function AllWorkOrdersPage() {
               </thead>
               <tbody>
                 {rows.slice(0, shown).map((x) => (
-                  <tr key={x.kind + x.id} className={x.overdue ? 'is-late' : ''} tabIndex={0} onClick={() => navigate(linkOf(x))} onKeyDown={(e) => { if (e.key === 'Enter') navigate(linkOf(x)); }}>
+                  <tr key={x.kind + x.id} className={(x.overdue ? 'is-late' : '') + (made && x.ref === made ? ' is-new' : '')} tabIndex={0} onClick={() => navigate(linkOf(x))} onKeyDown={(e) => { if (e.key === 'Enter') navigate(linkOf(x)); }}>
                     <td className="awo-ref">{x.ref}</td>
                     <td><span className={'awo-type is-' + x.kind}>{tr(TYPE_NAME[x.kind])}</span></td>
                     <td className="awo-what"><span>{x.title}</span>{x.forWhom && <small>{x.forWhom}</small>}</td>
