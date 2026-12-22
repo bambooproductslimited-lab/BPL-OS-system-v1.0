@@ -213,16 +213,16 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
       {rawPaper}
     </div>
   );
-  // A Bluetooth printer through a printing app on an iPhone or iPad (such
+  // A printer on the network or Bluetooth through a printing app on an iPhone or iPad (such
   // as PrintGo), handed each receipt as a picture through Share.
   const canShare = shareSupported();
   const shareWay = (
     <div key="share" className={'prp-way' + (printer && printer.kind === 'share' ? ' is-on' : '')}>
       <span className="prp-way-ico" aria-hidden="true">📤</span>
       <div className="prp-way-txt">
-        <strong>{tr('A printing app, such as PrintGo')}{ios && <em className="prp-best is-bt">{tr('Bluetooth')}</em>}</strong>
+        <strong>{tr('A printing app, such as PrintGo')}{ios && <em className="prp-best is-bt">{tr('Network or Bluetooth')}</em>}</strong>
         <small>{canShare
-          ? tr('For a Bluetooth receipt printer set up in PrintGo (or another printing app): each receipt opens the Share sheet as a picture; tap PrintGo and it prints. Connect the printer in PrintGo first.')
+          ? tr('For a receipt printer on the network or on Bluetooth, set up in PrintGo (or another printing app): each receipt opens the Share sheet as a picture; tap PrintGo and it prints. Connect the printer in PrintGo first.')
           : tr('This device cannot share a picture with another app: use Safari on the iPhone or iPad.')}</small>
       </div>
       <div className="prp-way-acts">
