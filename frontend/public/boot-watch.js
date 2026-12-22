@@ -22,8 +22,8 @@
     var btn = document.getElementById('bw-btn');
     if (btn) { btn.disabled = true; btn.textContent = zh() ? '正在重新加载…' : 'Reloading…'; }
     var jobs = [];
-    try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) { /* none */ }
-    try { if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) { /* none */ }
+    try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (_e) { /* none */ }
+    try { if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (_e) { /* none */ }
     var go = function () { location.replace(location.pathname + '?fresh=' + Date.now()); };
     Promise.all(jobs).then(go, go);
     setTimeout(go, 4000);
