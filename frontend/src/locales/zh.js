@@ -20046,4 +20046,5 @@ export default {
   "Charge taxes (VAT and levies)": "收取税费(增值税及附加费)",
   "On: the taxes below are on every bill and receipt.": "开启:下列税费会计入每张账单和小票。",
   "Off: no tax on any bill or receipt. The taxes below are kept for when it is back on.": "关闭:任何账单和小票都不收税。下列税费会保留,重新开启时使用。",
+  "Every sale and refund, by day": "每天的所有销售和退款",
 };

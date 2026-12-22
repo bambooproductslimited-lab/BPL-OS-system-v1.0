@@ -2550,6 +2550,14 @@ export default function RestaurantPosPage() {
               <strong>{tabs.length}</strong>
             </span>
           </button>
+          {/* Every sale and refund, day by day (Till settings → Sales). */}
+          <button type="button" className="pos-stat is-txns" onClick={() => setSettingsOpen('sales')} title={tr('Every sale and refund, by day')}>
+            <span className="pos-stat-ico" aria-hidden="true"><Icon name="receipt" /></span>
+            <span className="pos-stat-text">
+              <small>{tr('Transactions')}</small>
+              <strong>{tr('By day')}</strong>
+            </span>
+          </button>
         </div>
         <div className="pos-top-tools">
           {/* What is used now and then waits behind More (till/MoreMenu.jsx). */}
