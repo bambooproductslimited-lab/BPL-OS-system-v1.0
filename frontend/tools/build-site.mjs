@@ -46,7 +46,7 @@ const SITES = {
   pos: {
     name: BRAND.name + ' POS', shortName: 'POS Till',
     description: 'Restaurant till for ' + BRAND.full + ': the menu, tables, payments and the kitchen.',
-    files: ICONS.concat(['pos-sw.js']),
+    files: ICONS.concat(['pos-sw.js', 'boot-watch.js']),
     env: { VITE_KDS_URL: process.env.KDS_URL || at('kds'), VITE_DELIVERY_URL: process.env.DELIVERY_URL || at('delivery') },
     map: true, // sending a delivery out may need its pin dropped
     hub: true,
@@ -55,7 +55,7 @@ const SITES = {
   kds: {
     name: BRAND.name + ' Kitchen', shortName: 'Kitchen',
     description: 'Kitchen screen: the tickets from the till, station by station.',
-    files: ICONS.concat(['kds-sw.js']),
+    files: ICONS.concat(['kds-sw.js', 'boot-watch.js']),
     // Which restaurant's kitchen it opens (no code or PIN: restaurantPos.service.js openKds).
     env: { VITE_KDS_COMPANY: BRAND.company }, hub: true
   },

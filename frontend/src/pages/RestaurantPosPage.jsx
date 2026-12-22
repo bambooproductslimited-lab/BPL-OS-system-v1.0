@@ -893,7 +893,7 @@ export default function RestaurantPosPage() {
   function restoreDraft() {
     const d = draftLoad(coRef.current);
     if (!d || !d.cart || !d.cart.length || Date.now() - d.at > 12 * 3600000) return;
-    setCart(d.cart); setFulfillment(d.fulfillment || 'dine_in'); setSelectedTable(d.selectedTable || null); setSelectedWaiter(d.selectedWaiter || null);
+    setCart(d.cart); setFulfillment(d.fulfillment || 'dine_in'); setSelectedTable(d.selectedTable && d.selectedTable.name != null ? d.selectedTable : d.selectedTable ? { ...d.selectedTable, name: '' } : null); setSelectedWaiter(d.selectedWaiter || null);
     setSelectedGuest(d.selectedGuest || null); setDelivery(d.delivery || { name: '', phone: '', address: '' }); setKitchenNote(d.kitchenNote || '');
     setCurrentTab(d.currentTab || null); setSentLines(d.sentLines || []);
     setToast(tr('The order you were taking is back on the till.'));
@@ -1422,7 +1422,7 @@ export default function RestaurantPosPage() {
     const kioskTab = currentTab && tabs.some((t) => t.id === currentTab.id && t.fromKiosk);
     if (kioskTab) return true;
     // Typed tables (Till settings): the table's name typed, e.g. T 7.
-    if (fulfillment === 'dine_in' && tillSettings.typedTables && !(selectedTable && selectedTable.name.trim())) {
+    if (fulfillment === 'dine_in' && tillSettings.typedTables && !(selectedTable && String(selectedTable.name || '').trim())) {
       setToast(tr('Type the table or a name for this order, e.g. T 7 or Chai.'));
       const box = document.getElementById('pos-table-typed');
       if (box) box.focus();
@@ -1457,7 +1457,7 @@ export default function RestaurantPosPage() {
       fulfillment: fulfillment,
       tableId: fulfillment === 'dine_in' && selectedTable && selectedTable.id ? selectedTable.id : undefined,
       // A table typed on the till (no table of the floor plan): its name.
-      tableText: fulfillment === 'dine_in' && selectedTable && !selectedTable.id ? selectedTable.name.trim() : undefined,
+      tableText: fulfillment === 'dine_in' && selectedTable && !selectedTable.id ? String(selectedTable.name || '').trim() : undefined,
       waiterId: selectedWaiter && selectedWaiter.id ? selectedWaiter.id : undefined,
       // A waiter typed on the till (not picked): the name.
       waiterText: selectedWaiter && !selectedWaiter.id ? selectedWaiter.name.trim() : undefined,
@@ -1786,7 +1786,7 @@ export default function RestaurantPosPage() {
     setSentLines(lines);
     setFulfillment(t.fulfillment || 'dine_in');
     setDelivery({ name: t.customerName || '', phone: t.customerPhone || '', address: t.deliveryAddress || '' });
-    setSelectedTable(t.tableId ? tables.find((x) => x.id === t.tableId) || { id: t.tableId, name: t.tableName }
+    setSelectedTable(t.tableId ? tables.find((x) => x.id === t.tableId) || { id: t.tableId, name: t.tableName || '' }
       // An order of a typed table: its name is the table.
       : tillSettings.typedTables && (t.fulfillment || 'dine_in') === 'dine_in' && t.label ? { id: null, name: t.label } : null);
     setSelectedWaiter(t.waiterId ? { id: t.waiterId, name: t.waiterName } : t.waiterName ? { id: null, name: t.waiterName } : null);
@@ -2256,10 +2256,10 @@ export default function RestaurantPosPage() {
       </div>
       <div className={'pos-order-who is-' + fulfillment}>
         {fulfillment === 'dine_in' && tillSettings.typedTables && (
-          <label className={'pos-who-typed' + (selectedTable && selectedTable.name.trim() ? ' is-set' : ' is-needed')}>
+          <label className={'pos-who-typed' + (selectedTable && String(selectedTable.name || '').trim() ? ' is-set' : ' is-needed')}>
             <WhoGlyph name="table" /><small>{tr('Table or name')}</small>
             <input id="pos-table-typed" type="text" inputMode="text" autoCapitalize="words" autoComplete="off" maxLength={40} placeholder={tr('e.g. T 7, Chai')}
-              value={selectedTable ? selectedTable.name : ''}
+              value={selectedTable ? selectedTable.name || '' : ''}
               onChange={(e) => setSelectedTable(e.target.value ? { id: null, name: e.target.value } : null)} />
           </label>
         )}
