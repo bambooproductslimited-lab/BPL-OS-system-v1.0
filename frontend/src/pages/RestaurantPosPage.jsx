@@ -1443,7 +1443,9 @@ export default function RestaurantPosPage() {
       tableId: fulfillment === 'dine_in' && selectedTable && selectedTable.id ? selectedTable.id : undefined,
       // A table typed on the till (no table of the floor plan): its name.
       tableText: fulfillment === 'dine_in' && selectedTable && !selectedTable.id ? selectedTable.name.trim() : undefined,
-      waiterId: selectedWaiter ? selectedWaiter.id : undefined,
+      waiterId: selectedWaiter && selectedWaiter.id ? selectedWaiter.id : undefined,
+      // A waiter typed on the till (not picked): the name.
+      waiterText: selectedWaiter && !selectedWaiter.id ? selectedWaiter.name.trim() : undefined,
       guestId: selectedGuest ? selectedGuest.id : undefined
     };
     if (fulfillment === 'delivery') Object.assign(body, { customerName: delivery.name, customerPhone: delivery.phone, deliveryAddress: delivery.address });
@@ -1772,7 +1774,7 @@ export default function RestaurantPosPage() {
     setSelectedTable(t.tableId ? tables.find((x) => x.id === t.tableId) || { id: t.tableId, name: t.tableName }
       // An order of a typed table: its name is the table.
       : tillSettings.typedTables && (t.fulfillment || 'dine_in') === 'dine_in' && t.label ? { id: null, name: t.label } : null);
-    setSelectedWaiter(t.waiterId ? { id: t.waiterId, name: t.waiterName } : null);
+    setSelectedWaiter(t.waiterId ? { id: t.waiterId, name: t.waiterName } : t.waiterName ? { id: null, name: t.waiterName } : null);
     setSelectedGuest(t.guestId ? { id: t.guestId, name: t.guestName, phone: t.guestPhone || '' } : null);
     setCurrentTab({ id: t.id, label: t.label, name: tabName(t), createdAt: t.createdAt, kitchen: t.kitchen });
     const a = t.adjust || {};
@@ -3141,6 +3143,14 @@ export default function RestaurantPosPage() {
               ))}
               {!waiters.length && <div className="pos-empty">{tr('Nobody is clocked in. Staff clock in at the attendance kiosk to be picked as a waiter.')}</div>}
             </div>
+            {/* Or the name typed: a waiter who is not on the list. */}
+            <label className="pos-waiter-typed">
+              <small>{tr('Or type the waiter\'s name')}</small>
+              <input id="pos-waiter-typed" className="input" type="text" maxLength={60} autoComplete="off" placeholder={tr('e.g. Ama')}
+                value={selectedWaiter && !selectedWaiter.id ? selectedWaiter.name : ''}
+                onChange={(e) => setSelectedWaiter(e.target.value.trim() ? { id: null, name: e.target.value } : null)}
+                onKeyDown={(e) => { if (e.key === 'Enter') setWaiterPickerOpen(false); }} />
+            </label>
             <div className="dialog-actions">
               {selectedWaiter && <button type="button" className="btn btn-secondary" onClick={() => { setSelectedWaiter(null); setWaiterPickerOpen(false); }}>{tr('Clear')}</button>}
               <button type="button" className="btn btn-primary" onClick={() => setWaiterPickerOpen(false)}>{tr('Done')}</button>

@@ -603,3 +603,8 @@
 .pos-order-who .pos-who-typed.is-set { color: var(--color-text); border-style: solid; border-color: color-mix(in srgb, var(--pos-go-b) 55%, var(--pos-line)); background: color-mix(in srgb, var(--pos-go-b) 10%, var(--pos-ticket)); }
 .pos-order-who .pos-who-typed.is-set .pos-who-glyph { color: var(--pos-go-a); }
 .pos-order-who .pos-who-typed.is-needed { border-color: rgba(239, 68, 68, .55); }
+
+/* The waiter's name typed, under the list of who is clocked in. */
+.pos-waiter-typed { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.pos-waiter-typed small { color: var(--color-text-muted, #64748b); font-weight: 600; }
+.pos-waiter-typed .input { font-size: 18px; }

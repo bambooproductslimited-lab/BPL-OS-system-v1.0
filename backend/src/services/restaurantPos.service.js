@@ -522,13 +522,15 @@ async function resolveRefs(client, companyId, p) {
     if (!waiterRes.rows[0]) fail('invalid', 'That waiter is no longer available.');
     waiterId = waiterRes.rows[0].id;
   }
+  // A waiter typed on the till instead of picked: the name as typed.
+  var waiterText = !waiterId && typeof p.waiterText === 'string' ? p.waiterText.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
   var guestId = null;
   if (p.guestId) {
     var guestRes = await client.query('SELECT id FROM restaurant_guests WHERE id = $1 AND company_id = $2', [p.guestId, companyId]);
     if (!guestRes.rows[0]) fail('invalid', 'That guest is no longer available.');
     guestId = guestRes.rows[0].id;
   }
-  return { tableId: tableId, waiterId: waiterId, guestId: guestId, tableText: tableText };
+  return { tableId: tableId, waiterId: waiterId, guestId: guestId, tableText: tableText, waiterText: waiterText };
 }
 // The table's, waiter's and customer's names, for a kitchen ticket; to go
 // and a pickup are at the counter, and a delivery goes to its customer.
@@ -539,7 +541,7 @@ async function refNames(client, refs, type) {
   type = type || {};
   return {
     tableName: r.table_name || refs.tableText || (type.fulfillment === 'togo' ? 'To go' : type.fulfillment === 'pickup' ? 'Counter' : type.fulfillment === 'delivery' ? 'Delivery' : null),
-    waiterName: r.waiter_name || null, guestName: r.guest_name || type.customerName || null,
+    waiterName: r.waiter_name || refs.waiterText || null, guestName: r.guest_name || type.customerName || null,
     fulfillment: type.fulfillment || '', customerPhone: type.customerPhone || '', deliveryAddress: type.deliveryAddress || ''
   };
 }
@@ -665,7 +667,7 @@ async function chargeOrder(session, p, clientRef) {
     await money.needDrawer(client, session.posEmployeeId);
     // A sale rung up at the till: a waiter whatever its kind (eaten in, to go,
     // pickup or delivery) when the settings ask; paying an open order keeps its own.
-    if (tillSettings.requireWaiter && !p.waiterId && !p.tabId && !p.appOrder) fail('invalid', waiterAsk(p.fulfillment));
+    if (tillSettings.requireWaiter && !p.waiterId && !(p.waiterText && String(p.waiterText).trim()) && !p.tabId && !p.appOrder) fail('invalid', waiterAsk(p.fulfillment));
     var psMap = psRefs.length ? await paystack().claimFor(client, session.posCompanyId, psRefs) : null;
     var tab = null;
     if (p.tabId) {
@@ -740,14 +742,16 @@ async function chargeOrder(session, p, clientRef) {
     var orderRes = await client.query(
       'INSERT INTO restaurant_orders (company_id, order_no, cashier_id, subtotal, total, payment_method, table_id, waiter_id, guest_id, cash_tendered, ' +
       '  fulfillment, customer_name, customer_phone, delivery_address, client_ref, offline_at, created_at, discount_total, service_charge, tax_total, taxes, adjustments, receipt_token, guests, allergy, tip, ' +
-      '  channel, app, app_ref, app_commission, ticket_name) ' +
-      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,coalesce($17, now()),$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31) RETURNING *',
+      '  channel, app, app_ref, app_commission, ticket_name, waiter_text) ' +
+      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,coalesce($17, now()),$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32) RETURNING *',
       [session.posCompanyId, orderNo, session.posEmployeeId, subtotal, bill.total, plan.method, refs.tableId, refs.waiterId, refs.guestId, plan.cashTendered,
         type.fulfillment, type.customerName, type.customerPhone, type.deliveryAddress, clientRef, takenAt, at,
         cols.discountTotal, cols.serviceCharge, cols.taxTotal, JSON.stringify(cols.taxes), JSON.stringify(cols.adjustments), newReceiptToken(), guests, allergy ? JSON.stringify(allergy) : null, tip,
         channel, app ? app.key : null, app ? app.ref : '', app ? apps().commissionOf(app, bill.total) : 0,
         // The table as typed (no table of the restaurant's): or the open order's name, paid from a typed table.
-        refs.tableText || (tab && !refs.tableId && !tab.table_id && (type.fulfillment || 'dine_in') === 'dine_in' ? tab.label || '' : '')]
+        refs.tableText || (tab && !refs.tableId && !tab.table_id && (type.fulfillment || 'dine_in') === 'dine_in' ? tab.label || '' : ''),
+        // The waiter as typed, or the open order's typed waiter.
+        refs.waiterId ? '' : refs.waiterText || (tab && !tab.waiter_id ? tab.waiter_text || '' : '')]
     );
     var order = orderRes.rows[0];
     if (psRefs.length) await paystack().markUsed(client, psRefs, order.id);
@@ -934,7 +938,7 @@ async function personName(db, employeeId) {
 async function tabRows(companyId, where, args) {
   var res = await pool.query(
     'SELECT t.*, rt.name AS table_name, g.name AS guest_name, g.phone AS guest_phone, ' +
-    "  we.first_name || ' ' || we.last_name AS waiter_name, oe.first_name || ' ' || oe.last_name AS opened_by_name, " +
+    "  COALESCE(we.first_name || ' ' || we.last_name, NULLIF(t.waiter_text, '')) AS waiter_name, oe.first_name || ' ' || oe.last_name AS opened_by_name, " +
     // Paid on the self-order kiosk already (restaurantKiosk): the Paystack payment for the cashier to take.
     "  (SELECT json_build_object('ref', ps.reference, 'amount', ps.amount, 'channel', ps.channel) FROM restaurant_table_orders ko JOIN restaurant_paystack_payments ps ON ps.reference = ko.paystack_ref " +
     "     WHERE ko.tab_id = t.id AND ps.status = 'success' AND ps.used_by_order IS NULL LIMIT 1) AS kiosk_paid, " +
@@ -1050,12 +1054,12 @@ function waiterAsk(fulfillment) {
 }
 async function keepTab(session, p, clientRef, opts) {
   if (p.id && !p.kioskOrder && await fromKiosk(pool, p.id)) p = Object.assign({}, p, { kioskOrder: true });
-  if (session.access.settings.requireWaiter && !p.waiterId && !p.kioskOrder && !p.placed) {
+  if (session.access.settings.requireWaiter && !p.waiterId && !(p.waiterText && String(p.waiterText).trim()) && !p.kioskOrder && !p.placed) {
     // Taken at the till: a new order of any kind, or a table's (as always).
     // A website or kiosk order has nobody waiting on it.
     var isTable = p.tableId && (p.fulfillment || 'dine_in') === 'dine_in';
-    var hadWaiter = p.id ? (await pool.query('SELECT waiter_id FROM restaurant_open_tabs WHERE id = $1', [p.id])).rows[0] : null;
-    if ((isTable || !p.id) && !(hadWaiter && hadWaiter.waiter_id)) fail('invalid', waiterAsk(p.fulfillment));
+    var hadWaiter = p.id ? (await pool.query('SELECT waiter_id, waiter_text FROM restaurant_open_tabs WHERE id = $1', [p.id])).rows[0] : null;
+    if ((isTable || !p.id) && !(hadWaiter && (hadWaiter.waiter_id || hadWaiter.waiter_text))) fail('invalid', waiterAsk(p.fulfillment));
   }
   var company = session.posCompanyId;
   var refs = await resolveRefs(pool, company, p);
@@ -1096,17 +1100,17 @@ async function keepTab(session, p, clientRef, opts) {
     if (p.id) {
       var up = await client.query(
         'UPDATE restaurant_open_tabs SET label = $3, table_id = $4, waiter_id = $5, guest_id = $6, items = $7, fulfillment = $8, customer_name = $9, customer_phone = $10, delivery_address = $11, adjust = $12, ' +
-        '  guests = $13, allergy = $14, updated_at = now() WHERE id = $1 AND company_id = $2 RETURNING id',
+        '  guests = $13, allergy = $14, waiter_text = $15, updated_at = now() WHERE id = $1 AND company_id = $2 RETURNING id',
         [p.id, company, label, refs.tableId, refs.waiterId, refs.guestId, JSON.stringify(items), type.fulfillment || 'dine_in', type.customerName, type.customerPhone, type.deliveryAddress, JSON.stringify(bill.adjust),
-          guests, allergy ? JSON.stringify(allergy) : null]);
+          guests, allergy ? JSON.stringify(allergy) : null, refs.waiterText]);
       if (!up.rows[0]) fail('notfound', 'That open order has already been paid or removed.');
       id = up.rows[0].id;
     } else {
       id = (await client.query(
-        'INSERT INTO restaurant_open_tabs (company_id, label, table_id, waiter_id, guest_id, items, opened_by, fulfillment, customer_name, customer_phone, delivery_address, client_ref, adjust, guests, allergy) ' +
-        'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id',
+        'INSERT INTO restaurant_open_tabs (company_id, label, table_id, waiter_id, guest_id, items, opened_by, fulfillment, customer_name, customer_phone, delivery_address, client_ref, adjust, guests, allergy, waiter_text) ' +
+        'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id',
         [company, label, refs.tableId, refs.waiterId, refs.guestId, JSON.stringify(items), session.posEmployeeId, type.fulfillment || 'dine_in', type.customerName, type.customerPhone, type.deliveryAddress, clientRef, JSON.stringify(bill.adjust),
-          guests, allergy ? JSON.stringify(allergy) : null])).rows[0].id;
+          guests, allergy ? JSON.stringify(allergy) : null, refs.waiterText])).rows[0].id;
     }
     var names = await refNames(client, refs, type);
     var voided = [];
@@ -1205,7 +1209,7 @@ async function wholeOnly(client, tab) {
 }
 function r_tableName(n) { return n.tableName && ['To go', 'Counter', 'Delivery'].indexOf(n.tableName) < 0; }
 async function tabNames(client, tab) {
-  var n = await refNames(client, { tableId: tab.table_id, waiterId: tab.waiter_id, guestId: tab.guest_id }, { fulfillment: tab.fulfillment, customerName: tab.customer_name });
+  var n = await refNames(client, { tableId: tab.table_id, waiterId: tab.waiter_id, guestId: tab.guest_id, waiterText: tab.waiter_text || '' }, { fulfillment: tab.fulfillment, customerName: tab.customer_name });
   // At a table that has more than one order: the table and the order's own name.
   var name = tab.table_id && tab.label && r_tableName(n) ? n.tableName + ' · ' + tab.label : tab.label || n.tableName || n.guestName || '';
   return Object.assign(n, { label: name });
@@ -1391,7 +1395,7 @@ async function sendReceipt(token, orderId, p, ip) {
 async function publicReceipt(tok) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(String(tok || ''))) fail('notfound', 'This receipt link is not right.');
   var o = (await pool.query(
-    "SELECT o.*, c.name AS company_name, c.code AS company_code, COALESCE(t.name, NULLIF(o.ticket_name, '')) AS table_name, we.first_name AS waiter_first, ce.first_name AS cashier_first " +
+    "SELECT o.*, c.name AS company_name, c.code AS company_code, COALESCE(t.name, NULLIF(o.ticket_name, '')) AS table_name, COALESCE(we.first_name, NULLIF(o.waiter_text, '')) AS waiter_first, ce.first_name AS cashier_first " +
     'FROM restaurant_orders o JOIN companies c ON c.id = o.company_id LEFT JOIN restaurant_tables t ON t.id = o.table_id ' +
     'LEFT JOIN employees we ON we.id = o.waiter_id LEFT JOIN employees ce ON ce.id = o.cashier_id WHERE o.receipt_token = $1', [tok])).rows[0];
   if (!o) fail('notfound', 'This receipt link is not right, or the sale is no longer there.');
@@ -1467,7 +1471,7 @@ async function receiptForSession(token, id) {
   var session = await access.need(token, 'charge');
   await money.needDrawer(pool, session.posEmployeeId);
   var o = (await pool.query(
-    "SELECT o.*, COALESCE(t.name, NULLIF(o.ticket_name, '')) AS table_name, g.name AS guest_name, we.first_name || ' ' || we.last_name AS waiter_name, ce.first_name || ' ' || ce.last_name AS cashier_name " +
+    "SELECT o.*, COALESCE(t.name, NULLIF(o.ticket_name, '')) AS table_name, g.name AS guest_name, COALESCE(we.first_name || ' ' || we.last_name, NULLIF(o.waiter_text, '')) AS waiter_name, ce.first_name || ' ' || ce.last_name AS cashier_name " +
     'FROM restaurant_orders o LEFT JOIN restaurant_tables t ON t.id = o.table_id LEFT JOIN restaurant_guests g ON g.id = o.guest_id ' +
     'LEFT JOIN employees we ON we.id = o.waiter_id LEFT JOIN employees ce ON ce.id = o.cashier_id WHERE o.id = $1 AND o.company_id = $2', [id, session.posCompanyId])).rows[0];
   if (!o) fail('notfound', 'Order not found.');
@@ -1527,7 +1531,7 @@ async function listOrders(ctx, companyId, opts) {
     orders: res.rows.map(function (r) {
       return {
         id: r.id, companyId: r.company_id, orderNo: r.order_no, cashierName: r.first_name + ' ' + r.last_name,
-        tableName: r.table_name, waiterName: r.waiter_first_name ? r.waiter_first_name + ' ' + r.waiter_last_name : null, guestName: r.guest_name,
+        tableName: r.table_name, waiterName: r.waiter_first_name ? r.waiter_first_name + ' ' + r.waiter_last_name : r.waiter_text || null, guestName: r.guest_name,
         subtotal: Number(r.subtotal), total: Number(r.total), refunded: Number(r.refunded_total), paymentMethod: r.payment_method, paymentLabel: r.payment_label || null, status: r.status, createdAt: r.created_at,
         iouPaidAt: r.iou_paid_at || null
       };

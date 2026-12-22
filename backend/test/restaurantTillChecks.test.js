@@ -304,3 +304,23 @@ test('a table typed on the till: the restaurant\'s own table of that name, else 
   assert.equal((await pool.query('SELECT ticket_name FROM restaurant_orders WHERE id = $1', [paid.id])).rows[0].ticket_name, 'T 9');
   await settings({ typedTables: false });
 });
+
+test('a waiter typed on the till: counts as the waiter, kept with the order, the kitchen ticket and the receipt', async function () {
+  await settings({ requireWaiter: true });
+  // Neither picked nor typed: still asked for.
+  await assert.rejects(pos.createOrder(tok.ama, { tableId: t1, fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 1 }], payments: cash(20) }), /waiter/);
+  var sale = await pos.createOrder(tok.ama, { tableId: t1, waiterText: '  Zqx  Kofi ', fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 1 }], payments: cash(20) });
+  var row = (await pool.query('SELECT waiter_id, waiter_text FROM restaurant_orders WHERE id = $1', [sale.id])).rows[0];
+  assert.deepEqual([row.waiter_id, row.waiter_text], [null, 'Zqx Kofi']);
+  assert.equal((await pos.receiptForSession(tok.ama, sale.id)).waiterName, 'Zqx Kofi');
+  // An open order: the kitchen ticket names the typed waiter; reopened and paid, it is kept.
+  var tab = await pos.saveTab(tok.yaw, { tableId: t1, waiterText: 'Zqx Esi', fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 1 }] });
+  assert.equal((await pool.query('SELECT waiter_name FROM restaurant_kitchen_tickets WHERE tab_id = $1', [tab.id])).rows[0].waiter_name, 'Zqx Esi');
+  var open = (await pos.listTabs(tok.ama)).find(function (t) { return t.id === tab.id; });
+  assert.equal(open.waiterName, 'Zqx Esi');
+  var paid = await pos.createOrder(tok.ama, { tabId: tab.id, tableId: t1, waiterText: 'Zqx Esi', fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 1 }], payments: cash(20) });
+  assert.equal((await pool.query('SELECT waiter_text FROM restaurant_orders WHERE id = $1', [paid.id])).rows[0].waiter_text, 'Zqx Esi');
+  await settings({ requireWaiter: false });
+  // Not required: no waiter at all is fine.
+  await pos.createOrder(tok.ama, { tableId: t1, fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 1 }], payments: cash(20) });
+});

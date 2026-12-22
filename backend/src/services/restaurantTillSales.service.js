@@ -175,7 +175,7 @@ async function rowsOf(page) {
   var sales = new Map(), refunds = new Map(), items = new Map(), refundItems = new Map();
   if (saleIds.length) {
     (await pool.query(
-      "SELECT o.*, g.name AS guest_name, t.name AS table_name, c.first_name || ' ' || c.last_name AS cashier_name, w.first_name || ' ' || w.last_name AS waiter_name " +
+      "SELECT o.*, g.name AS guest_name, COALESCE(t.name, NULLIF(o.ticket_name, '')) AS table_name, c.first_name || ' ' || c.last_name AS cashier_name, COALESCE(w.first_name || ' ' || w.last_name, NULLIF(o.waiter_text, '')) AS waiter_name " +
       'FROM restaurant_orders o LEFT JOIN restaurant_guests g ON g.id = o.guest_id LEFT JOIN restaurant_tables t ON t.id = o.table_id ' +
       'LEFT JOIN employees c ON c.id = o.cashier_id LEFT JOIN employees w ON w.id = o.waiter_id WHERE o.id = ANY($1::uuid[])', [saleIds])).rows
       .forEach(function (o) { sales.set(o.id, o); });

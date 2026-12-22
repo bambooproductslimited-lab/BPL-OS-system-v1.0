@@ -503,7 +503,7 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
                   <small className="dk-muted">{tr('The cashier can switch any order to dine in, to go, pickup or delivery.')}</small>
                 </div>
                 <button type="button" role="switch" aria-checked={draft.requireWaiter} className="ts-toggle-row" onClick={() => set(['requireWaiter'], !draft.requireWaiter)}>
-                  <span><strong>{tr('Every order needs its waiter')}</strong><small>{tr('An order (at a table, to go, pickup or delivery) cannot be sent to the kitchen or charged without picking a waiter who is clocked in.')}</small></span>
+                  <span><strong>{tr('Every order needs its waiter')}</strong><small>{(draft.requireWaiter ? tr('On: an order cannot be sent to the kitchen or charged without a waiter, picked or typed.') : tr('Off: the waiter is optional. Pick one who is clocked in, or type the name.'))}</small></span>
                   <span className={'ts-switch' + (draft.requireWaiter ? ' is-on' : '')} aria-hidden="true"><i /></span>
                 </button>
                 <button type="button" role="switch" aria-checked={!!draft.typedTables} className="ts-toggle-row" onClick={() => set(['typedTables'], !draft.typedTables)}>
