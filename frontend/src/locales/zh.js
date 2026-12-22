@@ -20069,4 +20069,10 @@ export default {
   "Save the ticket, or charge it": "保存单据，或结账",
   "Save ticket": "保存单据",
   "Save the ticket?": "保存单据？",
+  "Type the table or a name for this order, e.g. T 7 or Chai.": "请输入此订单的桌号或名称，例如 T 7 或 Chai。",
+  "Table or name": "桌号或名称",
+  "e.g. T 7, Chai": "例如 T 7、Chai",
+  "Type the table or name": "输入桌号或名称",
+  "On: the cashier types the table or a name for the order, e.g. T 7 or Chai. No floor plan to pick from.": "开：收银员输入订单的桌号或名称，例如 T 7 或 Chai。不用从平面图选择。",
+  "Off: the cashier picks the table on the floor plan. Turn on to type the table or a name instead.": "关：收银员在平面图上选桌。打开后可改为输入桌号或名称。",
 };

@@ -86,7 +86,8 @@ var DEFAULTS = {
   barcodeOn: false,
   // Dine in: the table typed by the cashier ("T 7") instead of picked
   // on the floor plan.
-  typedTables: false,
+  // The table or the order's name typed on the till (on unless switched off), not picked on the floor plan.
+  typedTables: true,
   defaultFulfillment: 'dine_in',
   kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
   // Orders from the table's QR code (restaurantTableOrders): taken at all,

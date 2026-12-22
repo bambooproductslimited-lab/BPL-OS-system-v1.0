@@ -507,9 +507,9 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
                   <span className={'ts-switch' + (draft.requireWaiter ? ' is-on' : '')} aria-hidden="true"><i /></span>
                 </button>
                 <button type="button" role="switch" aria-checked={!!draft.typedTables} className="ts-toggle-row" onClick={() => set(['typedTables'], !draft.typedTables)}>
-                  <span><strong>{tr('Type the table')}</strong><small>{draft.typedTables
-                    ? tr('On: for a dine-in order the cashier types the table, e.g. T 7 or T1, instead of picking it on the floor plan.')
-                    : tr('Off: the cashier picks the table on the floor plan. Turn on to type it instead, e.g. T 7 or T1.')}</small></span>
+                  <span><strong>{tr('Type the table or name')}</strong><small>{draft.typedTables
+                    ? tr('On: the cashier types the table or a name for the order, e.g. T 7 or Chai. No floor plan to pick from.')
+                    : tr('Off: the cashier picks the table on the floor plan. Turn on to type the table or a name instead.')}</small></span>
                   <span className={'ts-switch' + (draft.typedTables ? ' is-on' : '')} aria-hidden="true"><i /></span>
                 </button>
                 <button type="button" role="switch" aria-checked={!!draft.allergyOn} className="ts-toggle-row" onClick={() => set(['allergyOn'], !draft.allergyOn)}>

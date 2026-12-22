@@ -178,7 +178,7 @@ const FALLBACK_ACCESS = {
   can: { till: true, charge: true, keepOpen: true, customItem: true, removeTable: true, refund: true, approveRefunds: false, vipTopUp: true, iou: true, iouPaid: true, favorites: true, kds: true },
   settings: {
     paymentMethods: ['cash', 'mobile_money', 'alipay', 'wechat', 'vip', 'iou', 'other'], otherMethods: ['Bank transfer'], currencies: { USD: { on: false, rate: 0 }, CNY: { on: false, rate: 0 } },
-    receipt: { footer: 'Thank you!', extra: '', showLogo: true }, idleMinutes: 0, requireWaiter: false, allergyOn: false, barcodeOn: false, typedTables: false, defaultFulfillment: 'dine_in', kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
+    receipt: { footer: 'Thank you!', extra: '', showLogo: true }, idleMinutes: 0, requireWaiter: false, allergyOn: false, barcodeOn: false, typedTables: true, defaultFulfillment: 'dine_in', kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
     discounts: [], serviceCharge: { on: false, rate: 0, types: {} }, tax: { included: true, list: [] },
     courses: { on: false, names: [], categories: {} }, hours: { categories: {} }, happyHours: []
   }
@@ -1421,7 +1421,7 @@ export default function RestaurantPosPage() {
     if (kioskTab) return true;
     // Typed tables (Till settings): the table's name typed, e.g. T 7.
     if (fulfillment === 'dine_in' && tillSettings.typedTables && !(selectedTable && selectedTable.name.trim())) {
-      setToast(tr('Type the table for this dine-in order, e.g. T 7.'));
+      setToast(tr('Type the table or a name for this order, e.g. T 7 or Chai.'));
       const box = document.getElementById('pos-table-typed');
       if (box) box.focus();
       return false;
@@ -2255,10 +2255,10 @@ export default function RestaurantPosPage() {
       <div className={'pos-order-who is-' + fulfillment}>
         {fulfillment === 'dine_in' && tillSettings.typedTables && (
           <label className={'pos-who-typed' + (selectedTable && selectedTable.name.trim() ? ' is-set' : ' is-needed')}>
-            <WhoGlyph name="table" /><small>{tr('Table')}</small>
-            <input id="pos-table-typed" type="text" inputMode="text" autoCapitalize="characters" autoComplete="off" maxLength={40} placeholder={tr('e.g. T 7')}
+            <WhoGlyph name="table" /><small>{tr('Table or name')}</small>
+            <input id="pos-table-typed" type="text" inputMode="text" autoCapitalize="words" autoComplete="off" maxLength={40} placeholder={tr('e.g. T 7, Chai')}
               value={selectedTable ? selectedTable.name : ''}
-              onChange={(e) => setSelectedTable(e.target.value ? { id: null, name: e.target.value.toUpperCase() } : null)} />
+              onChange={(e) => setSelectedTable(e.target.value ? { id: null, name: e.target.value } : null)} />
           </label>
         )}
         {fulfillment === 'dine_in' && !tillSettings.typedTables && (<>
