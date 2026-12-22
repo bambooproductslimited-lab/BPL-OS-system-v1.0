@@ -151,7 +151,7 @@ export function SendConfirmDialog({ cart, sent, total: billTotal, fulfillment, w
     <div className="dialog-backdrop" onClick={() => !busy && onClose()}>
       <div className="dialog tl-dialog tl-send" role="dialog" aria-modal="true" aria-labelledby="tl-send-title" onClick={(e) => e.stopPropagation()}>
         <span className="tl-dialog-ico is-send" aria-hidden="true"><Icon name="send" /></span>
-        <h2 id="tl-send-title">{tr('Send to the kitchen?')}</h2>
+        <h2 id="tl-send-title">{tr('Save the ticket?')}</h2>
         <div className="tl-send-where">
           <span className={'tl-ful is-' + fulfillment}><FulfillmentIcon kind={fulfillment} />{fulfillmentName(fulfillment)}</span>
           <strong>{where}</strong>
@@ -182,7 +182,7 @@ export function SendConfirmDialog({ cart, sent, total: billTotal, fulfillment, w
         {error && <div className="error-banner">{error}</div>}
         <div className="dialog-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>{tr('Go back')}</button>
-          <button type="button" className="btn btn-primary" onClick={onConfirm} disabled={busy} autoFocus>{busy ? tr('Sending…') : going.length ? tr('Yes, send it') : tr('Keep it open')}</button>
+          <button type="button" className="btn btn-primary" onClick={onConfirm} disabled={busy} autoFocus>{busy ? tr('Saving…') : tr('Save ticket')}</button>
         </div>
       </div>
     </div>

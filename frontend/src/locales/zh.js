@@ -20066,4 +20066,7 @@ export default {
   "More for {name}": "{name} 的更多操作",
   "No open order matches.": "没有匹配的未结订单。",
   "Pick the category it shows under on the till.": "选择它在收银台上显示的分类。",
+  "Save the ticket, or charge it": "保存单据，或结账",
+  "Save ticket": "保存单据",
+  "Save the ticket?": "保存单据？",
 };

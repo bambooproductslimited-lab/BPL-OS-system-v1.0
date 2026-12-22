@@ -2340,7 +2340,7 @@ export default function RestaurantPosPage() {
             <ol className="pos-steps">
               <li><b>1</b>{tr('Dine in, to go, pickup or delivery')}</li>
               <li><b>2</b>{tr('Tap the dishes; ✎ adds a note to one')}</li>
-              <li><b>3</b>{tr('Send it to the kitchen, or charge it')}</li>
+              <li><b>3</b>{tr('Save the ticket, or charge it')}</li>
             </ol>
           </div>
         )}
@@ -2455,7 +2455,7 @@ export default function RestaurantPosPage() {
         )}
         <div className="pos-order-actions">
           {can('keepOpen') && !appOrder && <button type="button" className="btn btn-secondary pos-send" disabled={!cart.length || savingTab} onClick={sendToKitchen} title={tr('Send to the kitchen and keep the order open to pay later')}>
-            <Icon name="send" /><span>{savingTab ? tr('Sending…') : tr('Send to kitchen')}</span>
+            <Icon name="send" /><span>{savingTab ? tr('Saving…') : tr('Save ticket')}</span>
           </button>}
           {can('charge') && (appOrder
             ? <button type="button" className="btn btn-primary pos-charge is-app" disabled={!cart.length || checkingOut} onClick={submitApp}><span>{checkingOut ? tr('Processing…') : tr('Ring up the {app} order · {amount}', { app: appOrder.name, amount: money(cartTotal) })}</span></button>
