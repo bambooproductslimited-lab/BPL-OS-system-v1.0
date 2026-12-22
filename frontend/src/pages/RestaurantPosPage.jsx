@@ -142,6 +142,26 @@ var PIN_LENGTH = 4;
 // rather than a generic placeholder icon; a small fixed palette keeps the
 // grid visually varied without pulling in an image for every item.
 var TILE_PALETTE = ['#2dd4bf', '#f59e0b', '#f472b6', '#818cf8', '#fb7185', '#34d399', '#60a5fa', '#facc15'];
+// While the till waits for the server on opening (the menu, the drawer, who
+// may do what), a screen that says so instead of a blank page. The server
+// can take up to a minute to wake after a quiet spell; after a few seconds
+// it says that too.
+function OpeningTill({ what }) {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => { const t = setInterval(() => setSecs((n) => n + 1), 1000); return () => clearInterval(t); }, []);
+  return (
+    <div className="dk pos-shell pos-gate pos-opening" role="status" aria-live="polite">
+      <span className="pos-orb is-a" aria-hidden="true" /><span className="pos-orb is-b" aria-hidden="true" />
+      <div className="pos-opening-card">
+        <span className="pos-opening-spin" aria-hidden="true" />
+        <h1>{tr('Opening the till…')}</h1>
+        <p className="dk-muted">{what}</p>
+        {secs >= 6 && <p className="dk-muted pos-opening-slow">{tr('The server is slow to answer. After a quiet spell it can take up to a minute to wake up. If it does not answer, the till opens with what it saved on this device.')}</p>}
+      </div>
+    </div>
+  );
+}
+
 function tileColor(seed) {
   var s = String(seed || '');
   var hash = 0;
@@ -1895,7 +1915,7 @@ export default function RestaurantPosPage() {
     return tr('{d}d ago', { d: Math.floor(m / 1440) });
   };
 
-  if (!sessionChecked) return null;
+  if (!sessionChecked) return <OpeningTill what={tr('Loading the menu…')} />;
 
   if (!session) {
     return (
@@ -1946,7 +1966,7 @@ export default function RestaurantPosPage() {
     );
   }
 
-  if (!drawerChecked || !tillAccess) return null;
+  if (!drawerChecked || !tillAccess) return <OpeningTill what={tr('Checking your drawer…')} />;
 
   // A cashier can't ring anything up until their own drawer is open — same
   // "count starting cash before you sell" step a real POS shift begins

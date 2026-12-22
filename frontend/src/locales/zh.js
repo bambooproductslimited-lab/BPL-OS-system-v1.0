@@ -20094,4 +20094,7 @@ export default {
   "Select all": "全选",
   "{n} selected": "已选 {n} 张",
   "Delete {n} orders": "删除 {n} 张单",
+  "Opening the till…": "正在打开收银台…",
+  "The server is slow to answer. After a quiet spell it can take up to a minute to wake up. If it does not answer, the till opens with what it saved on this device.": "服务器回应较慢。闲置一段时间后，它可能需要最多一分钟才能唤醒。如果一直没有回应，收银台会用这台设备上保存的资料打开。",
+  "Checking your drawer…": "正在检查你的钱箱…",
 };

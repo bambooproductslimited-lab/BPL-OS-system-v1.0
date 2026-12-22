@@ -53,7 +53,8 @@ export function I18nProvider({ children }) {
   // key={locale} remounts everything below on a language change — see the
   // currentLocale comment above for why that is the mechanism rather than a
   // shortcoming.
-  if (!ready) return null; // a moment, the first time only
+  // A moment, the first time only (an empty block, so the page's safety net, public/boot-watch.js, sees it started).
+  if (!ready) return <div className="i18n-wait" />;
   return (
     <I18nContext.Provider value={value}>
       <Fragment key={locale}>{children}</Fragment>

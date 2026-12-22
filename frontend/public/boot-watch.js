@@ -2,7 +2,7 @@
 // a plain script, kept apart from the app, that still runs when the app's
 // own code does not (a file that did not arrive whole, a browser too old
 // for it, a bad copy kept for offline use). If nothing has shown on the
-// page 8 seconds after it opened, it says so and offers one button that
+// page 15 seconds after it opened, it says so and offers one button that
 // throws away the copies this device kept for offline use (never the
 // orders it is holding: those are in its storage, which is left alone) and
 // loads the page fresh. The first error the page met is shown small, so a
@@ -43,5 +43,5 @@
     document.getElementById('bw-btn').addEventListener('click', fresh);
     // The app may still turn up (a very slow line): then the notice goes.
     var t = setInterval(function () { if (root.childElementCount > 0) { clearInterval(t); if (box.parentNode) box.parentNode.removeChild(box); } }, 1000);
-  }, 8000);
+  }, 15000);
 })();

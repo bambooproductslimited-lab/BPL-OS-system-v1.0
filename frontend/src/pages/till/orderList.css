@@ -98,3 +98,12 @@
 .pos-tabs-sq-pickbar .btn-danger { margin-left: auto; min-height: 46px; padding: 0 20px; font-weight: 800; color: #fff; background: #dc2626; border-color: #dc2626; }
 .pos-tabs-sq-pickbar .btn-danger:disabled { opacity: .45; }
 .pos-order-del { display: inline-block; margin-top: 4px; font-size: 13px; }
+
+/* Opening the till: waiting for the server (RestaurantPosPage OpeningTill). */
+.pos-opening-card { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 460px; text-align: center; }
+.pos-opening-card h1 { margin: 6px 0 0; font-size: 24px; }
+.pos-opening-card p { margin: 0; }
+.pos-opening-slow { font-size: 14px; line-height: 1.5; }
+.pos-opening-spin { width: 44px; height: 44px; border-radius: 50%; border: 4px solid color-mix(in srgb, currentColor 18%, transparent); border-top-color: #22c55e; animation: pos-opening-turn .9s linear infinite; }
+@keyframes pos-opening-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pos-opening-spin { animation-duration: 3s; } }
