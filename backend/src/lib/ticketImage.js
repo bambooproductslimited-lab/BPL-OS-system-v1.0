@@ -3,7 +3,8 @@
 // a PNG on any of its printers, whatever their letters or commands). The
 // ticket comes as lines, the same shape the till reads from its own
 // printer bytes (frontend lib/thermalPrinter.js readEscPos):
-//   { cols, pages: [[{ t: 'line', text, align, bold, scale } | { t: 'feed', n } | { t: 'qr', data, align }]] }
+//   { cols, pages: [[{ t: 'line', text, align, bold, scale } | { t: 'feed', n } | { t: 'qr', data, align } | { t: 'rule', weight }]] }
+// (a rule: a line drawn across, weight dots thick, as Square's tickets have)
 // drawn 576 dots wide for 80mm paper (72mm printed at 203 dpi) or 384 for
 // 58mm, in the printer's own letter size (12x24 dots; 24x48 doubled), black
 // on white. One picture per page.
@@ -27,7 +28,9 @@ function chars(text) {
 }
 
 // The height a line takes, and how to draw it.
+function ruleWeight(x) { return Math.max(1, Math.min(8, Math.round(Number(x.weight) || 2))); }
 function measure(x) {
+  if (x.t === 'rule') return ruleWeight(x) + 2 * LINE_GAP;
   if (x.t === 'feed') return Math.max(0, Number(x.n) || 0) * (24 + LINE_GAP);
   if (x.t === 'qr') {
     var n = QRCode.create(String(x.data || ' '), { errorCorrectionLevel: 'M' }).modules.size;
@@ -64,7 +67,9 @@ function drawPage(lines, opts) {
   var top = 8;
   lines.forEach(function (x) {
     var h = measure(x);
-    if (x.t === 'qr') {
+    if (x.t === 'rule') {
+      for (var ry = 0; ry < ruleWeight(x); ry++) px.fill(0, (top + LINE_GAP + ry) * W + left, (top + LINE_GAP + ry) * W + left + cols * 12);
+    } else if (x.t === 'qr') {
       var q = QRCode.create(String(x.data || ' '), { errorCorrectionLevel: 'M' }).modules;
       var side = (q.size + 8) * QR_DOT;
       var qx = x.align === 'left' ? left : x.align === 'right' ? left + cols * 12 - side : Math.floor((W - side) / 2);
@@ -130,4 +135,8 @@ async function renderDoc(doc, opts) {
   return out;
 }
 
-module.exports = { renderPage: renderPage, renderDoc: renderDoc, rasterPage: rasterPage, rasterDoc: rasterDoc, widthOf: widthOf };
+// A text as it will print (before it is split into lines, so a dish's
+// Chinese name does not wrap onto a line of its own).
+function printable(text) { return chars(text).join(''); }
+
+module.exports = { printable: printable, renderPage: renderPage, renderDoc: renderDoc, rasterPage: rasterPage, rasterDoc: rasterDoc, widthOf: widthOf };

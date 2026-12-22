@@ -76,7 +76,7 @@ async function printAll(mac) {
     assert.equal(got.type, 'image/png');
     assert.equal(got.body.subarray(1, 4).toString(), 'PNG');
     await done(mac, p.jobToken);
-    docs.push({ kind: job.kind, text: job.doc.pages[0].map(function (l) { return l.text || ''; }).join('\n') });
+    docs.push({ kind: job.kind, text: job.doc.pages[0].map(function (l) { return l.text || ''; }).join('\n').replace(/\n {2,}(?=[^+*! ])/g, ' ') });
   }
   return docs;
 }

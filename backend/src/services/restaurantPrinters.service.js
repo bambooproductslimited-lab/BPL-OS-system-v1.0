@@ -61,64 +61,101 @@ function whereOf(t) {
 }
 
 // ── the tickets, as lines ──────────────────────────────────────────────
+// Laid out as Square's kitchen tickets are: the table or guest in big
+// letters, a heavy line, the date and time, how it is served between two
+// thin lines, then each dish in big letters (double size: 21 letters a
+// line on 80mm paper) with what was asked for it in small ones under it.
+var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+var HOW_EN = { togo: 'TO GO', pickup: 'PICKUP', delivery: 'DELIVERY' };
+function R(weight) { return { t: 'rule', weight: weight || 2 }; }
+function big(text, o) { return L(text, Object.assign({ bold: true, scale: 2 }, o || {})); }
+function pair(left, right, cols) {
+  left = String(left || ''); right = String(right || '');
+  if (left.length + right.length + 1 > cols) left = left.slice(0, Math.max(0, cols - right.length - 1));
+  return left + ' '.repeat(Math.max(1, cols - left.length - right.length)) + right;
+}
+function dayOf(d) { d = new Date(d || Date.now()); return MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear(); }
+function clockOf(d) {
+  d = new Date(d || Date.now());
+  var h = d.getUTCHours(), m = d.getUTCMinutes();
+  return ((h % 12) || 12) + ':' + (m < 10 ? '0' : '') + m + ' ' + (h < 12 ? 'AM' : 'PM');
+}
+// Who it is for, in big letters: a guest's name on a takeaway, else the table.
+function headOf(t) {
+  if (WHERE_EN[t.fulfillment] && (t.label || t.guest_name)) return String(t.label || t.guest_name);
+  return whereOf(t);
+}
+// The top of a ticket: big name, heavy line, date and time, what it is and
+// its number, then how it is served between thin lines.
+function topOf(t, cols, what, when, extra) {
+  var bc = Math.floor(cols / 2);
+  var lines = wrap(headOf(t), bc).slice(0, 2).map(function (x) { return big(x); });
+  lines.push(R(4), L(pair(dayOf(when), clockOf(when), cols)), L(pair(what, '#' + t.number, cols), { bold: true }), R(1));
+  lines.push(L(HOW_EN[t.fulfillment] || 'FOR HERE', { align: 'center', bold: true }));
+  (extra || []).forEach(function (x) { lines.push(x); });
+  lines.push(R(1));
+  return lines;
+}
+function allergyLines(t, cols) {
+  if (!(t.allergens || []).length && !t.allergy) return [];
+  var out = [];
+  wrap('!! ALLERGY: ' + (t.allergens || []).map(function (a) { return ALLERGEN_EN[a] || a; }).join(', '), Math.floor(cols / 2)).forEach(function (x) { out.push(big(x)); });
+  if (t.allergy) wrap(t.allergy, cols).forEach(function (x) { out.push(L(x, { bold: true })); });
+  out.push(R(1));
+  return out;
+}
+// One dish: "1x Coke - Can 330ml" in big letters, wrapped under its name,
+// then its choices and note in small letters.
+function dishLines(it, cols, sign) {
+  var bc = Math.floor(cols / 2);
+  var head = (it.seat ? 'S' + it.seat + ' ' : '') + (sign || '') + Number(it.qty) + ' x ';
+  var out = wrap(head + ticketImage.printable(it.name), bc, ' '.repeat(Math.min(6, head.length))).map(function (x) { return big(x); });
+  var mods = modsText(modsOf(it.mods));
+  if (mods) wrap('+ ' + mods, cols - 4).forEach(function (x) { out.push(L('    ' + x, { bold: true })); });
+  if (it.note) wrap('* ' + it.note, cols - 4).forEach(function (x) { out.push(L('    ' + x)); });
+  return out;
+}
+function peopleLine(t) {
+  return [t.waiter_name ? 'Waiter: ' + t.waiter_name : '', t.guests ? 'Guests: ' + t.guests : ''].filter(Boolean).join('   ');
+}
+
 // One kitchen's ticket: its dishes of one order (Square's kitchen ticket).
 function kitchenDoc(printer, t, items, o) {
-  var cols = colsOf(printer.paper_mm), rule = '-'.repeat(cols);
-  var lines = [L(String(printer.name || 'Kitchen').toUpperCase(), { align: 'center', bold: true }), L('#' + t.number, { align: 'center', bold: true, scale: 2 }),
-    L(whereOf(t).slice(0, Math.floor(cols / 2)), { align: 'center', bold: true, scale: 2 })];
-  if (WHERE_EN[t.fulfillment] && (t.label || t.guest_name)) lines.push(L(String(t.label || t.guest_name).slice(0, cols), { align: 'center', bold: true }));
-  if (t.course && o.courseNames) lines.push(L('** ' + String(o.courseNames[t.course - 1] || 'Course ' + t.course).toUpperCase() + ' **', { align: 'center', bold: true }));
-  lines.push(L(rule));
-  if ((t.allergens || []).length || t.allergy) {
-    wrap('!! ALLERGY: ' + (t.allergens || []).map(function (a) { return ALLERGEN_EN[a] || a; }).join(', '), cols).forEach(function (x) { lines.push(L(x, { bold: true })); });
-    if (t.allergy) wrap(t.allergy, cols - 3).forEach(function (x) { lines.push(L('   ' + x)); });
-    lines.push(L(rule));
-  }
-  if (t.guests) lines.push(L('Guests: ' + t.guests));
-  if (t.waiter_name) lines.push(L('Waiter: ' + t.waiter_name));
-  items.forEach(function (it) {
-    wrap((it.seat ? '[S' + it.seat + '] ' : '') + Number(it.qty) + ' x ' + it.name, cols, '    ').forEach(function (x) { lines.push(L(x, { bold: true })); });
-    var mods = modsText(modsOf(it.mods));
-    if (mods) wrap('+ ' + mods, cols - 3).forEach(function (x) { lines.push(L('   ' + x)); });
-    if (it.note) wrap('* ' + it.note, cols - 3).forEach(function (x) { lines.push(L('   ' + x)); });
+  var cols = colsOf(printer.paper_mm);
+  var when = t.fired_at || t.created_at;
+  var extra = t.course && o.courseNames ? [L('** ' + String(o.courseNames[t.course - 1] || 'Course ' + t.course).toUpperCase() + ' **', { align: 'center', bold: true })] : [];
+  var lines = topOf(t, cols, String(printer.name || 'Kitchen').toUpperCase(), when, extra).concat(allergyLines(t, cols));
+  if (peopleLine(t)) lines.push(L(peopleLine(t)));
+  lines.push({ t: 'feed', n: 1 });
+  items.forEach(function (it, i) {
+    if (i) lines.push({ t: 'feed', n: 1 });
+    dishLines(it, cols).forEach(function (x) { lines.push(x); });
     var clash = (it.allergens || []).filter(function (a) { return (t.allergens || []).indexOf(a) >= 0; });
-    if (clash.length) lines.push(L('   !! has ' + clash.map(function (a) { return ALLERGEN_EN[a] || a; }).join(', '), { bold: true }));
+    if (clash.length) lines.push(L('    !! has ' + clash.map(function (a) { return ALLERGEN_EN[a] || a; }).join(', '), { bold: true }));
   });
-  if (t.note) { lines.push(L(rule)); wrap('Note: ' + t.note, cols).forEach(function (x) { lines.push(L(x)); }); }
-  lines.push(L(rule), L('Sent ' + hhmm(t.fired_at || t.created_at) + (o.byName ? '  by ' + o.byName : '')));
+  if (t.note) { lines.push(R(1)); wrap('Note: ' + t.note, cols).forEach(function (x) { lines.push(L(x, { bold: true })); }); }
+  lines.push(R(4), L('Sent ' + hhmm(when) + (o.byName ? ' by ' + o.byName : '')));
   return { cols: cols, pages: [lines] };
 }
 // The order summary for the cashier (Square's ticket stub): the whole round
 // sent, each dish under the kitchen it went to.
 function stubDoc(printer, t, groups, o) {
-  var cols = colsOf(printer.paper_mm), rule = '-'.repeat(cols);
-  var lines = [L('ORDER SENT', { align: 'center', bold: true }), L(whereOf(t).slice(0, Math.floor(cols / 2)), { align: 'center', bold: true, scale: 2 }),
-    L('#' + t.number + (WHERE_EN[t.fulfillment] && (t.label || t.guest_name) ? ' · ' + (t.label || t.guest_name) : ''), { align: 'center', bold: true })];
-  lines.push(L(rule));
-  if (t.waiter_name || t.guests) lines.push(L([t.waiter_name ? 'Waiter: ' + t.waiter_name : '', t.guests ? 'Guests: ' + t.guests : ''].filter(Boolean).join('   ')));
+  var cols = colsOf(printer.paper_mm);
+  var lines = topOf(t, cols, 'ORDER SENT', t.created_at).concat(allergyLines(t, cols));
+  if (peopleLine(t)) lines.push(L(peopleLine(t)));
   groups.forEach(function (g) {
-    lines.push(L('> ' + String(g.where).toUpperCase(), { bold: true }));
-    g.items.forEach(function (it) {
-      wrap(Number(it.qty) + ' x ' + it.name, cols - 2, '      ').forEach(function (x) { lines.push(L('  ' + x)); });
-      var mods = modsText(modsOf(it.mods));
-      if (mods) wrap('+ ' + mods, cols - 5).forEach(function (x) { lines.push(L('     ' + x)); });
-    });
+    lines.push({ t: 'feed', n: 1 }, L('> ' + String(g.where).toUpperCase(), { bold: true }));
+    g.items.forEach(function (it) { dishLines(it, cols).forEach(function (x) { lines.push(x); }); });
   });
-  if ((t.allergens || []).length || t.allergy) lines.push(L(rule), L('!! ALLERGY: ' + ((t.allergens || []).map(function (a) { return ALLERGEN_EN[a] || a; }).join(', ') || t.allergy).slice(0, cols - 12), { bold: true }));
-  lines.push(L(rule), L('Sent ' + hhmm(t.created_at) + (o.byName ? '  by ' + o.byName : '')));
+  lines.push(R(4), L('Sent ' + hhmm(t.created_at) + (o.byName ? ' by ' + o.byName : '')));
   return { cols: cols, pages: [lines] };
 }
 // A dish taken off after it went to the kitchen.
 function voidDoc(printer, t, items, o) {
-  var cols = colsOf(printer.paper_mm), rule = '-'.repeat(cols);
-  var lines = [L('*** VOID ***', { align: 'center', bold: true, scale: 2 }), L(String(printer.name || 'Kitchen').toUpperCase(), { align: 'center', bold: true }),
-    L('#' + t.number + '  ' + whereOf(t), { align: 'center', bold: true, scale: 2 }), L(rule)];
-  items.forEach(function (it) {
-    wrap('-' + Number(it.qty) + ' x ' + it.name, cols, '     ').forEach(function (x) { lines.push(L(x, { bold: true })); });
-    var mods = modsText(modsOf(it.mods));
-    if (mods) wrap('+ ' + mods, cols - 3).forEach(function (x) { lines.push(L('   ' + x)); });
-  });
-  lines.push(L(rule), L('DO NOT MAKE', { align: 'center', bold: true }), L('Taken off ' + hhmm() + (o.byName ? '  by ' + o.byName : '')));
+  var cols = colsOf(printer.paper_mm);
+  var lines = [big('*** VOID ***', { align: 'center' })].concat(topOf(t, cols, String(printer.name || 'Kitchen').toUpperCase(), Date.now()));
+  items.forEach(function (it) { dishLines(it, cols, '-').forEach(function (x) { lines.push(x); }); });
+  lines.push(R(4), big('DO NOT MAKE', { align: 'center' }), L('Taken off ' + hhmm() + (o.byName ? ' by ' + o.byName : '')));
   return { cols: cols, pages: [lines] };
 }
 function testDoc(printer, companyName, stationNames) {
@@ -603,5 +640,5 @@ async function manage(token, p, ip, origin) {
 module.exports = {
   poll: poll, fetchJob: fetchJob, finishJob: finishJob, sendKitchen: sendKitchen, sendVoids: sendVoids, summary: summary, sentByOthers: sentByOthers,
   tillStatus: tillStatus, tillPrint: tillPrint, printAgain: printAgain, cancelJob: cancelJob, manage: manage, linkOf: linkOf, linkCompany: linkCompany,
-  kitchenDoc: kitchenDoc, cleanDoc: cleanDoc
+  kitchenDoc: kitchenDoc, stubDoc: stubDoc, voidDoc: voidDoc, cleanDoc: cleanDoc
 };
