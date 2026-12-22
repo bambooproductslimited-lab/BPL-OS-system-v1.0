@@ -753,8 +753,9 @@ export default function RestaurantPosPage() {
     }
   }
 
-  async function loadMenu(token) {
-    setMenuLoading(true);
+  // quiet: the till is already showing the menu it saved; a failure keeps it.
+  async function loadMenu(token, quiet) {
+    if (!quiet) setMenuLoading(true);
     setMenuError(null);
     try {
       const items = await fetchOrGiveUp('GET', '/pos/menu', token);
@@ -764,8 +765,8 @@ export default function RestaurantPosPage() {
     } catch (err) {
       if (err.status === 401) { localStorage.removeItem(SESSION_KEY); setSession(null); return false; }
       // No internet: the menu this till last loaded.
-      const kept = isNetworkError(err) ? cacheLoad(coRef.current, 'menu') : null;
-      if (kept) { setMenu(kept); goneOffline(); return true; }
+      const kept = isNetworkError(err) || quiet ? cacheLoad(coRef.current, 'menu') : null;
+      if (kept) { setMenu(kept); if (isNetworkError(err)) goneOffline(); return true; }
       setMenuError(err.message);
       return false;
     } finally {
@@ -778,7 +779,10 @@ export default function RestaurantPosPage() {
   // restaurantPos.service.js's mostlyBought), and fetching it upfront
   // avoids a loading flicker the first time someone taps the tab.
   async function loadMostlyBought(token) {
-    setMostlyBoughtLoading(true);
+    // What this till saved shows at once; the server's list replaces it.
+    const saved = cacheLoad(coRef.current, 'mostly');
+    if (Array.isArray(saved)) { setMostlyBought(saved); if (!saved.length) setViewTab((v) => (v === 'mostly' ? 'all' : v)); }
+    else setMostlyBoughtLoading(true);
     try {
       let list;
       try { list = await posFetch('GET', '/pos/menu/mostly-bought', token); cacheSave(coRef.current, 'mostly', list); }
@@ -838,6 +842,11 @@ export default function RestaurantPosPage() {
   // After a refund, a VIP top-up or an IOU paid: the shift, the drawer and
   // a VIP balance on the payment screen are fresh again.
   function moneyChanged() { loadShift(); refreshDrawer(); setVipKey((k) => k + 1); }
+  // One steady function for the screens it is handed to (settings, money,
+  // transactions): a new one on each redraw would restart what they load.
+  const endedRef = useRef(null);
+  endedRef.current = sessionEnded;
+  const onSessionEnded = useCallback(() => endedRef.current(), []);
   function sessionEnded() { localStorage.removeItem(SESSION_KEY); applyPractice(false); setPracticeChoice(false); setSession(null); setRefundFor(null); setVipOpen(null); setIouOpen(false); }
   async function loadSoon(token) {
     try { setSoon(await posFetch('GET', '/pos/bookings/soon', token || session.token)); } catch { /* no bookings shown then */ }
@@ -994,7 +1003,8 @@ export default function RestaurantPosPage() {
   async function loadAccess(token) {
     try {
       const a = await posFetch('GET', '/pos/access', token || session.token);
-      cacheSave(coRef.current, 'access', a);
+      // Saved with whose sign-in it is: opening fast uses it only for them.
+      cacheSave(coRef.current, 'access', Object.assign({}, a, { who: token || session.token }));
       // Their role was changed to one that does not use the till.
       if (!a.can.till) { localStorage.removeItem(SESSION_KEY); setSession(null); setTillAccess(null); setLoginError(tr('Your role does not use the till. Ask a manager.')); return; }
       setTillAccess((prev) => {
@@ -1054,6 +1064,24 @@ export default function RestaurantPosPage() {
     try { parsed = JSON.parse(saved); } catch { localStorage.removeItem(SESSION_KEY); setSessionChecked(true); return; }
     coRef.current = parsed.companyId || null;
     applyPractice(!!parsed.practice);
+    // Opening fast: with the menu, the drawer and who may do what saved on
+    // this device, the till shows at once with them and the server's answers
+    // replace them as they come (the server can take a minute to wake up).
+    const savedMenu = cacheLoad(coRef.current, 'menu');
+    const savedAccess = cacheLoad(coRef.current, 'access');
+    if (savedMenu && savedMenu.length && savedAccess && savedAccess.who === parsed.token && savedAccess.can && savedAccess.can.till) {
+      setMenu(savedMenu);
+      setTillAccess(savedAccess);
+      setFulfillment((savedAccess.settings && savedAccess.settings.defaultFulfillment) || 'dine_in');
+      const savedDrawer = cacheLoad(coRef.current, 'drawer');
+      if (savedDrawer !== undefined) { setDrawer(savedDrawer || null); setDrawerChecked(true); }
+      setSession(parsed);
+      setSessionChecked(true);
+      restoreDraft();
+      loadMenu(parsed.token, true);
+      loadMostlyBought(parsed.token); loadDrawer(parsed.token); loadTablesAndWaiters(parsed.token);
+      return;
+    }
     loadMenu(parsed.token).then((ok) => {
       if (ok) { setSession(parsed); loadMostlyBought(parsed.token); loadDrawer(parsed.token); loadTablesAndWaiters(parsed.token); restoreDraft(); }
       setSessionChecked(true);
@@ -1993,7 +2021,7 @@ export default function RestaurantPosPage() {
           onOpen={(t) => setSettingsOpen(t)} />
         {settingsOpen && (
           <TillSettings token={session.token} companyName={session.companyName} logoUrl={restaurantLogoUrl(session.companyCode)} initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined} startNew={newDish}
-            onClose={() => { setSettingsOpen(false); if (newDish) { setNewDish(false); loadMenu(session.token); } }} onSaved={() => loadAccess()} onAuth={sessionEnded} refund={refundFromSettings} />
+            onClose={() => { setSettingsOpen(false); if (newDish) { setNewDish(false); loadMenu(session.token); } }} onSaved={() => loadAccess()} onAuth={onSessionEnded} refund={refundFromSettings} />
         )}
       </div>
     );
@@ -3380,16 +3408,16 @@ export default function RestaurantPosPage() {
       )}
       {refundFor && (
         <RefundDialog token={session.token} startWith={refundFor === 'find' ? null : refundFor} onClose={() => setRefundFor(null)}
-          onShowReceipt={(id) => { setRefundFor(null); reprint(id); }} onChanged={moneyChanged} onAuth={sessionEnded} />
+          onShowReceipt={(id) => { setRefundFor(null); reprint(id); }} onChanged={moneyChanged} onAuth={onSessionEnded} />
       )}
       {txnOpen && (
         <Transactions token={session.token} onClose={() => setTxnOpen(false)} onReceipt={(id) => { setTxnOpen(false); reprint(id); }}
-          refund={refundFromSettings} onAuth={sessionEnded} />
+          refund={refundFromSettings} onAuth={onSessionEnded} />
       )}
       {vipOpen && (
-        <VipDialog token={session.token} startGuest={vipOpen.startGuest || null} onClose={() => setVipOpen(null)} onChanged={moneyChanged} onAuth={sessionEnded} />
+        <VipDialog token={session.token} startGuest={vipOpen.startGuest || null} onClose={() => setVipOpen(null)} onChanged={moneyChanged} onAuth={onSessionEnded} />
       )}
-      {iouOpen && <IouDialog token={session.token} onClose={() => setIouOpen(false)} onChanged={moneyChanged} onAuth={sessionEnded} />}
+      {iouOpen && <IouDialog token={session.token} onClose={() => setIouOpen(false)} onChanged={moneyChanged} onAuth={onSessionEnded} />}
       {disputeFor && <DisputeDialog token={session.token} target={disputeFor} onClose={() => setDisputeFor(null)} onSaved={() => { setDisputeFor(null); setToast(tr('Sent to the manager.')); }} />}
       {stockOpen && (
         <div className="dialog-backdrop" onClick={() => setStockOpen(false)}>
@@ -3456,7 +3484,7 @@ export default function RestaurantPosPage() {
       )}
       {settingsOpen && (
         <TillSettings token={session.token} companyName={session.companyName} logoUrl={restaurantLogoUrl(session.companyCode)} initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined} startNew={newDish}
-          onClose={() => { setSettingsOpen(false); if (newDish) { setNewDish(false); loadMenu(session.token); } }} onSaved={() => loadAccess()} onAuth={sessionEnded} refund={refundFromSettings} />
+          onClose={() => { setSettingsOpen(false); if (newDish) { setNewDish(false); loadMenu(session.token); } }} onSaved={() => loadAccess()} onAuth={onSessionEnded} refund={refundFromSettings} />
       )}
     </div>
   );

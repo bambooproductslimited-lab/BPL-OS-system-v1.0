@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { posFetch } from '../lib/posApi';
 import { money } from '../lib/currency';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
@@ -159,7 +159,11 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
   const [error, setError] = useState(null);
   const [flash, setFlash] = useState(null);
 
-  const fail = useCallback((err) => { if (err.status === 401) onAuth(); else setError(err.message); }, [onAuth]);
+  // Kept steady: the till hands a new onAuth on each of its redraws (its clock),
+  // and every tab reloads when its onFail changes.
+  const authRef = useRef(onAuth);
+  authRef.current = onAuth;
+  const fail = useCallback((err) => { if (err.status === 401) authRef.current(); else setError(err.message); }, []);
   function take(d) { setData(d); setDraft(clone(d.settings)); setRoles({}); setTables(tablesDraftOf(d.tables)); setCustomers({}); setStep('edit'); }
   async function open(managerPin) {
     setBusy(true); setError(null);
