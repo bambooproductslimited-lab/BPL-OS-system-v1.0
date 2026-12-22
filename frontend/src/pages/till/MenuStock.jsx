@@ -24,7 +24,7 @@ function emptyItem(category) { return { name: '', category: category || '', pric
 // Square's item types (backend restaurantTillMenu ITEM_TYPES): the item library downloads in its layout.
 const ITEM_TYPES = [['Prepared food and beverage', msg('Prepared food and drink')], ['Physical good', msg('Physical good')], ['Service', msg('Service')], ['Digital', msg('Digital')], ['Event', msg('Event')], ['Donation', msg('Donation')], ['Membership', msg('Membership')]];
 
-export function MenuTab({ token, pin, onFail }) {
+export function MenuTab({ token, pin, onFail, startNew }) {
   const [data, setData] = useState(null);
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
@@ -34,7 +34,11 @@ export function MenuTab({ token, pin, onFail }) {
   const [view, setView] = useState('dishes'); // 'dishes' | 'addons' (till/AddOnGroups.jsx)
   const [labels, setLabels] = useState(false); // price labels with allergens (components/LabelSheet.jsx)
   const call = useCallback((body) => posFetch('POST', '/pos/settings/menu', token, { managerPin: pin || undefined, ...body }), [token, pin]);
+  const [newCat, setNewCat] = useState(false); // typing a category that is not there yet
   useEffect(() => { call({ action: 'list' }).then(setData).catch(onFail); }, [call, onFail]);
+  // Opened from the till's ＋ New dish: straight to a new dish, once.
+  const [startedNew, setStartedNew] = useState(false);
+  useEffect(() => { if (startNew && data && !startedNew) { setStartedNew(true); setNewCat(false); setEdit(emptyItem('')); } }, [startNew, data, startedNew]);
   const shown = useMemo(() => {
     if (!data) return [];
     const s = q.trim().toLowerCase();
@@ -42,6 +46,7 @@ export function MenuTab({ token, pin, onFail }) {
   }, [data, q, cat]);
   function open(i) {
     setFlash(null);
+    setNewCat(false);
     setEdit(i ? { ...i, price: String(i.price), stockQty: '', lowStock: i.trackStock ? String(i.lowStock) : '', variations: i.variations.map((v) => ({ ...v, price: String(v.price) })), combo: comboDraftOf(i.combo) } : emptyItem(cat));
   }
   async function save(e) {
@@ -89,10 +94,21 @@ export function MenuTab({ token, pin, onFail }) {
         <h3>{edit.id ? edit.name : tr('A new dish')}</h3>
         <div className="ts-mn-grid">
           <div className="field"><label htmlFor="mn-name">{tr('Name')}</label><input id="mn-name" className="input" required maxLength={100} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></div>
-          <div className="field">
-            <label htmlFor="mn-cat">{tr('Category')}</label>
-            <input id="mn-cat" className="input" list="mn-cats" maxLength={40} value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} placeholder={tr('e.g. Grill, Drinks')} />
-            <datalist id="mn-cats">{data.categories.map((c) => <option key={c} value={c} />)}</datalist>
+          {/* The category: tap one the menu has, or a new one typed. */}
+          <div className="field ts-mn-catpick">
+            <label>{tr('Category')}</label>
+            <div className="ts-chips" role="radiogroup" aria-label={tr('Category')}>
+              {data.categories.map((c) => (
+                <button key={c} type="button" role="radio" aria-checked={!newCat && edit.category === c} className={!newCat && edit.category === c ? 'is-on' : ''}
+                  onClick={() => { setNewCat(false); setEdit({ ...edit, category: c }); }}>{c}</button>
+              ))}
+              <button type="button" role="radio" aria-checked={newCat} className={'ts-mn-newcat' + (newCat ? ' is-on' : '')}
+                onClick={() => { setNewCat(true); setEdit({ ...edit, category: '' }); }}>＋ {tr('New category')}</button>
+            </div>
+            {(newCat || !data.categories.length) && (
+              <input id="mn-cat" className="input" maxLength={40} autoFocus={newCat} value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} placeholder={tr('e.g. Grill, Drinks')} aria-label={tr('New category')} />
+            )}
+            {!edit.category.trim() && <small className="dk-muted">{tr('Pick the category it shows under on the till.')}</small>}
           </div>
           <div className="field"><label htmlFor="mn-price">{tr('Price')}</label><input id="mn-price" className="input" type="number" min="0" step="0.01" inputMode="decimal" required value={edit.price} onChange={(e) => setEdit({ ...edit, price: e.target.value })} /></div>
         </div>

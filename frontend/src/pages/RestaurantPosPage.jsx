@@ -461,6 +461,10 @@ export default function RestaurantPosPage() {
   // The person's role on the till and the till's settings (TillSettings.jsx)
   const [tillAccess, setTillAccess] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false); // true, or the tab to open at
+  const [tabQ, setTabQ] = useState(''); // Open orders: search
+  const [tabSort, setTabSort] = useState('old'); // and sort
+  const [tabMore, setTabMore] = useState(null); // the order whose ⋯ is open
+  const [newDish, setNewDish] = useState(false); // opened from ＋ New dish: the menu, at a new dish
   const [disputeFor, setDisputeFor] = useState(null); // a problem reported: { orderId?, tabId?, label, customerName }
   const [stockOpen, setStockOpen] = useState(false);
   const [wasteOpen, setWasteOpen] = useState(false);
@@ -1862,6 +1866,14 @@ export default function RestaurantPosPage() {
   const clock = now.toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' });
   const today = now.toLocaleDateString(activeIntlLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
   const timeOf = (iso) => new Date(iso).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' });
+  // How long ago, as Square says it: "1h 10m ago", "2d ago".
+  const agoWords = (iso) => {
+    const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+    if (m < 1) return tr('just now');
+    if (m < 60) return tr('{m}m ago', { m });
+    if (m < 1440) return tr('{h}h {m}m ago', { h: Math.floor(m / 60), m: m % 60 });
+    return tr('{d}d ago', { d: Math.floor(m / 1440) });
+  };
 
   if (!sessionChecked) return null;
 
@@ -1940,8 +1952,8 @@ export default function RestaurantPosPage() {
           </>}
           onOpen={(t) => setSettingsOpen(t)} />
         {settingsOpen && (
-          <TillSettings token={session.token} companyName={session.companyName} logoUrl={restaurantLogoUrl(session.companyCode)} initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined}
-            onClose={() => setSettingsOpen(false)} onSaved={() => loadAccess()} onAuth={sessionEnded} refund={refundFromSettings} />
+          <TillSettings token={session.token} companyName={session.companyName} logoUrl={restaurantLogoUrl(session.companyCode)} initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined} startNew={newDish}
+            onClose={() => { setSettingsOpen(false); if (newDish) { setNewDish(false); loadMenu(session.token); } }} onSaved={() => loadAccess()} onAuth={sessionEnded} refund={refundFromSettings} />
         )}
       </div>
     );
@@ -2192,6 +2204,12 @@ export default function RestaurantPosPage() {
   }
 
   const cartCount = cart.reduce((n, l) => n + l.qty, 0);
+  const tabsShown = (() => {
+    const q = tabQ.trim().toLowerCase();
+    const list = tabs.filter((t) => !q || [tabName(t), t.waiterName, t.guestName, t.customerName, t.tableName].some((x) => x && String(x).toLowerCase().includes(q)));
+    const at = (t) => new Date(t.createdAt).getTime() || 0;
+    return list.sort(tabSort === 'new' ? (a, b) => at(b) - at(a) : tabSort === 'amount' ? (a, b) => b.total - a.total : tabSort === 'name' ? (a, b) => tabName(a).localeCompare(tabName(b)) : (a, b) => at(a) - at(b));
+  })();
   const categories = grouped.map(([c, items]) => [c, items.length]);
   const shownGroups = category ? grouped.filter(([c]) => c === category) : grouped;
   // All items, A to Z (till/AzRail.jsx), within the category picked if any.
@@ -2653,6 +2671,11 @@ export default function RestaurantPosPage() {
                 <span aria-hidden="true">✦</span>{tr('Not on the menu')}
               </button>
             )}
+            {isManager && (
+              <button type="button" className="btn btn-secondary tl-btn tl-custom-btn tl-newdish-btn" onClick={() => { setNewDish(true); setSettingsOpen('menu'); }} title={tr('Add a dish to the menu, in its category')}>
+                <span aria-hidden="true">＋</span>{tr('New dish')}
+              </button>
+            )}
             <div className="dk-segment pos-seg" role="radiogroup" aria-label={tr('Show')}>
               {VIEW_TABS.map((t) => (
                 <button key={t.key} type="button" role="radio" aria-checked={viewTab === t.key} className={viewTab === t.key ? 'is-on' : ''} onClick={() => setViewTab(t.key)}>
@@ -2813,49 +2836,76 @@ export default function RestaurantPosPage() {
 
       {tabsOpen && (
         <div className="dialog-backdrop" onClick={() => setTabsOpen(false)}>
-          <div className="dialog pos-panel" onClick={(e) => e.stopPropagation()}>
-            <h2>{tr('Open orders')}</h2>
-            <p className="dk-muted">{tr('Orders sent to the kitchen and kept open to add to and pay later. They are not sales until they are paid. The tag says where the food is.')}</p>
+          {/* Like Square's open tickets: search, the oldest first, each order's name, waiter, how long ago and its total; a tap opens it. */}
+          <div className="dialog pos-panel pos-tabs-sq" onClick={(e) => e.stopPropagation()}>
+            <div className="pos-tabs-sq-head">
+              <h2>{tr('Open orders')} <small>({tabs.length})</small></h2>
+              <span className="pos-tabs-sq-total">{tr('Total: {amount}', { amount: money(tabs.reduce((a, t) => a + t.total, 0)) })}</span>
+              <button type="button" className="pos-icon-btn" onClick={() => setTabsOpen(false)} aria-label={tr('Close')}>×</button>
+            </div>
+            {tabs.length > 0 && (
+              <div className="pos-tabs-sq-tools">
+                <SearchInput value={tabQ} onChange={setTabQ} placeholder={tr('Search open orders')} />
+                <select className="input" value={tabSort} onChange={(e) => setTabSort(e.target.value)} aria-label={tr('Sort')}>
+                  <option value="old">⇅ {tr('Time created: oldest first')}</option>
+                  <option value="new">⇅ {tr('Time created: newest first')}</option>
+                  <option value="amount">⇅ {tr('Amount: highest first')}</option>
+                  <option value="name">⇅ {tr('Name: A to Z')}</option>
+                </select>
+              </div>
+            )}
             {!tabs.length ? (
               <div className="dk-empty"><Icon name="check" /><p>{tr('No open orders. Send an order to the kitchen to hold it here.')}</p></div>
             ) : (
-              <ul className="dk-rows pos-tabs">
-                {tabs.map((t) => (
-                  <li key={t.id} className={'dk-row tl-tab is-' + (t.fulfillment || 'dine_in')}>
-                    <span className={'dk-lead-icon tl-ful-ico is-' + (t.fulfillment || 'dine_in')} title={fulfillmentName(t.fulfillment || 'dine_in')}><FulfillmentIcon kind={t.fulfillment || 'dine_in'} /></span>
-                    <div className="dk-row-main">
-                      <div className="dk-row-title">{tabName(t)} <KitchenTag kitchen={t.kitchen} compact />{t.onlineRef && <span className="tl-web">{t.onlineRef}</span>}
+              <ul className="pos-tabs-sq-list">
+                {tabsShown.map((t) => {
+                  const n = t.lines.reduce((a, l) => a + l.qty, 0);
+                  return (
+                  <li key={t.id} className={'pos-tabs-sq-row is-' + (t.fulfillment || 'dine_in') + (tabMore === t.id ? ' is-more' : '')}>
+                    <button type="button" className="pos-tabs-sq-open" onClick={() => openTab(t, false)}>
+                      <span className="pos-tabs-sq-name">
+                        <b>{tabName(t)}</b>
+                        <small>{t.waiterName || tr('No waiter')}{(t.fulfillment || 'dine_in') !== 'dine_in' ? ' · ' + fulfillmentName(t.fulfillment) : ''}</small>
+                      </span>
+                      <span className="pos-tabs-sq-when">
+                        <b>{tr('Placed {ago}', { ago: agoWords(t.createdAt) })}</b>
+                        <small>{n === 1 ? tr('1 item') : tr('{n} items', { n })}</small>
+                      </span>
+                      <span className="pos-tabs-sq-amt">{money(t.total)}</span>
+                    </button>
+                    <button type="button" className={'pos-tabs-sq-dots' + (tabMore === t.id ? ' is-on' : '')} onClick={() => setTabMore(tabMore === t.id ? null : t.id)} aria-label={tr('More for {name}', { name: tabName(t) })} aria-expanded={tabMore === t.id}>⋯</button>
+                    {(t.kitchen || t.onlineRef || t.delivery || t.unavailable > 0) && (
+                      <div className="pos-tabs-sq-tags">
+                        <KitchenTag kitchen={t.kitchen} compact />{t.onlineRef && <span className="tl-web">{t.onlineRef}</span>}
                         {t.delivery && <span className={'tl-out is-' + t.delivery.status}>🛵 {t.delivery.ref} · {statusName(t.delivery.status)} · {t.delivery.riderName}</span>}
-                        {t.delivery && t.delivery.collected && <span className="tl-cash">💵 {tr('{amount} with {name}', { amount: money(t.delivery.collected.amount), name: t.delivery.riderName })}</span>}</div>
-                      <div className="dk-muted dk-row-meta">
-                        {[fulfillmentName(t.fulfillment || 'dine_in'), t.lines.reduce((n, l) => n + l.qty, 0) === 1 ? tr('1 item') : tr('{n} items', { n: t.lines.reduce((n, l) => n + l.qty, 0) }), t.waiterName, tr('open since {time}', { time: timeOf(t.createdAt) }), t.openedBy ? tr('by {name}', { name: t.openedBy }) : null].filter(Boolean).join(' · ')}
+                        {t.delivery && t.delivery.collected && <span className="tl-cash">💵 {tr('{amount} with {name}', { amount: money(t.delivery.collected.amount), name: t.delivery.riderName })}</span>}
+                        {t.unavailable > 0 && <Status tone="warn">{t.unavailable === 1 ? tr('1 item is off the menu now') : tr('{n} items are off the menu now', { n: t.unavailable })}</Status>}
                       </div>
-                      {t.fulfillment === 'delivery' && <div className="dk-muted dk-row-meta tl-tab-deliver"><Icon name="send" /> {t.deliveryAddress} · {t.customerPhone}</div>}
-                      {t.unavailable > 0 && <Status tone="warn">{t.unavailable === 1 ? tr('1 item is off the menu now') : tr('{n} items are off the menu now', { n: t.unavailable })}</Status>}
-                    </div>
-                    <div className="dk-row-side">
-                      <div className="dk-row-amount">{money(t.total)}</div>
-                      <div className="pos-tab-actions">
-                        {can('removeTable') && <button type="button" className="pos-link is-bad" onClick={() => dropTab(t)}>{tr('Remove')}</button>}
-                        <button type="button" className="pos-link" onClick={() => setDisputeFor({ tabId: t.id, label: t.name, customerName: t.guestName || t.customerName || '' })}>{tr('Problem?')}</button>
-                        {can('keepOpen') && !t.offline && !t.delivery && !t.onlineRef && !String(t.id).startsWith('local:') && <button type="button" className="pos-link" onClick={() => setMoveFor(t)}>⇄ {tr('Move')}</button>}
-                        {t.fulfillment === 'delivery' && !t.delivery && can('delivery') && <button type="button" className="btn btn-secondary tl-btn" onClick={() => { setTabsOpen(false); sendOut({ tabId: t.id }); }}>🛵 {tr('Send')}</button>}
-                        {t.kitchen && (t.kitchen.held || []).length > 0 && can('keepOpen') && (
-                          <button type="button" className="btn tl-btn tl-call" onClick={() => callCourse(t)}>🔔 {tr('Call {course}', { course: courseName(tillSettings, t.kitchen.held[0], tr) })}</button>
-                        )}
-                        <button type="button" className="btn btn-secondary tl-btn" onClick={() => openTab(t, false)}>{tr('Open')}</button>
-                        {onDuty('charge') && (t.delivery && t.delivery.toCollect > 0 && t.delivery.status !== 'failed'
-                          ? <button type="button" className="btn btn-primary tl-btn" onClick={() => { setTabsOpen(false); setHandIn(t); }}>💵 {tr('Money in')}</button>
-                          : <button type="button" className="btn btn-primary tl-btn" onClick={() => openTab(t, true)}>{tr('Pay')}</button>)}
+                    )}
+                    {tabMore === t.id && (
+                      <div className="pos-tabs-sq-more">
+                        <small className="dk-muted">{[tr('open since {time}', { time: timeOf(t.createdAt) }), t.openedBy ? tr('by {name}', { name: t.openedBy }) : null, t.fulfillment === 'delivery' ? t.deliveryAddress + ' · ' + t.customerPhone : null].filter(Boolean).join(' · ')}</small>
+                        <div className="pos-tab-actions">
+                          {can('removeTable') && <button type="button" className="pos-link is-bad" onClick={() => dropTab(t)}>{tr('Remove')}</button>}
+                          <button type="button" className="pos-link" onClick={() => setDisputeFor({ tabId: t.id, label: t.name, customerName: t.guestName || t.customerName || '' })}>{tr('Problem?')}</button>
+                          {can('keepOpen') && !t.offline && !t.delivery && !t.onlineRef && !String(t.id).startsWith('local:') && <button type="button" className="pos-link" onClick={() => setMoveFor(t)}>⇄ {tr('Move')}</button>}
+                          {t.fulfillment === 'delivery' && !t.delivery && can('delivery') && <button type="button" className="btn btn-secondary tl-btn" onClick={() => { setTabsOpen(false); sendOut({ tabId: t.id }); }}>🛵 {tr('Send')}</button>}
+                          {t.kitchen && (t.kitchen.held || []).length > 0 && can('keepOpen') && (
+                            <button type="button" className="btn tl-btn tl-call" onClick={() => callCourse(t)}>🔔 {tr('Call {course}', { course: courseName(tillSettings, t.kitchen.held[0], tr) })}</button>
+                          )}
+                          <button type="button" className="btn btn-secondary tl-btn" onClick={() => openTab(t, false)}>{tr('Open')}</button>
+                          {onDuty('charge') && (t.delivery && t.delivery.toCollect > 0 && t.delivery.status !== 'failed'
+                            ? <button type="button" className="btn btn-primary tl-btn" onClick={() => { setTabsOpen(false); setHandIn(t); }}>💵 {tr('Money in')}</button>
+                            : <button type="button" className="btn btn-primary tl-btn" onClick={() => openTab(t, true)}>{tr('Pay')}</button>)}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </li>
-                ))}
+                  );
+                })}
+                {!tabsShown.length && <li className="pos-empty">{tr('No open order matches.')}</li>}
               </ul>
             )}
-            <div className="dialog-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setTabsOpen(false)}>{tr('Close')}</button>
-            </div>
           </div>
         </div>
       )}
@@ -3343,8 +3393,8 @@ export default function RestaurantPosPage() {
         </Suspense>
       )}
       {settingsOpen && (
-        <TillSettings token={session.token} companyName={session.companyName} logoUrl={restaurantLogoUrl(session.companyCode)} initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined}
-          onClose={() => setSettingsOpen(false)} onSaved={() => loadAccess()} onAuth={sessionEnded} refund={refundFromSettings} />
+        <TillSettings token={session.token} companyName={session.companyName} logoUrl={restaurantLogoUrl(session.companyCode)} initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined} startNew={newDish}
+          onClose={() => { setSettingsOpen(false); if (newDish) { setNewDish(false); loadMenu(session.token); } }} onSaved={() => loadAccess()} onAuth={sessionEnded} refund={refundFromSettings} />
       )}
     </div>
   );

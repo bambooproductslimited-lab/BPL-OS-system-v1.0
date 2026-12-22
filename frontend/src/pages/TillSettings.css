@@ -747,3 +747,8 @@
 .ts-sender-pill.is-rejected, .ts-sender-pill.is-refused { background: #fde8e8; color: #9b1c1c; }
 .ts-sender-ask { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .ts-sender-ask .ts-sender-actions { margin-left: 0; justify-content: flex-end; }
+/* A dish's category: the menu's own, tapped, or a new one typed. */
+.ts-mn-grid .ts-mn-catpick { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.ts-mn-catpick .ts-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ts-mn-catpick .ts-chips button { min-height: 38px; }
+.ts-mn-catpick .ts-mn-newcat { border-style: dashed; }

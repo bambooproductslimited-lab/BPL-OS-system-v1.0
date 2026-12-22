@@ -53,3 +53,33 @@
 .pos-order .pos-total { margin-bottom: 8px; padding-bottom: 8px; }
 .pos-order .pos-total strong { font-size: 27px; }
 .pos-order .pos-order-actions .btn { height: 50px; }
+
+/* Open orders, like Square's open tickets: a full list, searched and sorted,
+   each order a row to tap (RestaurantPosPage.jsx, tabsOpen). */
+.pos-tabs-sq { width: min(860px, calc(100vw - 24px)); max-width: none; height: min(92vh, 900px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.pos-tabs-sq-head { display: flex; align-items: center; gap: 12px; padding: 16px 18px 10px; }
+.pos-tabs-sq-head h2 { margin: 0; font-size: 21px; flex: 1; }
+.pos-tabs-sq-head h2 small { font-size: 16px; color: var(--color-text-muted); font-weight: 700; }
+.pos-tabs-sq-total { font-weight: 800; font-variant-numeric: tabular-nums; }
+.pos-tabs-sq-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 0 18px 10px; }
+.pos-tabs-sq-tools select.input { width: auto; max-width: 260px; }
+.pos-tabs-sq-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 18px 16px; }
+.pos-tabs-sq-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--pos-line, rgba(127,127,127,.25)); }
+.pos-tabs-sq-open { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 66px; padding: 10px 4px; font: inherit; text-align: left; color: var(--color-text); background: none; border: 0; cursor: pointer; }
+.pos-tabs-sq-open:active { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+.pos-tabs-sq-name, .pos-tabs-sq-when { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pos-tabs-sq-name b { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-tabs-sq-when b { font-size: 14.5px; font-weight: 700; }
+.pos-tabs-sq-name small, .pos-tabs-sq-when small { font-size: 13px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-tabs-sq-amt { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; min-width: 96px; }
+.pos-tabs-sq-dots { width: 40px; height: 40px; margin-left: 4px; font-size: 20px; line-height: 1; color: var(--color-text-muted); background: none; border: 1px solid transparent; border-radius: 12px; cursor: pointer; }
+.pos-tabs-sq-dots.is-on, .pos-tabs-sq-dots:hover { border-color: var(--pos-line, rgba(127,127,127,.3)); color: var(--color-text); }
+.pos-tabs-sq-tags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 8px; margin-top: -4px; }
+.pos-tabs-sq-more { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding: 0 4px 12px; }
+.pos-tabs-sq-more .pos-tab-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pos-tabs-sq-list .pos-empty { padding: 24px 4px; color: var(--color-text-muted); }
+@media (max-width: 640px) {
+  .pos-tabs-sq-open { grid-template-columns: minmax(0, 1fr) auto; }
+  .pos-tabs-sq-when { grid-column: 1; grid-row: 2; flex-direction: row; gap: 8px; }
+  .pos-tabs-sq-amt { grid-row: 1 / 3; grid-column: 2; }
+}

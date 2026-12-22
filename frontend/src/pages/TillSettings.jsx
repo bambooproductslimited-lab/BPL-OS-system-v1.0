@@ -143,7 +143,7 @@ function OtherWays({ names, onChange }) {
   );
 }
 
-export default function TillSettings({ token, companyName, logoUrl, onClose, onSaved, onAuth, initialTab, refund }) {
+export default function TillSettings({ token, companyName, logoUrl, onClose, onSaved, onAuth, initialTab, refund, startNew }) {
   const [step, setStep] = useState('opening'); // opening | pin | edit
   const [pin, setPin] = useState('');
   const [data, setData] = useState(null);
@@ -423,7 +423,7 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
             {tab === 'campaigns' && <CampaignsTab token={token} pin={pin} draft={draft} set={set} companyName={companyName} onFail={fail} />}
             {tab === 'apps' && <AppsTab token={token} pin={pin} draft={draft} set={set} onFail={fail} />}
             {tab === 'kiosk' && <KioskTab draft={draft} set={set} paystackReady={!!data.choices.paystack} />}
-            {tab === 'menu' && <MenuTab token={token} pin={pin} onFail={fail} />}
+            {tab === 'menu' && <MenuTab token={token} pin={pin} onFail={fail} startNew={startNew} />}
             {tab === 'stock' && <StockTab token={token} pin={pin} onFail={fail} />}
             {tab === 'waste' && <WasteTab token={token} pin={pin} onFail={fail} />}
             {tab === 'transfers' && <TransfersTab token={token} pin={pin} onFail={fail} />}
