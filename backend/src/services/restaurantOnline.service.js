@@ -316,7 +316,7 @@ async function menu(code) {
 // (restaurantTillCheck compute).
 function billRules(settings, channel) {
   // And the deals on there now (restaurantPromos; codes stay hidden).
-  return { serviceCharge: settings.serviceCharge, tax: settings.tax, promotions: promos.shown(settings.promotions, channel || 'online') };
+  return { serviceCharge: settings.serviceCharge, tax: settings.tax && settings.tax.on === false ? Object.assign({}, settings.tax, { list: [] }) : settings.tax, promotions: promos.shown(settings.promotions, channel || 'online') };
 }
 // A website order's bill: the dishes, the delivery fee, a deal (on by
 // itself or with its code), and any service charge and tax added on top;

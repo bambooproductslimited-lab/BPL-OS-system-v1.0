@@ -593,3 +593,13 @@
 }
 @media (prefers-color-scheme: dark) { .pos-practice-note { color: #ffb469; } }
 :root[data-theme="dark"] .pos-practice-note { color: #ffb469; }
+
+/* The table typed by the cashier (Till settings: type the table). */
+.pos-order-who .pos-who-typed { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'g l' 'g v'; column-gap: 7px; align-items: center; min-width: 0; padding: 6px 9px; color: var(--color-text-muted); background: var(--pos-soft); border: 1px dashed var(--pos-line); border-radius: 12px; cursor: text; }
+.pos-order-who .pos-who-typed small { grid-area: l; }
+.pos-order-who .pos-who-typed input { grid-area: v; min-width: 0; width: 100%; padding: 2px 0; font: inherit; font-size: 15px; font-weight: 800; color: var(--color-text); background: transparent; border: 0; border-bottom: 1px solid var(--pos-line); outline: none; text-transform: uppercase; }
+.pos-order-who .pos-who-typed input::placeholder { font-weight: 600; text-transform: none; color: var(--color-text-muted); }
+.pos-order-who .pos-who-typed:focus-within { border-style: solid; border-color: color-mix(in srgb, var(--pos-a) 65%, var(--pos-line)); }
+.pos-order-who .pos-who-typed.is-set { color: var(--color-text); border-style: solid; border-color: color-mix(in srgb, var(--pos-go-b) 55%, var(--pos-line)); background: color-mix(in srgb, var(--pos-go-b) 10%, var(--pos-ticket)); }
+.pos-order-who .pos-who-typed.is-set .pos-who-glyph { color: var(--pos-go-a); }
+.pos-order-who .pos-who-typed.is-needed { border-color: rgba(239, 68, 68, .55); }

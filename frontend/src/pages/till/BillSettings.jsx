@@ -73,6 +73,12 @@ export default function BillSettings({ draft, set }) {
 
       <div className="ts-bill-block">
         <h3><span aria-hidden="true">🧾</span>{tr('Taxes')}</h3>
+        <button type="button" role="switch" aria-checked={tax.on !== false} className="ts-toggle-row" onClick={() => set(['tax', 'on'], tax.on === false)}>
+          <span><strong>{tr('Charge taxes (VAT and levies)')}</strong><small>{tax.on !== false
+            ? tr('On: the taxes below are on every bill and receipt.')
+            : tr('Off: no tax on any bill or receipt. The taxes below are kept for when it is back on.')}</small></span>
+          <span className={'ts-switch' + (tax.on !== false ? ' is-on' : '')} aria-hidden="true"><i /></span>
+        </button>
         <div className="dk-segment" role="radiogroup" aria-label={tr('The menu\'s prices')}>
           <button type="button" role="radio" aria-checked={tax.included !== false} className={tax.included !== false ? 'is-on' : ''} onClick={() => set(['tax', 'included'], true)}>{tr('Included in the prices')}</button>
           <button type="button" role="radio" aria-checked={tax.included === false} className={tax.included === false ? 'is-on' : ''} onClick={() => set(['tax', 'included'], false)}>{tr('Added on top')}</button>

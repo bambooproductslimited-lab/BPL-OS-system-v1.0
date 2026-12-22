@@ -177,7 +177,7 @@ const FALLBACK_ACCESS = {
   can: { till: true, charge: true, keepOpen: true, customItem: true, removeTable: true, refund: true, approveRefunds: false, vipTopUp: true, iou: true, iouPaid: true, favorites: true, kds: true },
   settings: {
     paymentMethods: ['cash', 'mobile_money', 'alipay', 'wechat', 'vip', 'iou', 'other'], otherMethods: ['Bank transfer'], currencies: { USD: { on: false, rate: 0 }, CNY: { on: false, rate: 0 } },
-    receipt: { footer: 'Thank you!', extra: '', showLogo: true }, idleMinutes: 0, requireWaiter: false, allergyOn: false, barcodeOn: false, defaultFulfillment: 'dine_in', kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
+    receipt: { footer: 'Thank you!', extra: '', showLogo: true }, idleMinutes: 0, requireWaiter: false, allergyOn: false, barcodeOn: false, typedTables: false, defaultFulfillment: 'dine_in', kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
     discounts: [], serviceCharge: { on: false, rate: 0, types: {} }, tax: { included: true, list: [] },
     courses: { on: false, names: [], categories: {} }, hours: { categories: {} }, happyHours: []
   }
@@ -1406,7 +1406,14 @@ export default function RestaurantPosPage() {
     // Ordered on the self-order kiosk: called by its number, no table or phone needed.
     const kioskTab = currentTab && tabs.some((t) => t.id === currentTab.id && t.fromKiosk);
     if (kioskTab) return true;
-    if (fulfillment === 'dine_in' && tables.length && !selectedTable) {
+    // Typed tables (Till settings): the table's name typed, e.g. T 7.
+    if (fulfillment === 'dine_in' && tillSettings.typedTables && !(selectedTable && selectedTable.name.trim())) {
+      setToast(tr('Type the table for this dine-in order, e.g. T 7.'));
+      const box = document.getElementById('pos-table-typed');
+      if (box) box.focus();
+      return false;
+    }
+    if (fulfillment === 'dine_in' && !tillSettings.typedTables && tables.length && !selectedTable) {
       setToast(tr('Pick the table for this dine-in order.'));
       setTablePickerOpen(true);
       return false;
@@ -1433,7 +1440,9 @@ export default function RestaurantPosPage() {
   function orderWho() {
     const body = {
       fulfillment: fulfillment,
-      tableId: fulfillment === 'dine_in' && selectedTable ? selectedTable.id : undefined,
+      tableId: fulfillment === 'dine_in' && selectedTable && selectedTable.id ? selectedTable.id : undefined,
+      // A table typed on the till (no table of the floor plan): its name.
+      tableText: fulfillment === 'dine_in' && selectedTable && !selectedTable.id ? selectedTable.name.trim() : undefined,
       waiterId: selectedWaiter ? selectedWaiter.id : undefined,
       guestId: selectedGuest ? selectedGuest.id : undefined
     };
@@ -1608,7 +1617,7 @@ export default function RestaurantPosPage() {
         kitchenNote: kitchenNote.trim() || undefined,
         adjust: adjustBody(),
         clientRef: currentTab ? undefined : newRef()
-      }, who, { tableId: fulfillment === 'dine_in' && tbl ? tbl.id : undefined });
+      }, who, { tableId: fulfillment === 'dine_in' && tbl && tbl.id ? tbl.id : undefined });
       if (offline || (body.id && isLocal(body.id))) { keepTab(body, tbl); return; }
       let saved;
       try { saved = await fetchOrGiveUp('POST', '/pos/tabs', session.token, resolveIds(body)); }
@@ -1760,7 +1769,9 @@ export default function RestaurantPosPage() {
     setSentLines(lines);
     setFulfillment(t.fulfillment || 'dine_in');
     setDelivery({ name: t.customerName || '', phone: t.customerPhone || '', address: t.deliveryAddress || '' });
-    setSelectedTable(t.tableId ? tables.find((x) => x.id === t.tableId) || { id: t.tableId, name: t.tableName } : null);
+    setSelectedTable(t.tableId ? tables.find((x) => x.id === t.tableId) || { id: t.tableId, name: t.tableName }
+      // An order of a typed table: its name is the table.
+      : tillSettings.typedTables && (t.fulfillment || 'dine_in') === 'dine_in' && t.label ? { id: null, name: t.label } : null);
     setSelectedWaiter(t.waiterId ? { id: t.waiterId, name: t.waiterName } : null);
     setSelectedGuest(t.guestId ? { id: t.guestId, name: t.guestName, phone: t.guestPhone || '' } : null);
     setCurrentTab({ id: t.id, label: t.label, name: tabName(t), createdAt: t.createdAt, kitchen: t.kitchen });
@@ -2211,7 +2222,15 @@ export default function RestaurantPosPage() {
         ))}
       </div>
       <div className={'pos-order-who is-' + fulfillment}>
-        {fulfillment === 'dine_in' && (<>
+        {fulfillment === 'dine_in' && tillSettings.typedTables && (
+          <label className={'pos-who-typed' + (selectedTable && selectedTable.name.trim() ? ' is-set' : ' is-needed')}>
+            <WhoGlyph name="table" /><small>{tr('Table')}</small>
+            <input id="pos-table-typed" type="text" inputMode="text" autoCapitalize="characters" autoComplete="off" maxLength={40} placeholder={tr('e.g. T 7')}
+              value={selectedTable ? selectedTable.name : ''}
+              onChange={(e) => setSelectedTable(e.target.value ? { id: null, name: e.target.value.toUpperCase() } : null)} />
+          </label>
+        )}
+        {fulfillment === 'dine_in' && !tillSettings.typedTables && (<>
           <button type="button" className={selectedTable ? 'is-set' : tables.length ? 'is-needed' : ''} onClick={() => setTablePickerOpen(true)}>
             <WhoGlyph name="table" /><small>{tr('Table')}</small><span>{selectedTable ? selectedTable.name : tables.length ? tr('Pick one') : tr('None')}</span>
           </button>

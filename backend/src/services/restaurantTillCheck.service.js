@@ -317,6 +317,7 @@ function compute(lines, adjust, settings, fulfillment, ctx) {
 
   // Taxes: per cedi of what they are charged on, then on the bill.
   var tx = settings.tax || { included: true, list: [] };
+  if (tx.on === false) tx = { included: tx.included, list: [] }; // taxes switched off
   var per = [];
   var running = 0;
   (tx.list || []).forEach(function (t) {

@@ -80,7 +80,8 @@ export function billOf(lines, adjust, settings, fulfillment, opts) {
   const svc = serviceFor(settings, fulfillment, opts.guests);
   const scOn = svc.on;
   const service = scOn && !adjust.serviceOff ? r2(out.filter((l) => !l.fee).reduce((a, l) => a + l.net, 0) * svc.rate / 100) : 0;
-  const tx = settings.tax || { included: true, list: [] };
+  let tx = settings.tax || { included: true, list: [] };
+  if (tx.on === false) tx = { included: tx.included, list: [] }; // taxes switched off
   const per = [];
   let running = 0;
   (tx.list || []).forEach((t) => { const a = (t.rate / 100) * (1 + (t.compound ? running : 0)); per.push(a); running += a; });

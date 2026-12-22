@@ -84,6 +84,9 @@ var DEFAULTS = {
   // camera): off until a manager turns them on (Till settings > The till).
   allergyOn: false,
   barcodeOn: false,
+  // Dine in: the table typed by the cashier ("T 7") instead of picked
+  // on the floor plan.
+  typedTables: false,
   defaultFulfillment: 'dine_in',
   kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
   // Orders from the table's QR code (restaurantTableOrders): taken at all,
@@ -96,7 +99,8 @@ var DEFAULTS = {
   // it too) and the taxes (included in the menu prices, or added on top).
   discounts: [],
   serviceCharge: { on: false, name: 'Service charge', rate: 10, types: { dine_in: true, togo: false, pickup: false, delivery: false }, taxed: true },
-  tax: { included: true, list: [] },
+  // on: false charges no tax at all (the list kept for when it is back on).
+  tax: { on: true, included: true, list: [] },
   // The clock (restaurantTillTimes.service.js): courses (the later ones
   // wait at the kitchen until called; each category's course, 0 right
   // away), menus by time of day (a category served only between two
@@ -184,6 +188,7 @@ function merged(stored) {
   if (typeof s.requireWaiter === 'boolean') out.requireWaiter = s.requireWaiter;
   if (typeof s.allergyOn === 'boolean') out.allergyOn = s.allergyOn;
   if (typeof s.barcodeOn === 'boolean') out.barcodeOn = s.barcodeOn;
+  if (typeof s.typedTables === 'boolean') out.typedTables = s.typedTables;
   if (s.kitchen && s.kitchen.warnAfter > 0 && s.kitchen.lateAfter > s.kitchen.warnAfter) {
     out.kitchen.warnAfter = s.kitchen.warnAfter; out.kitchen.lateAfter = s.kitchen.lateAfter;
   }
@@ -199,6 +204,7 @@ function merged(stored) {
     if (typeof sc.taxed === 'boolean') out.serviceCharge.taxed = sc.taxed;
   }
   if (s.tax) {
+    if (typeof s.tax.on === 'boolean') out.tax.on = s.tax.on;
     if (typeof s.tax.included === 'boolean') out.tax.included = s.tax.included;
     if (Array.isArray(s.tax.list)) out.tax.list = s.tax.list.filter(function (t) { return t && t.name && Number(t.rate) > 0; });
   }
@@ -275,7 +281,7 @@ async function profile(token) {
     role: a.role, can: a.can, cashierOnDuty: await cashierOnDuty(session.posCompanyId, session.posEmployeeId),
     settings: {
       paymentMethods: a.settings.paymentMethods, otherMethods: a.settings.otherMethods, currencies: a.settings.currencies, ratesSetAt: a.settings.ratesSetAt, receipt: a.settings.receipt,
-      idleMinutes: a.settings.idleMinutes, requireWaiter: a.settings.requireWaiter, allergyOn: a.settings.allergyOn, barcodeOn: a.settings.barcodeOn, defaultFulfillment: a.settings.defaultFulfillment, kitchen: a.settings.kitchen,
+      idleMinutes: a.settings.idleMinutes, requireWaiter: a.settings.requireWaiter, allergyOn: a.settings.allergyOn, barcodeOn: a.settings.barcodeOn, typedTables: a.settings.typedTables, defaultFulfillment: a.settings.defaultFulfillment, kitchen: a.settings.kitchen,
       discounts: a.settings.discounts, serviceCharge: a.settings.serviceCharge, tax: a.settings.tax,
       courses: a.settings.courses, hours: a.settings.hours, happyHours: a.settings.happyHours,
       promotions: a.settings.promotions, partyService: a.settings.partyService,
@@ -450,6 +456,7 @@ function cleanSettings(p, base) {
   if (p.requireWaiter !== undefined) out.requireWaiter = !!p.requireWaiter;
   if (p.allergyOn !== undefined) out.allergyOn = !!p.allergyOn;
   if (p.barcodeOn !== undefined) out.barcodeOn = !!p.barcodeOn;
+  if (p.typedTables !== undefined) out.typedTables = !!p.typedTables;
   if (p.kitchen) {
     var warn = Math.round(Number(p.kitchen.warnAfter)), late = Math.round(Number(p.kitchen.lateAfter));
     if (!(warn >= 1 && warn <= 120)) fail('invalid', 'Amber after: between 1 and 120 minutes.');
@@ -486,6 +493,7 @@ function cleanSettings(p, base) {
     var list = Array.isArray(p.tax.list) ? p.tax.list : [];
     if (list.length > 8) fail('invalid', 'Keep at most 8 taxes.');
     out.tax = {
+      on: p.tax.on !== false,
       included: p.tax.included !== false,
       list: list.map(function (t) {
         t = t || {};

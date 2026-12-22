@@ -20038,4 +20038,12 @@ export default {
   "the receipt": "小票",
   "Printing app (PrintGo)": "打印应用(PrintGo)",
   "this device cannot share a picture with another app.": "此设备无法将图片共享给其他应用。",
+  "Type the table for this dine-in order, e.g. T 7.": "请输入这张堂食订单的桌号,例如 T 7。",
+  "e.g. T 7": "例如 T 7",
+  "Type the table": "手动输入桌号",
+  "On: for a dine-in order the cashier types the table, e.g. T 7 or T1, instead of picking it on the floor plan.": "开启:堂食订单由收银员输入桌号(例如 T 7 或 T1),不用在平面图上选择。",
+  "Off: the cashier picks the table on the floor plan. Turn on to type it instead, e.g. T 7 or T1.": "关闭:收银员在平面图上选择桌位。开启后可改为输入桌号,例如 T 7 或 T1。",
+  "Charge taxes (VAT and levies)": "收取税费(增值税及附加费)",
+  "On: the taxes below are on every bill and receipt.": "开启:下列税费会计入每张账单和小票。",
+  "Off: no tax on any bill or receipt. The taxes below are kept for when it is back on.": "关闭:任何账单和小票都不收税。下列税费会保留,重新开启时使用。",
 };

@@ -270,3 +270,37 @@ test('the bill\'s arithmetic: compound taxes added, a bill discount not on a del
   assert.deepEqual(b.taxes.map(function (t) { return t.amount; }), [2.5, 15.38]);
   assert.equal(b.total, 117.88);
 });
+
+test('taxes switched off: none on the bill, the list kept for later', async function () {
+  await settings({ tax: { on: false, included: false, list: [{ name: 'Zqx VAT', rate: 15 }] } });
+  var s = (await pool.query('SELECT settings FROM restaurant_till_settings WHERE company_id = $1', [company.id])).rows[0].settings;
+  assert.equal(s.tax.on, false);
+  assert.equal(s.tax.list.length, 1, 'the taxes are kept');
+  var o = await pos.createOrder(tok.ama, { tableId: t2, fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 2 }], payments: cash(40) });
+  assert.deepEqual([o.subtotal, o.taxTotal, o.total, o.taxes.length], [40, 0, 40, 0]);
+  await settings({ tax: { on: true, included: false, list: [{ name: 'Zqx VAT', rate: 15 }] } });
+  var back = await pos.createOrder(tok.ama, { tableId: t2, fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 2 }], payments: cash(46) });
+  assert.deepEqual([back.taxTotal, back.total], [6, 46]);
+  await settings({ tax: { included: true, list: [] } });
+});
+
+test('a table typed on the till: the restaurant\'s own table of that name, else the name as typed', async function () {
+  await settings({ typedTables: true });
+  // "zqx t1" is the restaurant's table Zqx T1.
+  var mine = await pos.createOrder(tok.ama, { tableText: 'zqx t1', fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 1 }], payments: cash(20) });
+  assert.equal((await pool.query('SELECT table_id FROM restaurant_orders WHERE id = $1', [mine.id])).rows[0].table_id, t1);
+  // "T 7": no such table; kept with the order, on its receipt and in the sales list.
+  var typed = await pos.createOrder(tok.ama, { tableText: '  T 7 ', fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 1 }], payments: cash(20) });
+  var row = (await pool.query('SELECT table_id, ticket_name FROM restaurant_orders WHERE id = $1', [typed.id])).rows[0];
+  assert.deepEqual([row.table_id, row.ticket_name], [null, 'T 7']);
+  assert.equal((await pool.query("SELECT COALESCE(t.name, NULLIF(o.ticket_name, '')) AS n FROM restaurant_orders o LEFT JOIN restaurant_tables t ON t.id = o.table_id WHERE o.id = $1", [typed.id])).rows[0].n, 'T 7');
+  // An open order of a typed table: named by it, the kitchen ticket says so; paid, the sale keeps it.
+  var tab = await pos.saveTab(tok.yaw, { tableText: 'T 9', fulfillment: 'dine_in', waiterId: people.yaw, items: [{ menuItemId: rice, qty: 1, modifiers: [{ id: opt(sides, 'Zqx rice').id }] }] });
+  var kept = (await pool.query('SELECT label, table_id FROM restaurant_open_tabs WHERE id = $1', [tab.id])).rows[0];
+  assert.deepEqual([kept.label, kept.table_id], ['T 9', null]);
+  var ticket = (await pool.query('SELECT table_name FROM restaurant_kitchen_tickets WHERE tab_id = $1', [tab.id])).rows[0];
+  assert.equal(ticket.table_name, 'T 9');
+  var paid = await pos.createOrder(tok.ama, { tabId: tab.id, tableText: 'T 9', fulfillment: 'dine_in', items: [{ menuItemId: rice, qty: 1, modifiers: [{ id: opt(sides, 'Zqx rice').id }] }], payments: cash(50) });
+  assert.equal((await pool.query('SELECT ticket_name FROM restaurant_orders WHERE id = $1', [paid.id])).rows[0].ticket_name, 'T 9');
+  await settings({ typedTables: false });
+});
