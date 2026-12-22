@@ -20026,4 +20026,8 @@ export default {
   "Which work orders?": "查看哪些工单？",
   "1 open": "1 个未完成",
   "Showing": "显示",
+  "Estimate for ...": "估价单：……",
+  "Invoice for ...": "发票：……",
+  "Letting offer for ...": "租赁报价：……",
+  "Title, due date, PO reference and the ways to pay shown on it.": "标题、到期日、采购单号以及上面显示的付款方式。",
 };

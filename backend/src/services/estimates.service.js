@@ -8,7 +8,7 @@ var documents = require('../utils/documents');
 async function rowToEstimate(db, r, extra) {
   var items = await loadLineItems(db, 'estimate', r.id);
   return Object.assign({
-    id: r.id, estimateNo: r.estimate_no, customerId: r.customer_id, items: items, currency: r.currency,
+    id: r.id, estimateNo: r.estimate_no, title: r.title || '', customerId: r.customer_id, items: items, currency: r.currency,
     subtotal: Number(r.subtotal), discountTotal: Number(r.discount_total), taxTotal: Number(r.tax_total), grandTotal: Number(r.grand_total),
     status: r.status, createdBy: r.created_by, createdAt: r.created_at, validUntil: r.valid_until,
     internalNotes: r.internal_notes, clientNotes: r.client_notes, terms: r.terms,
@@ -51,6 +51,7 @@ async function create(ctx, p) {
   var cust = custRes.rows[0];
   if (!cust) fail('invalid', 'Choose a customer.');
   var items = buildLineItems(p.items);
+  documents.titleOf(p);
   var tax = docTaxOf(p);
   var totals = computeDocTotals(items, p.discount, tax.rate);
 
@@ -73,6 +74,7 @@ async function create(ctx, p) {
     );
     var es = res.rows[0];
     await documents.savePayMethods(client, 'estimates', es.id, p);
+    await documents.saveTitle(client, 'estimates', es.id, p);
     await insertLineItems(client, 'estimate', es.id, items);
     await audit(client, ctx, 'estimate.create', 'estimate', es.id, 'Created ' + es.estimate_no + ' for ' + cust.name + ' (' + currency + ' ' + totals.grandTotal.toLocaleString() + ').');
     return es.id;
@@ -134,6 +136,7 @@ async function update(ctx, id, p) {
   var custRes = await pool.query('SELECT * FROM customers WHERE id = $1', [p.customerId]);
   if (!custRes.rows[0]) fail('invalid', 'Choose a customer.');
   var items = buildLineItems(p.items);
+  documents.titleOf(p);
   var tax = docTaxOf(p);
   var totals = computeDocTotals(items, p.discount, tax.rate);
   var validUntil = p.validUntil ? V.date(p.validUntil, 'Valid until') : existing.valid_until;
@@ -151,6 +154,7 @@ async function update(ctx, id, p) {
       [p.customerId, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal, validUntil, (p.internalNotes || '').trim(), (p.clientNotes || '').trim(), currency, docDiscountValue, docDiscountType, docTaxRate, JSON.stringify(paymentSchedule), id, JSON.stringify(tax.components)]
     );
     await documents.savePayMethods(client, 'estimates', id, p);
+    await documents.saveTitle(client, 'estimates', id, p);
     await client.query('DELETE FROM document_line_items WHERE document_type = $1 AND document_id = $2', ['estimate', id]);
     await insertLineItems(client, 'estimate', id, items);
     await audit(client, ctx, 'estimate.update', 'estimate', id, 'Updated ' + existing.estimate_no + '.');
@@ -193,7 +197,7 @@ async function convertToQuotation(ctx, id) {
     var insertRes = await client.query(
       "INSERT INTO quotations (quote_no, customer_id, title, subtotal, discount_total, tax_total, grand_total, status, created_by, valid_until, notes, terms, from_estimate_id, currency, discount_value, discount_type, tax_rate, payment_schedule, tax_components) " +
       "VALUES ($1,$2,$3,$4,$5,$6,$7,'draft',$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *",
-      [quoteNo, es.customer_id, 'Quotation for ' + (custRes.rows[0] ? custRes.rows[0].name : ''), es.subtotal, es.discount_total, es.tax_total, es.grand_total, ctx.employee.id, es.valid_until, es.client_notes, es.terms, es.id, es.currency, es.discount_value, es.discount_type, es.tax_rate, JSON.stringify(es.payment_schedule || []), JSON.stringify(es.tax_components || [])]
+      [quoteNo, es.customer_id, es.title || 'Quotation for ' + (custRes.rows[0] ? custRes.rows[0].name : ''), es.subtotal, es.discount_total, es.tax_total, es.grand_total, ctx.employee.id, es.valid_until, es.client_notes, es.terms, es.id, es.currency, es.discount_value, es.discount_type, es.tax_rate, JSON.stringify(es.payment_schedule || []), JSON.stringify(es.tax_components || [])]
     );
     var q = insertRes.rows[0];
     if (es.pay_methods) await documents.savePayMethods(client, 'quotations', q.id, { payMethods: es.pay_methods });

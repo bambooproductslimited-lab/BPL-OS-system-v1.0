@@ -246,7 +246,25 @@ async function savePayMethods(db, table, id, p) {
   await db.query('UPDATE ' + table + ' SET pay_methods = $2 WHERE id = $1', [id, m ? JSON.stringify(m) : null]);
 }
 
+// A document's own title (quotations, estimates, invoices): what was typed,
+// or null for none, when it heads the page as "<Kind> for <customer>".
+// undefined when the request did not send one, so an edit leaves it alone.
+function titleOf(p) {
+  if (!p || p.title === undefined) return undefined;
+  var t = p.title == null ? '' : String(p.title).trim();
+  if (t.length > 120) fail('invalid', 'The title must be under 120 characters.');
+  return t || null;
+}
+
+async function saveTitle(db, table, id, p) {
+  var t = titleOf(p);
+  if (t === undefined) return;
+  if (['invoices', 'estimates'].indexOf(table) < 0) throw new Error('No title on ' + table);
+  await db.query('UPDATE ' + table + ' SET title = $2 WHERE id = $1', [id, t]);
+}
+
 module.exports = {
+  titleOf: titleOf, saveTitle: saveTitle,
   payMethodsOf: payMethodsOf, savePayMethods: savePayMethods,
   buildLineItems: buildLineItems, computeDocTotals: computeDocTotals, nextDocNumber: nextDocNumber, addDays: addDays,
   todayISO: todayISO, insertLineItems: insertLineItems, loadLineItems: loadLineItems, resolveCurrency: resolveCurrency,

@@ -322,7 +322,7 @@ export default function PokiBillingPage() {
   function openNewInvoice() {
     setInvError(null);
     setNewInv({
-      tenantId: '', bookingId: '', docKind: 'other', dueDate: '', currency: 'GHS', currencyPicked: false,
+      tenantId: '', bookingId: '', title: '', docKind: 'other', dueDate: '', currency: 'GHS', currencyPicked: false,
       notes: '', items: [{ description: '', qty: 1, unitPrice: '' }]
     });
     if (!invCurrencies) api.get('/poki/currencies').then((r) => setInvCurrencies(r.currencies || ['GHS'])).catch(() => setInvCurrencies(['GHS', 'USD']));
@@ -1163,6 +1163,10 @@ export default function PokiBillingPage() {
             </p>
             {invError && <div className="error-banner poki-dialog-span">{invError}</div>}
 
+            <div className="field poki-dialog-span">
+              <label htmlFor="pn-title">{tr('Title')}</label>
+              <input id="pn-title" className="input" maxLength={120} value={newInv.title} onChange={(e) => setNewInv({ ...newInv, title: e.target.value })} placeholder={tr('Invoice for ...')} />
+            </div>
             <div className="field">
               <label htmlFor="pn-tenant">{tr('Tenant')}</label>
               <select id="pn-tenant" className="input" value={newInv.tenantId}
@@ -1289,7 +1293,7 @@ export default function PokiBillingPage() {
           docLabel={docTr('Invoice #{invoiceNo}', { invoiceNo: previewInv.invoiceNo })}
           dateLabel={docTr('Issue date')}
           dateValue={formatDocDate(previewInv.issuedAt)}
-          heading={docTr('Invoice for {customerName}', { customerName: previewInv.customerName })}
+          heading={previewInv.title || docTr('Invoice for {customerName}', { customerName: previewInv.customerName })}
           subHeading={docTr('Due {date}', { date: formatDocDate(previewInv.dueDate) })}
           blocks={[
             { title: docTr('Tenant'), lines: [previewInv.customerName, previewInv.customerEmail || previewInv.customerPhone || ''] },

@@ -121,7 +121,7 @@ export default function SharePage() {
           </div>
         </div>
         <div className="doc-preview-rule" />
-        <h1 className="doc-preview-heading">{letting ? docTr('Letting offer for {customerName}', { customerName: doc.customer.name }) : doc.title || (docTr('{document} for {name}', { document: DOC_LABEL[doc.documentType], name: doc.customer.name }))}</h1>
+        <h1 className="doc-preview-heading">{doc.title || (letting ? docTr('Letting offer for {customerName}', { customerName: doc.customer.name }) : null) || (docTr('{document} for {name}', { document: DOC_LABEL[doc.documentType], name: doc.customer.name }))}</h1>
         <div className="doc-preview-subheading">{letting && unitLine ? unitLine : subHeadingText}</div>
         {chosen && <div className={'share-opt-chosen is-' + chosen.key}>✓ {docTr('Option chosen: {name}', { name: chosen.name })}</div>}
         {letting ? (

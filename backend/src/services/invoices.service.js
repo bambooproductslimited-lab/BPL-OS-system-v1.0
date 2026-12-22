@@ -44,7 +44,7 @@ async function rowToInvoice(db, r, extra) {
   var history = (extra && extra.payments) || (none ? [] : await loadPayments(db, r.id));
   var payments = livePayments(history);
   return Object.assign({
-    id: r.id, invoiceNo: r.invoice_no, salesOrderId: r.sales_order_id, quotationId: r.quotation_id, customerId: r.customer_id,
+    id: r.id, invoiceNo: r.invoice_no, title: r.title || '', salesOrderId: r.sales_order_id, quotationId: r.quotation_id, customerId: r.customer_id,
     items: items, currency: r.currency, subtotal: Number(r.subtotal), discountTotal: Number(r.discount_total), taxTotal: Number(r.tax_total),
     grandTotal: Number(r.grand_total), amount: Number(r.grand_total), amountPaid: Number(r.amount_paid), balanceDue: Number(r.balance_due),
     creditTotal: Number(r.credit_total || 0),
@@ -133,6 +133,9 @@ async function createFromOrder(ctx, salesOrderId) {
       [invoiceNo, o.id, o.customer_id, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal, todayISO(), addDays(todayISO(), commercial.templates.invoiceDueDays), (commercial.paymentDetails.instructions || ''), o.currency]
     );
     var i = res.rows[0];
+    // The title of the quotation the order came from, unless it is only the default.
+    var qt = o.quotation_id ? (await client.query('SELECT title FROM quotations WHERE id = $1', [o.quotation_id])).rows[0] : null;
+    if (qt && qt.title && !/^Quotation for /.test(qt.title)) await documents.saveTitle(client, 'invoices', i.id, { title: qt.title });
     await insertLineItems(client, 'invoice', i.id, items);
     // What it sells leaves stock now (inventorySales.service.js).
     await inventorySales.takeForInvoice(client, ctx, i);
@@ -168,6 +171,8 @@ async function createFromQuotation(ctx, quotationId, poReference) {
     var i = res.rows[0];
     // The quotation's ways of paying, else what the request chose.
     await documents.savePayMethods(client, 'invoices', i.id, q.pay_methods ? { payMethods: q.pay_methods } : {});
+    // Its title, unless it is only the default "Quotation for <client>".
+    if (q.title && !/^Quotation for /.test(q.title)) await documents.saveTitle(client, 'invoices', i.id, { title: q.title });
     await insertLineItems(client, 'invoice', i.id, items);
     // What it sells leaves stock now (inventorySales.service.js).
     await inventorySales.takeForInvoice(client, ctx, i);
@@ -189,6 +194,7 @@ async function createManual(ctx, p, opts) {
   var custRes = await pool.query('SELECT * FROM customers WHERE id = $1', [p.customerId]);
   if (!custRes.rows[0]) fail('invalid', 'Choose a customer.');
   var items = buildLineItems(p.items);
+  documents.titleOf(p);
   var tax = docTaxOf(p);
   var totals = computeDocTotals(items, p.discount, tax.rate);
   var commercial = await getPaymentDetails();
@@ -220,6 +226,7 @@ async function createManual(ctx, p, opts) {
     );
     var i = res.rows[0];
     await documents.savePayMethods(client, 'invoices', i.id, p);
+    await documents.saveTitle(client, 'invoices', i.id, p);
     await insertLineItems(client, 'invoice', i.id, items);
     // What it sells leaves stock now (inventorySales.service.js).
     await inventorySales.takeForInvoice(client, ctx, i);
@@ -319,8 +326,10 @@ async function update(ctx, id, p) {
   var notes = p.notes !== undefined ? (p.notes || '').trim() : existing.rows[0].notes;
   var terms = p.terms !== undefined ? (p.terms || '').trim() : existing.rows[0].terms;
   var paymentSchedule = p.paymentSchedule !== undefined ? buildPaymentSchedule(p.paymentSchedule, Number(existing.rows[0].grand_total)) : existing.rows[0].payment_schedule;
+  var title = documents.titleOf(p);
+  if (title === undefined) title = existing.rows[0].title;
 
-  var res = await pool.query('UPDATE invoices SET due_date = $1, po_reference = $2, notes = $3, terms = $4, payment_schedule = $5 WHERE id = $6 RETURNING *', [dueDate, poReference, notes, terms, JSON.stringify(paymentSchedule), id]);
+  var res = await pool.query('UPDATE invoices SET due_date = $1, po_reference = $2, notes = $3, terms = $4, payment_schedule = $5, title = $7 WHERE id = $6 RETURNING *', [dueDate, poReference, notes, terms, JSON.stringify(paymentSchedule), id, title]);
   var i = res.rows[0];
   if (documents.payMethodsOf(p) !== undefined) {
     await documents.savePayMethods(pool, 'invoices', i.id, p);

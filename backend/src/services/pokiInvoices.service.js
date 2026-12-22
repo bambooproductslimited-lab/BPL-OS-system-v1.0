@@ -2,6 +2,7 @@ var { pool } = require('../db/pool');
 var { fail } = require('../utils/errors');
 var { V } = require('../utils/validate');
 var { buildLineItems, todayISO, addDays } = require('../utils/documents');
+var docs = require('../utils/documents');
 var poki = require('./poki.service');
 var billing = require('./pokiBilling.service');
 var invoicesService = require('./invoices.service');
@@ -235,6 +236,7 @@ async function create(ctx, p) {
   var currency = await poki.bookingCurrency(p.currency, bookingCurrency || tenant.rows[0].preferred_currency);
 
   var items = buildLineItems(p.items);
+  docs.titleOf(p);
   var issuedAt = V.date(p.issuedAt || todayISO(), 'Issue date');
   var dueDate = V.date(p.dueDate || addDays(issuedAt, 14), 'Due date');
   if (dueDate < issuedAt) fail('invalid', 'The due date cannot be before the issue date.');
@@ -250,6 +252,7 @@ async function create(ctx, p) {
       currency: currency,
       instructions: instructions, notes: (p.notes || '').trim(), terms: (p.terms || '').trim()
     });
+    await docs.saveTitle(client, 'invoices', created.id, p);
     await audit(client, ctx, 'poki.invoice.create', 'invoice', created.id,
       'Raised ' + created.invoice_no + ' (' + docKind + ') for ' + tenant.rows[0].name +
       ' — ' + created.currency + ' ' + Number(created.grand_total).toLocaleString() + '.');
@@ -298,6 +301,7 @@ async function update(ctx, id, p) {
         [id, totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal]);
     }
     await client.query('UPDATE invoices SET due_date = $2, notes = $3 WHERE id = $1', [id, dueDate, notes]);
+    await docs.saveTitle(client, 'invoices', id, p);
     var what = [];
     if (totals) what.push(totals.grandTotal !== before ? 'total ' + before.toFixed(2) + ' to ' + totals.grandTotal.toFixed(2) : 'lines');
     if (dueDate !== String(cur.due_date).slice(0, 10)) what.push('due ' + dueDate);

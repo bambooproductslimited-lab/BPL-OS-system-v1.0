@@ -369,7 +369,7 @@ async function documentPdf(documentType, documentId) {
   if (letting) {
     var place = v.unit ? [v.unit.propertyName, v.unit.code].filter(Boolean).join(' · ') : '';
     header(doc, lh, docLabel, 'Valid until', docDate(v.validUntil));
-    headingBlock(doc, 'Letting offer for ' + v.customer.name, place || sub);
+    headingBlock(doc, v.title || 'Letting offer for ' + v.customer.name, place || sub);
     blocks(doc, [
       { title: 'Prospect', lines: [v.customer.name, v.customer.email || v.customer.phone] },
       { title: 'Unit', lines: v.unit ? [v.unit.code + (v.unit.name && v.unit.name !== v.unit.code ? ' — ' + v.unit.name : ''), v.unit.propertyName] : ['—'] },

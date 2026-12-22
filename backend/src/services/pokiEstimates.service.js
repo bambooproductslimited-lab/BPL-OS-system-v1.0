@@ -161,6 +161,7 @@ async function rowToEstimate(r) {
   return {
     id: r.id,
     estimateNo: r.estimate_no,
+    title: r.title || '',
     docKind: r.doc_kind,
     customerId: r.customer_id,
     customerName: r.customer_name,
@@ -331,6 +332,7 @@ async function create(ctx, p) {
       ]
     );
     await insertLineItems(client, 'estimate', res.rows[0].id, items);
+    await require('../utils/documents').saveTitle(client, 'estimates', res.rows[0].id, p);
     await audit(client, ctx, 'poki.estimate.create', 'estimate', res.rows[0].id,
       'Created ' + res.rows[0].estimate_no + ' (' + docKind + ') for ' + tenant.name +
       (unit ? ' on unit ' + unit.code : '') + ' — ' + currency + ' ' + totals.grandTotal.toLocaleString() + '.');
@@ -388,6 +390,7 @@ async function update(ctx, id, p) {
     );
     await client.query('DELETE FROM document_line_items WHERE document_type = $1 AND document_id = $2', ['estimate', id]);
     await insertLineItems(client, 'estimate', id, items);
+    await require('../utils/documents').saveTitle(client, 'estimates', id, p);
     await audit(client, ctx, 'poki.estimate.update', 'estimate', id, 'Updated ' + existing.estimateNo + '.');
   });
 

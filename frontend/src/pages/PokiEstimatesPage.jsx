@@ -69,7 +69,7 @@ function addYear(iso) {
 const blankLine = () => ({ description: '', qty: 1, unit: 'each', unitPrice: '', notes: '' });
 
 const EMPTY = {
-  docKind: 'letting', tenantId: '', unitId: '', rentPeriods: 1, depositMonths: 1,
+  docKind: 'letting', title: '', tenantId: '', unitId: '', rentPeriods: 1, depositMonths: 1,
   validUntil: '', clientNotes: '', internalNotes: '', terms: '', items: [blankLine()]
 };
 
@@ -153,7 +153,7 @@ export default function PokiEstimatesPage() {
     if (est) {
       const tenant = tenants.find((t) => t.customerId === est.customerId);
       setForm({
-        ...EMPTY, docKind: est.docKind, tenantId: tenant ? tenant.id : '', unitId: est.unitId || '',
+        ...EMPTY, docKind: est.docKind, title: est.title || '', tenantId: tenant ? tenant.id : '', unitId: est.unitId || '',
         validUntil: est.validUntil ? String(est.validUntil).slice(0, 10) : '',
         clientNotes: est.clientNotes || '', internalNotes: est.internalNotes || '',
         terms: est.terms || '',
@@ -208,7 +208,7 @@ export default function PokiEstimatesPage() {
     setDialogError(null);
     try {
       const payload = {
-        docKind: form.docKind, tenantId: form.tenantId, unitId: form.unitId || undefined,
+        docKind: form.docKind, title: form.title, tenantId: form.tenantId, unitId: form.unitId || undefined,
         validUntil: form.validUntil || undefined, clientNotes: form.clientNotes,
         // Always sent, so clearing the box genuinely removes the terms rather
         // than falling back to the standard block.
@@ -505,6 +505,10 @@ export default function PokiEstimatesPage() {
             <h2 className="poki-dialog-title">{editId ? tr('Edit offer') : tr('New letting offer')}</h2>
             {dialogError && <div className="error-banner poki-dialog-span">{dialogError}</div>}
 
+            <div className="field poki-dialog-span">
+              <label htmlFor="pe-title">{tr('Title')}</label>
+              <input id="pe-title" className="input" maxLength={120} value={form.title} onChange={set('title')} placeholder={tr('Letting offer for ...')} />
+            </div>
             <div className="field">
               <label htmlFor="pe-kind">{tr('Kind')}</label>
               <select id="pe-kind" className="input" value={form.docKind} onChange={set('docKind')} disabled={!!editId}>
@@ -694,7 +698,7 @@ export default function PokiEstimatesPage() {
           docLabel={docTr('Offer #{estimateNo}', { estimateNo: previewEst.estimateNo })}
           dateLabel={docTr('Valid until')}
           dateValue={formatDocDate(previewEst.validUntil)}
-          heading={docTr('Letting offer for {customerName}', { customerName: previewEst.customerName })}
+          heading={previewEst.title || docTr('Letting offer for {customerName}', { customerName: previewEst.customerName })}
           subHeading={previewEst.unitCode ? previewEst.propertyName + ' \u00b7 ' + previewEst.unitCode : ''}
           blocks={[
             { title: docTr('Prospect'), lines: [previewEst.customerName, previewEst.customerEmail || previewEst.customerPhone || ''] },

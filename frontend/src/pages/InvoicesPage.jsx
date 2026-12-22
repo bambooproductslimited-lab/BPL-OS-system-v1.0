@@ -59,8 +59,8 @@ const AGES = [
   { key: 'a90p', label: msg('Over 90 days late'), test: (d) => d > 90 }
 ];
 const WEEK = 7;
-const EMPTY_FORM = { customerId: '', dueDate: '', poReference: '', currency: '', notes: '' };
-const EMPTY_EDIT = { dueDate: '', poReference: '' };
+const EMPTY_FORM = { customerId: '', title: '', dueDate: '', poReference: '', currency: '', notes: '' };
+const EMPTY_EDIT = { title: '', dueDate: '', poReference: '' };
 const METHODS = [['cash', msg('Cash')], ['bank_transfer', msg('Bank transfer')], ['mobile_money', msg('Mobile Money')], ['card', msg('Card')], ['cheque', msg('Cheque')], ['other', msg('Other')]];
 
 function readPref(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
@@ -75,6 +75,8 @@ function sumOf(list, key) {
   return Object.entries(m).filter(([, a]) => a > 0.005).map(([currency, amount]) => ({ currency, amount }));
 }
 function itemsLine(inv) { return (inv.items || []).map((i) => i.description).filter(Boolean).join(', '); }
+// Its title when it has one, else what it is for.
+function whatFor(inv) { return inv.title || itemsLine(inv) || '—'; }
 function paidShare(inv) { return inv.grandTotal > 0 ? Math.min(100, Math.round((inv.amountPaid / inv.grandTotal) * 100)) : 0; }
 
 function Mark({ inv, size = 44 }) {
@@ -217,7 +219,7 @@ export default function InvoicesPage() {
     setDialogError(null);
     try {
       const made = await api.post('/invoices', {
-        customerId: form.customerId, items, dueDate: form.dueDate, poReference: form.poReference, notes: form.notes,
+        customerId: form.customerId, title: form.title, items, dueDate: form.dueDate, poReference: form.poReference, notes: form.notes,
         currency: form.currency || undefined, discount: docDiscount, taxRate: docTaxRate, taxComponents: docTaxComponents, paymentSchedule, payMethods,
         overCreditOk: overCreditFor === form.customerId || undefined
       });
@@ -305,7 +307,7 @@ export default function InvoicesPage() {
   function openEdit(inv) {
     setEditError(null);
     setEditTarget(inv);
-    setEditForm({ dueDate: inv.dueDate || '', poReference: inv.poReference || '', payMethods: payMethodsOf(inv, 'invoice') });
+    setEditForm({ title: inv.title || '', dueDate: inv.dueDate || '', poReference: inv.poReference || '', payMethods: payMethodsOf(inv, 'invoice') });
   }
   async function submitEdit(e) {
     e.preventDefault();
@@ -387,7 +389,7 @@ export default function InvoicesPage() {
   };
   const visible = invoices.filter(chipTest[chip] || chipTest.owing)
     .filter((inv) => !age || (isOwing(inv) && ageOf(inv) === age))
-    .filter((inv) => matchesQuery(search, inv.invoiceNo, inv.customerName, itemsLine(inv), inv.poReference, inv.quoteNo, inv.orderNo));
+    .filter((inv) => matchesQuery(search, inv.invoiceNo, inv.customerName, inv.title, itemsLine(inv), inv.poReference, inv.quoteNo, inv.orderNo));
   const chips = [
     ['owing', tr('Owing'), owing.length], ['overdue', tr('Overdue'), overdue.length], ['soon', tr('Due this week'), dueSoon.length],
     ['part', tr('Part-paid'), partPaid.length], ['noremind', tr('Not reminded'), unreminded.length], ['paid', tr('Paid'), invoices.filter(chipTest.paid).length],
@@ -499,7 +501,7 @@ export default function InvoicesPage() {
                     </span>
                   </button>
                   <span className="tl-menu"><RowMenu disabled={busyId === inv.id} actions={actionsFor(inv)} /></span>
-                  <p className="dk-muted tl-small es-items">{itemsLine(inv) || '—'}</p>
+                  <p className="dk-muted tl-small es-items">{whatFor(inv)}</p>
                   <div className="tl-tags"><Status tone={st.tone}>{st.text}</Status>{inv.reminders > 0 && isOwing(inv) && <Status tone="muted">{tr('Reminded {n}×', { n: inv.reminders })}</Status>}{inv.viewedAt && isOwing(inv) && <Status tone="info">👀 {tr('Opened')}</Status>}{inv.seriesId && <Status tone="muted">🔁 {tr('Repeats')}</Status>}</div>
                   <PaidBar inv={inv} />
                   <div className="tl-foot">
@@ -522,7 +524,7 @@ export default function InvoicesPage() {
                   return (
                     <tr key={inv.id} className={inv.status === 'void' ? 'st-retired' : ''}>
                       <td><button type="button" className="tl-row-open" onClick={() => setDetail(inv.id)}><Mark inv={inv} size={32} /><span><span className="tl-name">{inv.customerName}</span><span className="dk-muted tl-small">{inv.invoiceNo}</span></span></button></td>
-                      <td className="es-items-cell">{itemsLine(inv) || '—'}</td>
+                      <td className="es-items-cell">{whatFor(inv)}</td>
                       <td className="is-num">{money(inv.grandTotal, inv.currency)}</td>
                       <td className={'is-num' + (inv.overdue ? ' pk-owe' : '')}>{isOwing(inv) ? money(inv.balanceDue, inv.currency) : '—'}</td>
                       <td><Status tone={st.tone}>{st.text}</Status></td>
@@ -553,7 +555,7 @@ export default function InvoicesPage() {
             <div className="tl-detail-head">
               <Mark inv={cur} size={56} />
               <div>
-                <span className="dk-muted tl-small">{cur.invoiceNo} · {tr('Issued {date}', { date: fmtDate(cur.issuedAt) })}</span>
+                <span className="dk-muted tl-small">{cur.invoiceNo}{cur.title ? ' · ' + cur.title : ''} · {tr('Issued {date}', { date: fmtDate(cur.issuedAt) })}</span>
                 <h2>{cur.customerName}</h2>
                 <div className="tl-tags"><Status tone={stateOf(cur).tone}>{stateOf(cur).text}</Status>{cur.viewedAt && <Status tone="info">👀 {tr('Opened')}</Status>}{cur.seriesId && <Status tone="muted">🔁 {tr('Repeats')}</Status>}</div>
               </div>
@@ -637,6 +639,10 @@ export default function InvoicesPage() {
           paySetUp={paySetUp} payMethods={payMethods} onPayMethodsChange={setPayMethods}
           detailsSlot={
             <div className="invoices-dialog-fields">
+              <div className="field">
+                <label htmlFor="iv-title">{tr('Title')}</label>
+                <input id="iv-title" className="input" maxLength={120} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={tr('Invoice for ...')} />
+              </div>
               <div className="field">
                 <label htmlFor="iv-customer">{tr('Customer')}</label>
                 <CustomerPicker id="iv-customer" customers={customers} value={form.customerId} onChange={(id) => setForm({ ...form, customerId: id })} required
@@ -738,10 +744,14 @@ export default function InvoicesPage() {
         <div className="dialog-backdrop" onClick={() => !editSaving && setEditTarget(null)}>
           <form className="dialog tl-dialog" onClick={(e) => e.stopPropagation()} onSubmit={submitEdit}>
             <h2>{tr('Edit invoice')}</h2>
-            <p className="dk-muted tl-small">{tr('Due date, PO reference and the ways to pay shown on it.')}</p>
+            <p className="dk-muted tl-small">{tr('Title, due date, PO reference and the ways to pay shown on it.')}</p>
             <p className="dk-muted tl-small">{editTarget.invoiceNo} · {editTarget.customerName}</p>
             {editError && <div className="error-banner">{editError}</div>}
             <div className="tl-form">
+              <div className="field">
+                <label htmlFor="ivedit-title">{tr('Title')}</label>
+                <input id="ivedit-title" className="input" maxLength={120} value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} placeholder={tr('Invoice for ...')} />
+              </div>
               <div className="field">
                 <label htmlFor="ivedit-due">{tr('Due date')}</label>
                 <input id="ivedit-due" className="input" type="date" value={editForm.dueDate} onChange={(e) => setEditForm({ ...editForm, dueDate: e.target.value })} />
@@ -782,7 +792,7 @@ export default function InvoicesPage() {
           docLabel={docTr('Invoice #{invoiceNo}', { invoiceNo: previewInv.invoiceNo })}
           dateLabel={docTr('Issue date')}
           dateValue={formatDocDate(previewInv.issuedAt)}
-          heading={docTr('Invoice for {customerName}', { customerName: previewInv.customerName })}
+          heading={previewInv.title || docTr('Invoice for {customerName}', { customerName: previewInv.customerName })}
           subHeading={docTr('Due {date}', { date: formatDocDate(previewInv.dueDate) })}
           blocks={[
             { title: docTr('Customer'), lines: customerLines(previewInv.customer, previewInv.customerName, previewInv.customerEmail) },

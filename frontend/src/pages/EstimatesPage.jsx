@@ -49,7 +49,7 @@ const STEPS = [
   { key: 'converted', label: msg('Made into a quotation'), short: msg('Quoted') }, { key: 'won', label: msg('Accepted') }
 ];
 const STALE_DAYS = 14;
-const EMPTY_FORM = { customerId: '', validUntil: '', internalNotes: '', clientNotes: '', currency: '' };
+const EMPTY_FORM = { customerId: '', title: '', validUntil: '', internalNotes: '', clientNotes: '', currency: '' };
 
 function readPref(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
 function writePref(key, value) { try { localStorage.setItem(key, value); } catch { /* remembered for this visit only */ } }
@@ -70,6 +70,8 @@ function sumBy(list) {
   return Object.entries(m).map(([currency, amount]) => ({ currency, amount }));
 }
 function itemsLine(es) { return (es.items || []).map((i) => i.description).filter(Boolean).join(', '); }
+// Its title when it has one, else what it is for.
+function whatFor(es) { return es.title || itemsLine(es) || '—'; }
 
 function Mark({ es, size = 44 }) {
   return <span className="pk-avatar cu-mark" style={{ width: size, height: size, background: avatarColor(es.customerName), fontSize: Math.round(size * 0.34) }} aria-hidden="true">{initials(es.customerName)}</span>;
@@ -168,7 +170,7 @@ export default function EstimatesPage() {
   function openEdit(es) {
     setDialogError(null);
     setEditId(es.id);
-    setForm({ customerId: es.customerId, validUntil: es.validUntil, internalNotes: es.internalNotes || '', clientNotes: es.clientNotes || '', currency: es.currency || '' });
+    setForm({ customerId: es.customerId, title: es.title || '', validUntil: es.validUntil, internalNotes: es.internalNotes || '', clientNotes: es.clientNotes || '', currency: es.currency || '' });
     setItems(es.items.map((it) => ({ ...it })));
     setDocDiscount(es.discount || { value: 0, type: 'fixed' });
     setDocTaxRate(es.taxRate || 0);
@@ -184,7 +186,7 @@ export default function EstimatesPage() {
     setDialogError(null);
     try {
       const payload = {
-        customerId: form.customerId, items, validUntil: form.validUntil, internalNotes: form.internalNotes, clientNotes: form.clientNotes,
+        customerId: form.customerId, title: form.title, items, validUntil: form.validUntil, internalNotes: form.internalNotes, clientNotes: form.clientNotes,
         currency: form.currency || undefined, discount: docDiscount, taxRate: docTaxRate, taxComponents: docTaxComponents, paymentSchedule, payMethods
       };
       if (editId) await api.put('/estimates/' + editId, payload);
@@ -276,7 +278,7 @@ export default function EstimatesPage() {
   const stepTest = { draft: chipTest.draft, finalized: chipTest.ready, converted: chipTest.converted, won: chipTest.won };
   const visible = estimates.filter(chipTest[chip] || chipTest.open)
     .filter((es) => !step || stepTest[step](es))
-    .filter((es) => matchesQuery(search, es.estimateNo, es.customerName, itemsLine(es), es.quotation && es.quotation.quoteNo, es.createdByName));
+    .filter((es) => matchesQuery(search, es.estimateNo, es.customerName, es.title, itemsLine(es), es.quotation && es.quotation.quoteNo, es.createdByName));
   const chips = [
     ['open', tr('Being worked on'), open.length], ['draft', tr('Drafts'), drafts.length], ['ready', tr('Ready'), ready.length],
     ['past', tr('Past valid-until'), past.length], ['stale', tr('Old drafts'), stale.length], ['converted', tr('Made into quotations'), converted.length],
@@ -379,7 +381,7 @@ export default function EstimatesPage() {
                     </span>
                   </button>
                   <span className="tl-menu"><RowMenu disabled={busyId === es.id} actions={actionsFor(es)} /></span>
-                  <p className="dk-muted tl-small es-items">{itemsLine(es) || '—'}</p>
+                  <p className="dk-muted tl-small es-items">{whatFor(es)}</p>
                   <div className="tl-tags"><Status tone={st.tone}>{st.text}</Status><AnswerTag doc={es} />{es.source === 'square' && <Status tone="muted">◼︎ {tr('From Square')}</Status>}</div>
                   <div className="tl-foot">
                     <span className="es-total">{money(es.grandTotal, es.currency)}</span>
@@ -399,7 +401,7 @@ export default function EstimatesPage() {
                   return (
                     <tr key={es.id} className={es.status === 'archived' ? 'st-retired' : ''}>
                       <td><button type="button" className="tl-row-open" onClick={() => setDetail(es.id)}><Mark es={es} size={32} /><span><span className="tl-name">{es.customerName}</span><span className="dk-muted tl-small">{es.estimateNo}</span></span></button></td>
-                      <td className="es-items-cell">{itemsLine(es) || '—'}</td>
+                      <td className="es-items-cell">{whatFor(es)}</td>
                       <td className="is-num">{money(es.grandTotal, es.currency)}</td>
                       <td><Status tone={st.tone}>{st.text}</Status></td>
                       <td className={isPast(es) ? 'pk-owe' : ''}>{fmtDate(es.validUntil)}</td>
@@ -429,7 +431,7 @@ export default function EstimatesPage() {
             <div className="tl-detail-head">
               <Mark es={cur} size={56} />
               <div>
-                <span className="dk-muted tl-small">{cur.estimateNo} · {statusLabel(cur.status)}</span>
+                <span className="dk-muted tl-small">{cur.estimateNo}{cur.title ? ' · ' + cur.title : ''} · {statusLabel(cur.status)}</span>
                 <h2>{cur.customerName}</h2>
                 <div className="tl-tags"><Status tone={stateOf(cur).tone}>{stateOf(cur).text}</Status><AnswerTag doc={cur} />{cur.source === 'square' && <Status tone="muted">◼︎ {tr('From Square')}</Status>}</div>
               </div>
@@ -482,6 +484,10 @@ export default function EstimatesPage() {
           bankDetails={bankDetails} paySetUp={paySetUp} payMethods={payMethods} onPayMethodsChange={setPayMethods}
           detailsSlot={
             <div className="estimates-dialog-fields">
+              <div className="field">
+                <label htmlFor="es-title">{tr('Title')}</label>
+                <input id="es-title" className="input" maxLength={120} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={tr('Estimate for ...')} />
+              </div>
               <div className="field">
                 <label htmlFor="es-customer">{tr('Customer')}</label>
                 <CustomerPicker id="es-customer" customers={customers} value={form.customerId} onChange={(id) => setForm({ ...form, customerId: id })} required
@@ -539,7 +545,7 @@ export default function EstimatesPage() {
           docLabel={docTr('Estimate #{estimateNo}', { estimateNo: previewEs.estimateNo })}
           dateLabel={docTr('Issue date')}
           dateValue={formatDocDate(previewEs.createdAt)}
-          heading={docTr('Estimate for {customerName}', { customerName: previewEs.customerName })}
+          heading={previewEs.title || docTr('Estimate for {customerName}', { customerName: previewEs.customerName })}
           subHeading={docTr('Valid until {date}', { date: formatDocDate(previewEs.validUntil) })}
           blocks={[
             { title: docTr('Customer'), lines: customerLines(previewEs.customer, previewEs.customerName, previewEs.customerEmail) },
