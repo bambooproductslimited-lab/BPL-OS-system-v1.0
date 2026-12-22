@@ -80,6 +80,7 @@ import '../components/DashKit.css';
 import './ToolRoomPage.css';
 import './RestaurantPosPage.css';
 import './till/calm.css';
+import './till/orderList.css';
 
 // The send dialog brings the map with it: loaded when it is first opened.
 const SendDialog = lazy(() => import('./delivery/DlDialogs').then((m) => ({ default: m.SendDialog })));
@@ -309,6 +310,14 @@ export default function RestaurantPosPage() {
 
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [waiterPickerOpen, setWaiterPickerOpen] = useState(false);
+  const orderBodyRef = useRef(null); // the order's scrolling middle: to the newest dish when one is added
+  const linesSeen = useRef(0);
+  // A dish added: the list shows it (the newest is at the bottom, as on Square).
+  useEffect(() => {
+    const el = orderBodyRef.current;
+    if (el && cart.length > linesSeen.current) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    linesSeen.current = cart.length;
+  }, [cart.length]);
   const [guestPickerOpen, setGuestPickerOpen] = useState(false);
   const [guestSearch, setGuestSearch] = useState('');
   const [guestResults, setGuestResults] = useState([]);
@@ -2196,7 +2205,7 @@ export default function RestaurantPosPage() {
         <div className="pos-order-titles">
           <h2 className="pos-order-title">{currentTab ? currentTab.name : tr('New order')}</h2>
           <p className="dk-muted">
-            {currentTab ? tr('Open since {time}. Add to it, send the new round, or charge it.', { time: timeOf(currentTab.createdAt) }) : cartCount ? (cartCount === 1 ? tr('1 item') : tr('{n} items', { n: cartCount })) : tr('Tap a dish to start.')}
+            {currentTab ? tr('Open since {time}', { time: timeOf(currentTab.createdAt) }) + ' · ' + (cartCount === 1 ? tr('1 item') : tr('{n} items', { n: cartCount })) : cartCount ? (cartCount === 1 ? tr('1 item') : tr('{n} items', { n: cartCount })) : tr('Tap a dish to start.')}
           </p>
           {liveTab && liveTab.kitchen && <KitchenTag kitchen={liveTab.kitchen} />}
           {liveTab && (liveTab.paidAtTable || []).length > 0 && (
@@ -2209,6 +2218,8 @@ export default function RestaurantPosPage() {
           <button type="button" className="pos-icon-btn pos-sheet-close" onClick={() => setCartOpen(false)} aria-label={tr('Close')}>×</button>
         </div>
       </div>
+      {/* Everything between the order's name and its total scrolls as one, so the dishes get the room (till/orderList.css). */}
+      <div className="pos-order-body" ref={orderBodyRef}>
       {appOrder && <AppBanner app={appOrder} total={cartTotal} onChange={() => setAppPickOpen(true)} onCancel={() => setAppOrder(null)} />}
       {!appOrder && (<>
       <div className="tl-ful-switch" role="radiogroup" aria-label={tr('Dine in, to go, pickup or delivery')}>
@@ -2376,6 +2387,7 @@ export default function RestaurantPosPage() {
             </div>
           );
         })}
+      </div>
       </div>
       <div className="pos-order-foot">
         <span className="pos-ticket-edge" aria-hidden="true" />

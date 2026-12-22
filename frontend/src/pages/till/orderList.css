@@ -1,0 +1,55 @@
+/* The order on the till, compact like Square's: a slim head and controls,
+   the dishes as plain rows, and the middle scrolling as one so the list
+   of dishes gets the room (RestaurantPosPage.jsx, the order panel). */
+.pos-order .pos-order-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.pos-order .pos-order-body .pos-lines { flex: 1 0 auto; min-height: auto; overflow: visible; padding: 2px 14px 10px; }
+
+/* the head: one slim row */
+.pos-order .pos-order-head { gap: 10px; padding: 10px 14px 8px; }
+.pos-order .pos-order-ico { width: 34px; height: 34px; border-radius: 11px; }
+.pos-order .pos-order-ico .dk-icon { width: 18px; height: 18px; }
+.pos-order .pos-order-ico b { top: -6px; right: -6px; min-width: 19px; height: 19px; font-size: 10.5px; }
+.pos-order .pos-order-title { font-size: 17px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-order .pos-order-head .dk-muted { margin: 1px 0 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* dine in / to go / pickup / delivery: one short row, the icon beside the word */
+.pos-order .tl-ful-switch { margin: 0 14px 7px; padding: 3px; border-radius: 12px; }
+.pos-order .tl-ful-switch button { flex-direction: row; gap: 5px; padding: 6px 4px; font-size: 12.5px; border-radius: 9px; }
+.pos-order .tl-ful-switch button .dk-icon { width: 15px; height: 15px; }
+
+/* table, waiter, customer */
+.pos-order .pos-order-who { gap: 6px; padding: 0 14px 7px; }
+.pos-order .pos-order-who button, .pos-order .pos-order-who .pos-who-typed { padding: 4px 8px; border-radius: 10px; }
+.pos-order .pos-order-who small { font-size: 9.5px; }
+.pos-order .pos-order-who button > span { font-size: 13px; }
+.pos-order .pos-order-who .pos-who-typed input { font-size: 14px; padding: 0; }
+.pos-order .pos-service { padding: 0 14px 6px; }
+
+/* a dish: its name and the line's total on one row; its add-ons, then its
+   price, note / discount buttons and the count underneath. No box around each. */
+.pos-order .pos-lines .pos-line, .pos-order .pos-lines .pos-line.has-mods {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-areas: 'n n t x' 'm m m m' 'p o s s';
+  gap: 3px 8px; padding: 8px 0; margin: 0;
+  background: none; border: 0; border-bottom: 1px solid var(--pos-line); border-radius: 0;
+}
+.pos-order .pos-lines .pos-line:last-child { border-bottom: 0; }
+.pos-order .pos-lines .pos-line-dot { display: none; }
+.pos-order .pos-lines .pos-line-name { font-size: 14.5px; line-height: 1.25; }
+.pos-order .pos-lines .pos-line-main .dk-muted { font-size: 11.5px; }
+.pos-order .pos-lines .pos-line-mods { padding: 1px 7px; font-size: 11.5px; }
+.pos-order .pos-lines .pos-line-extra { justify-content: flex-end; gap: 5px; }
+.pos-order .pos-lines .pos-line-extra:empty { display: none; }
+.pos-order .pos-lines .pos-stepper { padding: 1px; justify-self: end; }
+.pos-order .pos-lines .pos-stepper button { width: 28px; height: 28px; }
+.pos-order .pos-lines .pos-stepper span { min-width: 20px; }
+.pos-order .pos-lines .pos-line-total { min-width: 66px; font-size: 14px; }
+.pos-order .pos-lines .pos-line-x { align-self: center; width: 26px; height: 26px; }
+.pos-order .pos-lines .pos-line.is-clash { background: rgba(239, 68, 68, .07); }
+
+/* the total and the buttons */
+.pos-order .pos-order-foot { padding: 10px 14px 12px; }
+.pos-order .pos-bill { font-size: 12.5px; }
+.pos-order .pos-total { margin-bottom: 8px; padding-bottom: 8px; }
+.pos-order .pos-total strong { font-size: 27px; }
+.pos-order .pos-order-actions .btn { height: 50px; }

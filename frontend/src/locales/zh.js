@@ -20050,4 +20050,5 @@ export default {
   "Or type the waiter's name": "或输入服务员姓名",
   "On: an order cannot be sent to the kitchen or charged without a waiter, picked or typed.": "开：没有服务员（选择或输入）的订单不能送厨房或结账。",
   "Off: the waiter is optional. Pick one who is clocked in, or type the name.": "关：服务员可选。选择已打卡的员工，或输入姓名。",
+  "Open since {time}": "{time} 开单",
 };
