@@ -62,6 +62,8 @@ async function report(companyId, q) {
   var SALES = ' FROM restaurant_orders o' + JOINS + 'WHERE ' + saleWhere.join(' AND ');
   var COMPLETED = SALES + " AND o.status = 'completed'";
   var REFUNDS = ' FROM restaurant_refunds r JOIN restaurant_orders o ON o.id = r.order_id' + JOINS + 'WHERE ' + refundWhere.join(' AND ');
+  // The till's Transactions screen wants the list alone, not the day's sums: quick.
+  if (q.rowsOnly) return Object.assign({ from: d.from, to: d.to }, await pageOf(q, kind, SALES, REFUNDS, args));
 
   var head = (await pool.query(
     'SELECT count(*)::int AS n, coalesce(sum(o.total), 0) AS gross, ' +
@@ -137,19 +139,8 @@ async function report(companyId, q) {
     "SELECT DISTINCT e.id, e.first_name || ' ' || e.last_name AS name FROM restaurant_orders o JOIN employees e ON e.id = o.cashier_id WHERE o.company_id = $1 AND o.created_at > now() - interval '120 days' ORDER BY 2",
     [companyId])).rows;
 
-  // The transactions, a page at a time.
-  var limit = Math.min(Math.max(Number(q.limit) || 50, 1), 2000);
-  var offset = Math.max(Number(q.offset) || 0, 0);
-  var parts = [];
-  if (kind === 'all' || kind === 'sales' || kind === 'iou' || kind === 'voided') {
-    var only = kind === 'sales' ? " AND o.status = 'completed'" : kind === 'voided' ? " AND o.status = 'voided'" : kind === 'iou' ? " AND o.status = 'completed' AND o.payment_method = 'iou'" : '';
-    parts.push("SELECT 'sale' AS kind, o.id, o.created_at AS at" + SALES + only);
-  }
-  if (kind === 'all' || kind === 'refunds') parts.push("SELECT 'refund' AS kind, r.id, r.created_at AS at" + REFUNDS);
-  var page = (await pool.query('SELECT * FROM (' + parts.join(' UNION ALL ') + ') x ORDER BY at DESC, id DESC LIMIT ' + (limit + 1) + ' OFFSET ' + offset, args)).rows;
-  var more = page.length > limit;
-  page = page.slice(0, limit);
-  var rows = await rowsOf(page);
+  var pg = await pageOf(q, kind, SALES, REFUNDS, args);
+  var rows = pg.rows, more = pg.more;
 
   var gross = round2(head.gross), refunded = round2(refunds.amount);
   return {
@@ -166,6 +157,22 @@ async function report(companyId, q) {
     byMethod: byMethod, byFulfillment: byFulfillment, byCashier: byCashier, byHour: byHour, byDay: byDay, topItems: topItems, foreign: foreign,
     rows: rows, more: more, staff: staff, byMonth: long
   };
+}
+
+// The transactions, a page at a time.
+async function pageOf(q, kind, SALES, REFUNDS, args) {
+  var limit = Math.min(Math.max(Number(q.limit) || 50, 1), 2000);
+  var offset = Math.max(Number(q.offset) || 0, 0);
+  var parts = [];
+  if (kind === 'all' || kind === 'sales' || kind === 'iou' || kind === 'voided') {
+    var only = kind === 'sales' ? " AND o.status = 'completed'" : kind === 'voided' ? " AND o.status = 'voided'" : kind === 'iou' ? " AND o.status = 'completed' AND o.payment_method = 'iou'" : '';
+    parts.push("SELECT 'sale' AS kind, o.id, o.created_at AS at" + SALES + only);
+  }
+  if (kind === 'all' || kind === 'refunds') parts.push("SELECT 'refund' AS kind, r.id, r.created_at AS at" + REFUNDS);
+  var page = (await pool.query('SELECT * FROM (' + parts.join(' UNION ALL ') + ') x ORDER BY at DESC, id DESC LIMIT ' + (limit + 1) + ' OFFSET ' + offset, args)).rows;
+  var more = page.length > limit;
+  page = page.slice(0, limit);
+  return { rows: await rowsOf(page), more: more };
 }
 
 // Each transaction of the page as the report lists it: the sale with its

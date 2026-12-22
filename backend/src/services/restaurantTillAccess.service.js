@@ -779,7 +779,7 @@ async function transactions(token, p) {
   if (!(a.role === 'manager' || a.can.charge || a.can.refund)) fail('forbidden', 'Your role does not see the transactions. Ask a manager.');
   var day = function (ago) { return new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10); };
   var oldest = day(31);
-  var q = { from: p.from || oldest, to: p.to || day(0), q: p.q, kind: 'all', offset: p.offset, limit: Math.min(Number(p.limit) || 60, 100) };
+  var q = { from: p.from || oldest, to: p.to || day(0), q: p.q, kind: 'all', rowsOnly: true, offset: p.offset, limit: Math.min(Number(p.limit) || 60, 100) };
   if (a.role !== 'manager' && q.from < oldest) q.from = oldest;
   var out = await require('./restaurantTillSales.service').report(session.posCompanyId, q);
   return { rows: out.rows, more: out.more, from: q.from || null };

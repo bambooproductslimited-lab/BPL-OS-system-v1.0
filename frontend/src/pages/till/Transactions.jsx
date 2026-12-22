@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/DashKit';
 import SearchInput from '../../components/SearchInput';
 import { posFetch } from '../../lib/posApi';
@@ -36,6 +36,10 @@ export default function Transactions({ token, onClose, onReceipt, refund, onAuth
   const [pick, setPick] = useState(null); // the transaction shown on the right
   const [refundId, setRefundId] = useState(null);
   const [reload, setReload] = useState(0);
+  // The till gives a new onAuth on each of its redraws (its clock, the
+  // kitchen's count): kept aside so a redraw does not start the list again.
+  const authRef = useRef(onAuth);
+  authRef.current = onAuth;
   useEffect(() => {
     let live = true;
     const t = setTimeout(async () => {
@@ -44,10 +48,10 @@ export default function Transactions({ token, onClose, onReceipt, refund, onAuth
         if (!live) return;
         setData(d); setError(null);
         setPick((p) => (p && d.rows.find((r) => r.id === p.id)) || null);
-      } catch (err) { if (live) { if (err.status === 401 && onAuth) onAuth(); else setError(err.message); } }
+      } catch (err) { if (live) { if (err.status === 401 && authRef.current) authRef.current(); else setError(err.message); } }
     }, q ? 300 : 0);
     return () => { live = false; clearTimeout(t); };
-  }, [token, q, reload, onAuth]);
+  }, [token, q, reload]);
   async function more() {
     setBusy(true);
     try {
