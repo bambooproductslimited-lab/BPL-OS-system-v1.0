@@ -56,3 +56,27 @@ test('the picture of a ticket with a two-language name is drawn like the English
   assert.ok(question.bits.equals(marks.bits));
   assert.ok(!both.bits.equals(question.bits));
 });
+
+// With the Noto fonts (lib/ticketFonts.js), as on the server: the letters
+// the bitmap font lacks are drawn too, in the columns the till gave them,
+// and the English letters around them stay where they were.
+test('with the fonts, Chinese, Korean and Thai letters print in their columns', async function () {
+  function doc(text) { return { cols: 42, pages: [[{ t: 'line', text: text, align: 'left', bold: false, scale: 1 }]] }; }
+  function inkIn(page, x0, x1) {
+    var n = 0;
+    for (var y = 0; y < page.height; y++) for (var x = x0; x < x1; x++) if (page.bits[y * page.rowBytes + (x >> 3)] & (0x80 >> (x & 7))) n++;
+    return n;
+  }
+  var left = (576 - 42 * 12) / 2;
+  var zh = (await ticketImage.rasterDoc(doc('1 x 宫保鸡丁 Kung Pao'), { paperMm: 80 }))[0];
+  var blank = (await ticketImage.rasterDoc(doc('1 x ' + ' '.repeat(8) + ' Kung Pao'), { paperMm: 80 }))[0];
+  // Columns 4 to 12 hold the four Chinese letters (two columns each).
+  assert.ok(inkIn(zh, left + 4 * 12, left + 12 * 12) > 200);
+  assert.equal(inkIn(blank, left + 4 * 12, left + 12 * 12), 0);
+  // "Kung Pao" from column 13 on is drawn the same in both.
+  assert.equal(inkIn(zh, left + 13 * 12, 576), inkIn(blank, left + 13 * 12, 576));
+  for (var text of ['2 x 김치찌개', '1 x ต้มยำกุ้ง', '1 x ラーメン']) {
+    var pg = (await ticketImage.rasterDoc(doc(text), { paperMm: 80 }))[0];
+    assert.ok(inkIn(pg, left + 4 * 12, 576) > 100, text);
+  }
+});

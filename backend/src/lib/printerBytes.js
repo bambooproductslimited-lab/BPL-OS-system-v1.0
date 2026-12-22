@@ -52,8 +52,8 @@ function languageOf(printer) {
 }
 
 // A job's ticket for one printer.
-function bytesFor(printer, doc, o) {
-  var pages = ticketImage.rasterDoc(doc, { paperMm: printer.paper_mm });
+async function bytesFor(printer, doc, o) {
+  var pages = await ticketImage.rasterDoc(doc, { paperMm: printer.paper_mm });
   return languageOf(printer) === 'star' ? star(pages, o) : escpos(pages, o);
 }
 

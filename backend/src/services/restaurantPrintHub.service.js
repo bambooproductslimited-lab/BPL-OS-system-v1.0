@@ -127,7 +127,7 @@ async function jobsFor(hub) {
     await pool.query("UPDATE restaurant_print_jobs SET status = 'printing', sent_at = now(), attempts = attempts + 1 WHERE id = $1", [job.id]);
     out.push({
       id: job.id, mac: pr.mac, ip: pr.last_ip, port: pr.port || 9100, language: printerBytes.languageOf(pr), title: job.title,
-      data: printerBytes.bytesFor(pr, job.doc, { kick: job.kick }).toString('base64')
+      data: (await printerBytes.bytesFor(pr, job.doc, { kick: job.kick })).toString('base64')
     });
   }
   return out;

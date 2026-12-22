@@ -46,8 +46,9 @@ function bytes() {
 // a mark: US (0x1F) and its code point in six hex digits. Printing that
 // draws the page as a picture with the device's own fonts (PassPRNT, the
 // print dialog, a Star printer over USB) gets the letter back (readEscPos)
-// and prints both languages; bytes sent as they are to a printer, which has
-// no such letters, leave it out (plainEscPos: "Kung Pao chicken").
+// and prints both languages; so does a printer sent the bytes themselves
+// (printerEscPos: such a line goes as a picture of it); only where no
+// picture can be drawn are they left out (plainEscPos: "Kung Pao chicken").
 var MARK = 0x1f;
 function markBytes(cp) {
   var h = ('000000' + cp.toString(16).toUpperCase()).slice(-6), out = [MARK];
@@ -215,6 +216,114 @@ export function plainEscPos(byteArray) {
   return out;
 }
 
+// The bytes for a printer, as plainEscPos, except that a line with letters
+// the printer lacks (Chinese, Thai, Arabic…) goes as a picture of that line
+// (GS v 0), drawn with this device's own fonts in the printer's own letter
+// cells (12 x 24 dots, bigger for big letters), so its columns stay where
+// the till laid them out. Lines of plain letters stay text. Without a
+// canvas to draw on: plainEscPos.
+function canDraw() { try { return typeof document !== 'undefined' && !!document.createElement('canvas').getContext('2d'); } catch { return false; } }
+function lineCols(byteArray) {
+  var cols = LINE_WIDTH_58MM;
+  readEscPos(byteArray).pages.forEach(function (p) { p.forEach(function (x) { if (x.t === 'line') cols = Math.max(cols, textWidth(x.text) * x.scale); }); });
+  return cols;
+}
+var LINE_FONT = '"DejaVu Sans Mono", Menlo, Consolas, "Courier New", monospace';
+var WORLD_FONT = 'system-ui, "Noto Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans Thai", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans Arabic", sans-serif';
+function lineRaster(text, st, cols) {
+  var big = st.scale >= 2 ? 2 : 1, cw = 12 * big, ch = 24 * big;
+  var W = cols * 12, H = ch + 6 * big; // a text line's height, its spacing in
+  var canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  var g = canvas.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#000'; g.textBaseline = 'middle';
+  // The pieces: a plain letter, one cell; a run of others, the cells the
+  // till gave it (a Chinese letter two).
+  var cs = Array.from(text), segs = [], i = 0;
+  while (i < cs.length) {
+    var c = cs[i].codePointAt(0);
+    if (latin1(c)) { segs.push({ t: cs[i], n: 1 }); i++; continue; }
+    var run = '';
+    while (i < cs.length && (!latin1(cs[i].codePointAt(0)) || (cs[i] === ' ' && i + 1 < cs.length && !latin1(cs[i + 1].codePointAt(0))))) { run += cs[i]; i++; }
+    segs.push({ t: run, n: Math.max(1, textWidth(run)), run: true });
+  }
+  var used = segs.reduce(function (a, s) { return a + s.n; }, 0);
+  var x = st.align === 'center' ? Math.floor((W - used * cw) / 2) : st.align === 'right' ? W - used * cw : 0;
+  var weight = st.bold ? '700 ' : '500 ';
+  segs.forEach(function (s) {
+    var room = s.n * cw;
+    if (s.run) {
+      g.font = weight + Math.round(ch * 0.9) + 'px ' + WORLD_FONT;
+      var w = g.measureText(s.t).width, sq = w > room ? room / w : 1;
+      g.save(); g.translate(x, H / 2); g.scale(sq, 1); g.fillText(s.t, 0, 0); g.restore();
+    } else if (s.t !== ' ') {
+      g.font = weight + Math.round(cw / 0.6) + 'px ' + LINE_FONT;
+      var lw = g.measureText(s.t).width;
+      g.save(); g.translate(x + Math.max(0, (cw - lw) / 2), H / 2); if (lw > cw) g.scale(cw / lw, 1); g.fillText(s.t, 0, 0); g.restore();
+    }
+    x += room;
+  });
+  var px = g.getImageData(0, 0, W, H).data, rowBytes = Math.ceil(W / 8);
+  var out = [GS, 0x76, 0x30, 0x00, rowBytes & 0xff, rowBytes >> 8, H & 0xff, H >> 8];
+  for (var yy = 0; yy < H; yy++) {
+    for (var bx = 0; bx < rowBytes; bx++) {
+      var v = 0;
+      for (var bit = 0; bit < 8; bit++) {
+        var xx = bx * 8 + bit;
+        if (xx < W) { var o = (yy * W + xx) * 4; if (px[o] + px[o + 1] + px[o + 2] < 420) v |= 0x80 >> bit; }
+      }
+      out.push(v);
+    }
+  }
+  return out;
+}
+export function printerEscPos(byteArray) {
+  var b = byteArray || [];
+  if (!canDraw()) return plainEscPos(b);
+  var cols = null;
+  var out = [], seg = '', st = { align: 'left', bold: false, scale: 1 };
+  var segStart = 0; // where in out this line's text starts
+  function flushLine(nl) {
+    if (seg && Array.from(seg).some(function (x) { return !latin1(x.codePointAt(0)); })) {
+      if (cols == null) cols = lineCols(b);
+      out.length = segStart;
+      // The picture, left-aligned (its own alignment is drawn in), then the
+      // line's alignment back.
+      out.push(ESC, 0x61, 0);
+      out.push.apply(out, lineRaster(seg, st, cols));
+      out.push(ESC, 0x61, st.align === 'center' ? 1 : st.align === 'right' ? 2 : 0);
+      seg = '';
+      return; // the picture ends its own line: no line feed
+    }
+    if (seg) { var p = plainLine(seg, latin1); for (var j = 0; j < p.length; j++) out.push(p.charCodeAt(j) & 0xff); }
+    seg = '';
+    if (nl) out.push(0x0a);
+  }
+  for (var i = 0; i < b.length; i++) {
+    var c = b[i];
+    if (c === ESC || c === GS) {
+      var n = escPosCommandLength(b, i);
+      // Commands inside a line apply to it all (they come before its text).
+      if (c === ESC && b[i + 1] === 0x40) st = { align: 'left', bold: false, scale: 1 };
+      else if (c === ESC && b[i + 1] === 0x61) { var a = b[i + 2]; st.align = a === 1 || a === 49 ? 'center' : a === 2 || a === 50 ? 'right' : 'left'; }
+      else if (c === ESC && b[i + 1] === 0x45) st.bold = !!(b[i + 2] & 1);
+      else if (c === GS && b[i + 1] === 0x21) { var m = b[i + 2]; st.scale = Math.max(((m >> 4) & 7) + 1, (m & 7) + 1); }
+      if (seg) flushLine(false);
+      for (var k = 0; k < n && i + k < b.length; k++) out.push(b[i + k]);
+      i += n - 1;
+      segStart = out.length;
+      continue;
+    }
+    if (c === MARK) { var cp = markAt(b, i); if (cp != null) { seg += String.fromCodePoint(cp); i += 6; } continue; }
+    if (c === 0x0a) { flushLine(true); segStart = out.length; continue; }
+    if (c < 0x20) { if (seg) flushLine(false); out.push(c); segStart = out.length; continue; }
+    seg += String.fromCharCode(c);
+  }
+  if (seg) flushLine(false);
+  return out;
+}
+
 // buildReceiptBytes(order, companyName, cashierName, opts) -> plain array
 // of byte values (0-255) ready to send to a printer's bulk/write endpoint.
 // opts.cutAfter (default true), opts.kickDrawer (default false — only
@@ -296,11 +405,8 @@ function money2(n) { return 'GHS ' + Number(n || 0).toFixed(2); }
 function wrapWords(text, width, indent) {
   var out = [], cur = '';
   String(text || '').split(/\s+/).filter(Boolean).forEach(function (w) {
-    // A word with no Latin letter or digit (a dish's Chinese name) stays
-    // with the words before it: a printer without those letters leaves it
-    // out, and a line of nothing but it would print as '????'.
     if (!cur) cur = w;
-    else if (textWidth(cur + ' ' + w) <= width || !/[0-9A-Za-z\u00c0-\u024f]/.test(w)) cur += ' ' + w;
+    else if (textWidth(cur + ' ' + w) <= width) cur += ' ' + w;
     else { out.push(cur); cur = (indent || '') + w; }
   });
   if (cur) out.push(cur);
@@ -896,7 +1002,7 @@ function toBase64(byteArray) {
   return btoa(s);
 }
 export function rawBtLink(byteArray) {
-  return 'intent:base64,' + toBase64(plainEscPos(byteArray)) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;S.browser_fallback_url=' + encodeURIComponent(RAWBT_PLAY) + ';end;';
+  return 'intent:base64,' + toBase64(printerEscPos(byteArray)) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;S.browser_fallback_url=' + encodeURIComponent(RAWBT_PLAY) + ';end;';
 }
 export function rawBtPrinter(paperMm) {
   var mm = Number(paperMm) === 58 ? 58 : 80;
@@ -1036,7 +1142,7 @@ export function eposSend(address, byteArray) {
         eposMode[address] = 'blind';
       }
     }
-    var xml = eposXml(toHex(plainEscPos(byteArray)));
+    var xml = eposXml(toHex(printerEscPos(byteArray)));
     if (eposMode[address] === 'blind') {
       // The printer prints it; only its reply cannot be read.
       try { await eposPost(url, xml, true); } catch (e3) { eposMode[address] = null; throw unreachable(e3 && e3.message); }
@@ -1282,7 +1388,7 @@ async function connectUsbPrinter(device) {
         await device.open();
         await device.claimInterface(picked.iface);
       }
-      var data = star ? escPosToStarRaster(byteArray) : new Uint8Array(plainEscPos(byteArray));
+      var data = star ? escPosToStarRaster(byteArray) : new Uint8Array(printerEscPos(byteArray));
       // In pieces: a picture receipt is tens of kilobytes.
       for (var i = 0; i < data.length; i += 16384) await device.transferOut(picked.endpoint, data.slice(i, i + 16384));
     },
@@ -1397,7 +1503,7 @@ async function connectBluetoothPrinter(device) {
         if (!ch) throw new Error(tr(BT_NO_CONNECT));
       }
       var withResponse = !!ch.properties.write;
-      var bytes = new Uint8Array(plainEscPos(byteArray));
+      var bytes = new Uint8Array(printerEscPos(byteArray));
       var i = 0;
       while (i < bytes.length) {
         var part = bytes.slice(i, i + size);

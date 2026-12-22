@@ -41,7 +41,7 @@ function wrap(text, width, indent) {
   var words = String(text || '').split(/\s+/).filter(Boolean), out = [], cur = '';
   words.forEach(function (w) {
     if (!cur) cur = w;
-    else if ((cur + ' ' + w).length <= width) cur += ' ' + w;
+    else if (ticketImage.textWidth(cur + ' ' + w) <= width) cur += ' ' + w;
     else { out.push(cur); cur = (indent || '') + w; }
   });
   if (cur) out.push(cur);
