@@ -83,3 +83,18 @@
   .pos-tabs-sq-when { grid-column: 1; grid-row: 2; flex-direction: row; gap: 8px; }
   .pos-tabs-sq-amt { grid-row: 1 / 3; grid-column: 2; }
 }
+
+/* Deleting open orders: a bin on each, or Select to tick several and delete them together. */
+.pos-tabs-sq-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+.pos-tabs-sq-row.is-picking { grid-template-columns: auto minmax(0, 1fr); }
+.pos-tabs-sq-check { display: grid; place-items: center; width: 26px; height: 26px; margin: 0 8px 0 4px; font-size: 15px; font-weight: 900; color: #fff; border: 2px solid var(--pos-line, rgba(127,127,127,.45)); border-radius: 8px; }
+.pos-tabs-sq-row.is-picked .pos-tabs-sq-check { background: #dc2626; border-color: #dc2626; }
+.pos-tabs-sq-row.is-picked { background: color-mix(in srgb, #dc2626 9%, transparent); }
+.pos-tabs-sq-del { width: 40px; height: 40px; font-size: 18px; line-height: 1; background: none; border: 1px solid transparent; border-radius: 12px; cursor: pointer; opacity: .75; }
+.pos-tabs-sq-del:hover, .pos-tabs-sq-del:active { opacity: 1; border-color: color-mix(in srgb, #dc2626 45%, transparent); background: color-mix(in srgb, #dc2626 10%, transparent); }
+.pos-tabs-sq-select { margin-left: auto; min-height: 38px; }
+.pos-tabs-sq-head .pos-tabs-sq-select + .pos-icon-btn { margin-left: 6px; }
+.pos-tabs-sq-pickbar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 12px 4px 2px; margin-top: 4px; background: inherit; border-top: 1px solid var(--pos-line, rgba(127,127,127,.25)); }
+.pos-tabs-sq-pickbar .btn-danger { margin-left: auto; min-height: 46px; padding: 0 20px; font-weight: 800; color: #fff; background: #dc2626; border-color: #dc2626; }
+.pos-tabs-sq-pickbar .btn-danger:disabled { opacity: .45; }
+.pos-order-del { display: inline-block; margin-top: 4px; font-size: 13px; }

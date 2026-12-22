@@ -466,6 +466,7 @@ export default function RestaurantPosPage() {
   const [tabQ, setTabQ] = useState(''); // Open orders: search
   const [tabSort, setTabSort] = useState('old'); // and sort
   const [tabMore, setTabMore] = useState(null); // the order whose ⋯ is open
+  const [tabPick, setTabPick] = useState(null); // ids ticked to delete together, or null when not picking
   const [newDish, setNewDish] = useState(false); // opened from ＋ New dish: the menu, at a new dish
   const [disputeFor, setDisputeFor] = useState(null); // a problem reported: { orderId?, tabId?, label, customerName }
   const [stockOpen, setStockOpen] = useState(false);
@@ -1808,14 +1809,31 @@ export default function RestaurantPosPage() {
     } catch { /* the payment screen asks again */ }
   }
   async function dropTab(t) {
-    if (!window.confirm(tr('Remove the open order for {name}? Nothing has been paid for it.', { name: tabName(t) }))) return;
+    if (!window.confirm(tr('Delete the open order for {name}? Nothing has been paid for it.', { name: tabName(t) }))) return;
     try {
       await posFetch('DELETE', '/pos/tabs/' + t.id, session.token);
       if (currentTab && currentTab.id === t.id) clearOrder();
-      setToast(tr('Open order removed.'));
+      setToast(tr('Open order deleted.'));
       loadTabs();
       loadShift();
     } catch (err) { setToast(err.message); }
+  }
+  // Several open orders deleted at once (Open orders → Select).
+  async function dropMany(ids) {
+    const picked = tabs.filter((t) => ids.includes(t.id));
+    if (!picked.length) return;
+    const total = money(picked.reduce((a, t) => a + t.total, 0));
+    if (!window.confirm(picked.length === 1
+      ? tr('Delete the open order for {name}? Nothing has been paid for it.', { name: tabName(picked[0]) })
+      : tr('Delete these {n} open orders ({amount})? Nothing has been paid for them, and the kitchen is told to stop.', { n: picked.length, amount: total }))) return;
+    let done = 0; let firstErr = null;
+    for (const t of picked) {
+      try { await posFetch('DELETE', '/pos/tabs/' + t.id, session.token); done += 1; if (currentTab && currentTab.id === t.id) clearOrder(); }
+      catch (err) { if (!firstErr) firstErr = tabName(t) + ': ' + err.message; }
+    }
+    setTabPick(null);
+    setToast(firstErr ? tr('{n} deleted. Not deleted: {why}', { n: done, why: firstErr }) : done === 1 ? tr('Open order deleted.') : tr('{n} open orders deleted.', { n: done }));
+    loadTabs(); loadShift();
   }
   async function reprint(orderId) {
     try {
@@ -2228,6 +2246,7 @@ export default function RestaurantPosPage() {
             {currentTab ? tr('Open since {time}', { time: timeOf(currentTab.createdAt) }) + ' · ' + (cartCount === 1 ? tr('1 item') : tr('{n} items', { n: cartCount })) : cartCount ? (cartCount === 1 ? tr('1 item') : tr('{n} items', { n: cartCount })) : tr('Tap a dish to start.')}
           </p>
           {liveTab && liveTab.kitchen && <KitchenTag kitchen={liveTab.kitchen} />}
+          {liveTab && can('removeTable') && <button type="button" className="pos-link is-bad pos-order-del" onClick={() => dropTab(liveTab)}>🗑 {tr('Delete ticket')}</button>}
           {liveTab && (liveTab.paidAtTable || []).length > 0 && (
             <span className="tbill-chip">💳 {paidAheadWords(liveTab.paidAtTable, money(liveTab.paidAtTable.reduce((a, p) => a + p.amount - (p.tip || 0), 0)), tr)}</span>
           )}
@@ -2837,13 +2856,16 @@ export default function RestaurantPosPage() {
       )}
 
       {tabsOpen && (
-        <div className="dialog-backdrop" onClick={() => setTabsOpen(false)}>
+        <div className="dialog-backdrop" onClick={() => { setTabsOpen(false); setTabPick(null); }}>
           {/* Like Square's open tickets: search, the oldest first, each order's name, waiter, how long ago and its total; a tap opens it. */}
           <div className="dialog pos-panel pos-tabs-sq" onClick={(e) => e.stopPropagation()}>
             <div className="pos-tabs-sq-head">
               <h2>{tr('Open orders')} <small>({tabs.length})</small></h2>
               <span className="pos-tabs-sq-total">{tr('Total: {amount}', { amount: money(tabs.reduce((a, t) => a + t.total, 0)) })}</span>
-              <button type="button" className="pos-icon-btn" onClick={() => setTabsOpen(false)} aria-label={tr('Close')}>×</button>
+              {can('removeTable') && tabs.length > 0 && (
+                <button type="button" className={'btn tl-btn pos-tabs-sq-select' + (tabPick ? ' btn-secondary' : ' btn-ghost')} onClick={() => setTabPick(tabPick ? null : [])}>{tabPick ? tr('Cancel') : '☑ ' + tr('Select')}</button>
+              )}
+              <button type="button" className="pos-icon-btn" onClick={() => { setTabsOpen(false); setTabPick(null); }} aria-label={tr('Close')}>×</button>
             </div>
             {tabs.length > 0 && (
               <div className="pos-tabs-sq-tools">
@@ -2863,8 +2885,10 @@ export default function RestaurantPosPage() {
                 {tabsShown.map((t) => {
                   const n = t.lines.reduce((a, l) => a + l.qty, 0);
                   return (
-                  <li key={t.id} className={'pos-tabs-sq-row is-' + (t.fulfillment || 'dine_in') + (tabMore === t.id ? ' is-more' : '')}>
-                    <button type="button" className="pos-tabs-sq-open" onClick={() => openTab(t, false)}>
+                  <li key={t.id} className={'pos-tabs-sq-row is-' + (t.fulfillment || 'dine_in') + (tabMore === t.id && !tabPick ? ' is-more' : '') + (tabPick ? ' is-picking' : '') + (tabPick && tabPick.includes(t.id) ? ' is-picked' : '')}>
+                    {tabPick && <span className="pos-tabs-sq-check" aria-hidden="true">{tabPick.includes(t.id) ? '✓' : ''}</span>}
+                    <button type="button" className="pos-tabs-sq-open" aria-pressed={tabPick ? tabPick.includes(t.id) : undefined}
+                      onClick={() => (tabPick ? setTabPick(tabPick.includes(t.id) ? tabPick.filter((x) => x !== t.id) : tabPick.concat(t.id)) : openTab(t, false))}>
                       <span className="pos-tabs-sq-name">
                         <b>{tabName(t)}</b>
                         <small>{t.waiterName || tr('No waiter')}{(t.fulfillment || 'dine_in') !== 'dine_in' ? ' · ' + fulfillmentName(t.fulfillment) : ''}</small>
@@ -2875,7 +2899,8 @@ export default function RestaurantPosPage() {
                       </span>
                       <span className="pos-tabs-sq-amt">{money(t.total)}</span>
                     </button>
-                    <button type="button" className={'pos-tabs-sq-dots' + (tabMore === t.id ? ' is-on' : '')} onClick={() => setTabMore(tabMore === t.id ? null : t.id)} aria-label={tr('More for {name}', { name: tabName(t) })} aria-expanded={tabMore === t.id}>⋯</button>
+                    {!tabPick && can('removeTable') && <button type="button" className="pos-tabs-sq-del" onClick={() => dropTab(t)} aria-label={tr('Delete the open order for {name}', { name: tabName(t) })} title={tr('Delete')}>🗑</button>}
+                    {!tabPick && <button type="button" className={'pos-tabs-sq-dots' + (tabMore === t.id ? ' is-on' : '')} onClick={() => setTabMore(tabMore === t.id ? null : t.id)} aria-label={tr('More for {name}', { name: tabName(t) })} aria-expanded={tabMore === t.id}>⋯</button>}
                     {(t.kitchen || t.onlineRef || t.delivery || t.unavailable > 0) && (
                       <div className="pos-tabs-sq-tags">
                         <KitchenTag kitchen={t.kitchen} compact />{t.onlineRef && <span className="tl-web">{t.onlineRef}</span>}
@@ -2884,11 +2909,11 @@ export default function RestaurantPosPage() {
                         {t.unavailable > 0 && <Status tone="warn">{t.unavailable === 1 ? tr('1 item is off the menu now') : tr('{n} items are off the menu now', { n: t.unavailable })}</Status>}
                       </div>
                     )}
-                    {tabMore === t.id && (
+                    {tabMore === t.id && !tabPick && (
                       <div className="pos-tabs-sq-more">
                         <small className="dk-muted">{[tr('open since {time}', { time: timeOf(t.createdAt) }), t.openedBy ? tr('by {name}', { name: t.openedBy }) : null, t.fulfillment === 'delivery' ? t.deliveryAddress + ' · ' + t.customerPhone : null].filter(Boolean).join(' · ')}</small>
                         <div className="pos-tab-actions">
-                          {can('removeTable') && <button type="button" className="pos-link is-bad" onClick={() => dropTab(t)}>{tr('Remove')}</button>}
+                          {can('removeTable') && <button type="button" className="pos-link is-bad" onClick={() => dropTab(t)}>{tr('Delete')}</button>}
                           <button type="button" className="pos-link" onClick={() => setDisputeFor({ tabId: t.id, label: t.name, customerName: t.guestName || t.customerName || '' })}>{tr('Problem?')}</button>
                           {can('keepOpen') && !t.offline && !t.delivery && !t.onlineRef && !String(t.id).startsWith('local:') && <button type="button" className="pos-link" onClick={() => setMoveFor(t)}>⇄ {tr('Move')}</button>}
                           {t.fulfillment === 'delivery' && !t.delivery && can('delivery') && <button type="button" className="btn btn-secondary tl-btn" onClick={() => { setTabsOpen(false); sendOut({ tabId: t.id }); }}>🛵 {tr('Send')}</button>}
@@ -2907,6 +2932,17 @@ export default function RestaurantPosPage() {
                 })}
                 {!tabsShown.length && <li className="pos-empty">{tr('No open order matches.')}</li>}
               </ul>
+            )}
+            {tabPick && (
+              <div className="pos-tabs-sq-pickbar">
+                <button type="button" className="pos-link" onClick={() => setTabPick(tabPick.length === tabsShown.length ? [] : tabsShown.map((t) => t.id))}>
+                  {tabPick.length === tabsShown.length && tabsShown.length ? tr('Select none') : tr('Select all')}
+                </button>
+                <span className="dk-muted">{tr('{n} selected', { n: tabPick.length })}</span>
+                <button type="button" className="btn btn-danger tl-btn" disabled={!tabPick.length} onClick={() => dropMany(tabPick)}>
+                  🗑 {tabPick.length > 1 ? tr('Delete {n} orders', { n: tabPick.length }) : tr('Delete')}
+                </button>
+              </div>
             )}
           </div>
         </div>
