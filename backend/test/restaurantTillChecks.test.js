@@ -324,3 +324,15 @@ test('a waiter typed on the till: counts as the waiter, kept with the order, the
   // Not required: no waiter at all is fine.
   await pos.createOrder(tok.ama, { tableId: t1, fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 1 }], payments: cash(20) });
 });
+
+test('the till\'s Transactions: a cashier sees the sales, newest first, searchable by dish, without a manager PIN', async function () {
+  var first = await pos.createOrder(tok.ama, { tableId: t1, fulfillment: 'dine_in', items: [{ menuItemId: juice, qty: 1 }], payments: cash(20) });
+  var list = await access.transactions(tok.ama, {});
+  assert.ok(list.rows.length >= 1);
+  assert.equal(list.rows[0].id, first.id);
+  assert.ok(list.rows[0].items.length >= 1);
+  var found = await access.transactions(tok.ama, { q: list.rows[0].items[0].name.slice(0, 5) });
+  assert.ok(found.rows.some(function (r) { return r.id === first.id; }));
+  var none = await access.transactions(tok.ama, { q: 'zzqqnothing' });
+  assert.equal(none.rows.length, 0);
+});

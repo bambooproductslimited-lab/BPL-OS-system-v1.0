@@ -75,6 +75,9 @@ router.post('/settings/customers', posAuth, async function (req, res, next) {
 router.post('/settings/activity', posAuth, async function (req, res, next) {
   try { res.json(await access.activityReport(req.posToken, req.body, req.ip)); } catch (e) { next(e); }
 });
+router.post('/transactions', posAuth, async function (req, res, next) {
+  try { res.json(await access.transactions(req.posToken, req.body)); } catch (e) { next(e); }
+});
 router.post('/settings/sales', posAuth, async function (req, res, next) {
   try { res.json(await access.salesReport(req.posToken, req.body, req.ip)); } catch (e) { next(e); }
 });

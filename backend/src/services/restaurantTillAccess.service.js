@@ -768,6 +768,23 @@ async function salesReport(token, p, ip) {
   return require('./restaurantTillSales.service').report(m.session.posCompanyId, p);
 }
 
+// The till's Transactions screen (till/Transactions.jsx), like Square's: the
+// sales and refunds of some days, newest first, for anyone who takes
+// payments or refunds (a manager any days; the others the last 31 days),
+// without the settings' manager PIN. The day's totals stay in the report.
+async function transactions(token, p) {
+  p = p || {};
+  var session = posSession(token);
+  var a = await accessOf(session.posCompanyId, session.posEmployeeId);
+  if (!(a.role === 'manager' || a.can.charge || a.can.refund)) fail('forbidden', 'Your role does not see the transactions. Ask a manager.');
+  var day = function (ago) { return new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10); };
+  var oldest = day(31);
+  var q = { from: p.from || oldest, to: p.to || day(0), q: p.q, kind: 'all', offset: p.offset, limit: Math.min(Number(p.limit) || 60, 100) };
+  if (a.role !== 'manager' && q.from < oldest) q.from = oldest;
+  var out = await require('./restaurantTillSales.service').report(session.posCompanyId, q);
+  return { rows: out.rows, more: out.more, from: q.from || null };
+}
+
 // The monthly report (restaurantReport.service.js) for the back office: the
 // month's sales by kitchen group, shift and hour, the best sellers and the
 // kitchen bonus — over every sale on the books, those brought in from
@@ -795,6 +812,6 @@ module.exports = {
   TILL_METHODS: TILL_METHODS, CURRENCIES: CURRENCIES, FULFILLMENTS: FULFILLMENTS, ROLES: ROLES, PERMISSIONS: PERMISSIONS, DEFAULTS: DEFAULTS, cashierOnDuty: cashierOnDuty,
   settingsOf: settingsOf, accessOf: accessOf, need: need, settingsManager: settingsManager, allowedHere: allowedHere, checkSignIn: checkSignIn, profile: profile, tableOut: tableOut,
   refundApprover: refundApprover, openSettings: openSettings, saveSettings: saveSettings, cleanSettings: cleanSettings,
-  settingsCustomers: settingsCustomers, activityReport: activityReport, salesReport: salesReport, monthlyReport: monthlyReport, kitchenScreens: kitchenScreens,
+  settingsCustomers: settingsCustomers, activityReport: activityReport, salesReport: salesReport, transactions: transactions, monthlyReport: monthlyReport, kitchenScreens: kitchenScreens,
   drawers: drawers, disputes: disputes, accounts: accounts, menu: menu, stock: stock, purchasing: purchasing, closeDay: closeDay, rota: rota, rotaToday: rotaToday, rotaSwaps: rotaSwaps, timecards: timecards, staffOf: staffOf
 };

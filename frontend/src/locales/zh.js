@@ -20075,4 +20075,11 @@ export default {
   "Type the table or name": "输入桌号或名称",
   "On: the cashier types the table or a name for the order, e.g. T 7 or Chai. No floor plan to pick from.": "开：收银员输入订单的桌号或名称，例如 T 7 或 Chai。不用从平面图选择。",
   "Off: the cashier picks the table on the floor plan. Turn on to type the table or a name instead.": "关：收银员在平面图上选桌。打开后可改为输入桌号或名称。",
+  "Today, {date}": "今天，{date}",
+  "Yesterday, {date}": "昨天，{date}",
+  "No transaction matches.": "没有匹配的交易。",
+  "No transactions yet.": "还没有交易。",
+  "refunded {amount}": "已退款 {amount}",
+  "Shown from {date}. Older ones are in Till settings → Sales.": "从 {date} 起显示。更早的在收银设置 → 销售中。",
+  "Tap a transaction to see it.": "点一笔交易查看详情。",
 };

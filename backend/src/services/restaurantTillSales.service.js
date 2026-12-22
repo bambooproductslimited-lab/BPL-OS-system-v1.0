@@ -43,7 +43,8 @@ async function report(companyId, q) {
   else if (q.source === 'till') common.push("o.source <> 'square'");
   if (q.q && String(q.q).trim()) {
     var w = arg('%' + String(q.q).trim().replace(/[%_]/g, '') + '%');
-    common.push('(o.order_no ILIKE ' + w + ' OR o.customer_name ILIKE ' + w + ' OR o.ticket_name ILIKE ' + w + ' OR g.name ILIKE ' + w + ' OR t.name ILIKE ' + w + ')');
+    common.push('(o.order_no ILIKE ' + w + ' OR o.customer_name ILIKE ' + w + ' OR o.ticket_name ILIKE ' + w + ' OR g.name ILIKE ' + w + ' OR t.name ILIKE ' + w +
+      ' OR EXISTS (SELECT 1 FROM restaurant_order_items si WHERE si.order_id = o.id AND si.name ILIKE ' + w + '))');
   }
   var saleWhere = ['o.company_id = $1', 'o.created_at >= $2::date', "o.created_at < $3::date + interval '1 day'"].concat(common);
   var refundWhere = ['r.company_id = $1', 'r.created_at >= $2::date', "r.created_at < $3::date + interval '1 day'"].concat(common);

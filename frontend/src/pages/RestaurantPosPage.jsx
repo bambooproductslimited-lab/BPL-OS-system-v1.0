@@ -18,6 +18,7 @@ import { Icon, Status } from '../components/DashKit';
 import DeviceLanguage from '../components/DeviceLanguage';
 import { IouDialog, RefundDialog, VipDialog } from './TillMoney';
 import TillSettings from './TillSettings';
+import Transactions from './till/Transactions';
 import PayDialog from './till/PayDialog';
 import HandInDialog from './till/HandInDialog';
 import MoreMenu from './till/MoreMenu';
@@ -461,6 +462,7 @@ export default function RestaurantPosPage() {
   // The person's role on the till and the till's settings (TillSettings.jsx)
   const [tillAccess, setTillAccess] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false); // true, or the tab to open at
+  const [txnOpen, setTxnOpen] = useState(false); // the Transactions screen (till/Transactions.jsx)
   const [tabQ, setTabQ] = useState(''); // Open orders: search
   const [tabSort, setTabSort] = useState('old'); // and sort
   const [tabMore, setTabMore] = useState(null); // the order whose ⋯ is open
@@ -2583,7 +2585,7 @@ export default function RestaurantPosPage() {
             </span>
           </button>
           {/* Every sale and refund, day by day (Till settings → Sales). */}
-          <button type="button" className="pos-stat is-txns" onClick={() => setSettingsOpen('sales')} title={tr('Every sale and refund, by day')}>
+          <button type="button" className="pos-stat is-txns" onClick={() => setTxnOpen(true)} title={tr('Every sale and refund, by day')}>
             <span className="pos-stat-ico" aria-hidden="true"><Icon name="receipt" /></span>
             <span className="pos-stat-text">
               <small>{tr('Transactions')}</small>
@@ -3323,6 +3325,10 @@ export default function RestaurantPosPage() {
       {refundFor && (
         <RefundDialog token={session.token} startWith={refundFor === 'find' ? null : refundFor} onClose={() => setRefundFor(null)}
           onShowReceipt={(id) => { setRefundFor(null); reprint(id); }} onChanged={moneyChanged} onAuth={sessionEnded} />
+      )}
+      {txnOpen && (
+        <Transactions token={session.token} onClose={() => setTxnOpen(false)} onReceipt={(id) => { setTxnOpen(false); reprint(id); }}
+          refund={refundFromSettings} onAuth={sessionEnded} />
       )}
       {vipOpen && (
         <VipDialog token={session.token} startGuest={vipOpen.startGuest || null} onClose={() => setVipOpen(null)} onChanged={moneyChanged} onAuth={sessionEnded} />
