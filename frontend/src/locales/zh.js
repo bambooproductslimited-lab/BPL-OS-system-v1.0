@@ -20030,4 +20030,12 @@ export default {
   "Invoice for ...": "发票：……",
   "Letting offer for ...": "租赁报价：……",
   "Title, due date, PO reference and the ways to pay shown on it.": "标题、到期日、采购单号以及上面显示的付款方式。",
+  "A printing app, such as PrintGo": "打印应用,例如 PrintGo",
+  "For a Bluetooth receipt printer set up in PrintGo (or another printing app): each receipt opens the Share sheet as a picture; tap PrintGo and it prints. Connect the printer in PrintGo first.": "适用于在 PrintGo(或其他打印应用)中设置好的蓝牙小票打印机:每张小票会以图片形式打开“共享”面板,点按 PrintGo 即可打印。请先在 PrintGo 中连接打印机。",
+  "This device cannot share a picture with another app: use Safari on the iPhone or iPad.": "此设备无法将图片共享给其他应用:请在 iPhone 或 iPad 上使用 Safari。",
+  "Through a printing app, by Share · {n} mm paper": "通过打印应用(共享)· {n} 毫米纸",
+  "Print {what}": "打印{what}",
+  "the receipt": "小票",
+  "Printing app (PrintGo)": "打印应用(PrintGo)",
+  "this device cannot share a picture with another app.": "此设备无法将图片共享给其他应用。",
 };

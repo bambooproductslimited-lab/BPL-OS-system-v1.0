@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { tr } from '../lib/i18n.jsx';
 import {
   bluetoothSupported, buildTestBytes, deviceModel, eposPage, eposPrinter, iminTill, kitchenAddressOk, kitchenPrinterFor, passPrntComesBack, passPrntDrawer, passPrntPrinter, rawBtPrinter, requestBluetoothPrinter, requestUsbPrinter,
-  saveEposPrinter, saveNetworkPrinter, savePassPrnt, saveRawBt, saveSystemPrinter, setPassPrntComesBack, setPassPrntDrawer, systemPrinter, usbSupported
+  saveEposPrinter, saveNetworkPrinter, savePassPrnt, saveRawBt, saveShare, sharePrinter, shareSupported, saveSystemPrinter, setPassPrntComesBack, setPassPrntDrawer, systemPrinter, usbSupported
 } from '../lib/thermalPrinter';
 import './PrinterPanel.css';
 
@@ -59,11 +59,13 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
       else if (kind === 'system') next = systemPrinter(arg);
       else if (kind === 'passprnt') next = passPrntPrinter(arg);
       else if (kind === 'rawbt') next = rawBtPrinter(arg);
+      else if (kind === 'share') next = sharePrinter(arg);
       else if (kind === 'epos') next = eposPrinter(arg);
       else next = kind === 'usb' ? await requestUsbPrinter() : await requestBluetoothPrinter();
       saveSystemPrinter(kind === 'system' ? arg : null);
       savePassPrnt(kind === 'passprnt' ? arg : null);
       saveRawBt(kind === 'rawbt' ? arg : null);
+      saveShare(kind === 'share' ? arg : null);
       saveNetworkPrinter(kind === 'network' ? arg : null);
       saveEposPrinter(kind === 'epos' ? arg : null);
       onPrinter(next);
@@ -97,6 +99,7 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
     saveSystemPrinter(null);
     savePassPrnt(null);
     saveRawBt(null);
+    saveShare(null);
     saveNetworkPrinter(null);
     saveEposPrinter(null);
     onPrinter(null);
@@ -210,6 +213,25 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
       {rawPaper}
     </div>
   );
+  // A Bluetooth printer through a printing app on an iPhone or iPad (such
+  // as PrintGo), handed each receipt as a picture through Share.
+  const canShare = shareSupported();
+  const shareWay = (
+    <div key="share" className={'prp-way' + (printer && printer.kind === 'share' ? ' is-on' : '')}>
+      <span className="prp-way-ico" aria-hidden="true">📤</span>
+      <div className="prp-way-txt">
+        <strong>{tr('A printing app, such as PrintGo')}{ios && <em className="prp-best is-bt">{tr('Bluetooth')}</em>}</strong>
+        <small>{canShare
+          ? tr('For a Bluetooth receipt printer set up in PrintGo (or another printing app): each receipt opens the Share sheet as a picture; tap PrintGo and it prints. Connect the printer in PrintGo first.')
+          : tr('This device cannot share a picture with another app: use Safari on the iPhone or iPad.')}</small>
+      </div>
+      <div className="prp-way-acts">
+        {[80, 58].map((mm) => (
+          <button key={mm} type="button" className={'prp-chip' + (printer && printer.kind === 'share' && printer.paper === mm ? ' is-on' : '')} disabled={!!busy || !canShare} onClick={() => choose('share', mm)}>{tr('{n} mm', { n: mm })}</button>
+        ))}
+      </div>
+    </div>
+  );
   // This till's own printer (an iMin Swan 2): straight from Chrome over its
   // inside USB link, or through RawBT as the Bluetooth printer
   // "BluetoothPrinter" the till offers.
@@ -262,6 +284,7 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
   const kindText = !printer ? '' : printer.auto ? tr('Set for every till in Till settings → Printers · {n} mm paper', { n: printer.paper }) : printer.kind === 'network' ? tr('On the restaurant\'s network · {n} mm paper', { n: printer.paper }) : printer.kind === 'system' ? tr('Through this computer · {n} mm paper', { n: printer.paper })
     : printer.kind === 'passprnt' ? tr('Through PassPRNT · {n} mm paper', { n: printer.paper })
     : printer.kind === 'rawbt' ? tr('Through RawBT · {n} mm paper', { n: printer.paper })
+    : printer.kind === 'share' ? tr('Through a printing app, by Share · {n} mm paper', { n: printer.paper })
     : printer.kind === 'epos' ? tr('Epson ePOS-Print on the network · {n} mm paper', { n: printer.paper })
     : printer.kind === 'usb' ? (printer.star ? tr('USB · Star, printed as a picture') : tr('USB')) : tr('Bluetooth');
   return (
@@ -307,7 +330,7 @@ export default function PrinterPanel({ printer, onPrinter, companyName, onClose,
 
         {swan}
         {netWays}
-        <div className="prp-ways">{android ? [passWay, eposWay, rawWay, usbWay, systemWay, btWay] : ios ? [eposWay, passWay, usbWay, systemWay, btWay] : [systemWay, eposWay, usbWay, passWay, btWay]}</div>
+        <div className="prp-ways">{android ? [passWay, eposWay, rawWay, usbWay, systemWay, btWay, shareWay] : ios ? [eposWay, shareWay, passWay, usbWay, systemWay, btWay] : [systemWay, eposWay, usbWay, passWay, btWay, shareWay]}</div>
 
         {!ios && (
           <details className="prp-help" open={help} onToggle={(e) => setHelp(e.currentTarget.open)}>

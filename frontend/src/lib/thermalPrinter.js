@@ -1024,6 +1024,94 @@ export function reconnectRawBt() {
   return mm ? rawBtPrinter(mm) : null;
 }
 
+// ── A printing app, through Share (PrintGo and the like) ────────────────
+// Bluetooth receipt-printer apps on an iPhone or iPad (PrintGo: Thermal &
+// Bluetooth, and others) take no link from a web page, as PassPRNT does,
+// but take a picture through the Share sheet. Each receipt is drawn as one
+// picture the paper's width (its cuts as a gap and a dashed line), and
+// Share opens with it: tap the app, which prints it. The Share sheet opens
+// only from a tap: when the print comes after the till has talked to the
+// server, a button on the till opens it.
+var SHARE_KEY = 'bamboo.printer.share';
+export function shareSupported() {
+  try { return typeof navigator !== 'undefined' && !!navigator.share && !!navigator.canShare && navigator.canShare({ files: [new File([new Uint8Array(1)], 'r.png', { type: 'image/png' })] }); } catch { return false; }
+}
+function receiptPicture(byteArray, dots) {
+  var doc = readEscPos(byteArray);
+  var pages = doc.pages.map(function (p) { return drawPage(p, doc.cols, dots); });
+  var gap = 48;
+  var H = pages.reduce(function (a, c) { return a + c.height; }, 0) + gap * Math.max(0, pages.length - 1);
+  var canvas = document.createElement('canvas');
+  canvas.width = dots; canvas.height = Math.max(1, H);
+  var g = canvas.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, dots, canvas.height);
+  var y = 0;
+  pages.forEach(function (c, i) {
+    if (i > 0) {
+      g.fillStyle = '#000';
+      for (var x = 0; x < dots; x += 16) g.fillRect(x, y + gap / 2 - 1, 8, 2);
+      y += gap;
+    }
+    g.drawImage(c, 0, y);
+    y += c.height;
+  });
+  return new Promise(function (ok) { canvas.toBlob(function (b) { ok(b); }, 'image/png'); });
+}
+// The Share sheet, from a tap on a button the till shows when it could
+// not open by itself; resolves once shared (or put aside).
+function shareFromTap(file, title) {
+  return new Promise(function (ok, fail) {
+    var box = document.createElement('div');
+    box.setAttribute('role', 'dialog');
+    box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99999;padding:16px 16px calc(16px + env(safe-area-inset-bottom));background:#111;color:#fff;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;font:600 16px system-ui,sans-serif;box-shadow:0 -4px 20px rgba(0,0,0,.3)';
+    var go = document.createElement('button');
+    go.type = 'button';
+    go.textContent = '🖨️ ' + tr('Print {what}', { what: title || tr('the receipt') });
+    go.style.cssText = 'padding:14px 22px;border-radius:12px;border:0;background:#16a34a;color:#fff;font:700 17px system-ui,sans-serif';
+    var no = document.createElement('button');
+    no.type = 'button';
+    no.textContent = tr('Not now');
+    no.style.cssText = 'padding:14px 18px;border-radius:12px;border:1px solid #555;background:transparent;color:#fff;font:600 16px system-ui,sans-serif';
+    function close() { if (box.parentNode) box.parentNode.removeChild(box); }
+    go.onclick = function () {
+      navigator.share({ files: [file] }).then(function () { close(); ok(); }, function (e) { close(); if (e && e.name === 'AbortError') ok(); else fail(e); });
+    };
+    no.onclick = function () { close(); ok(); };
+    box.appendChild(go); box.appendChild(no);
+    document.body.appendChild(box);
+  });
+}
+export function sharePrinter(paperMm) {
+  var mm = Number(paperMm) === 58 ? 58 : 80;
+  return {
+    kind: 'share',
+    paper: mm,
+    lineWidth: mm === 80 ? 42 : LINE_WIDTH_58MM,
+    name: tr('Printing app (PrintGo)'),
+    write: async function (byteArray, meta) {
+      if (!shareSupported()) throw new Error(tr('this device cannot share a picture with another app.'));
+      var blob = await receiptPicture(byteArray, mm === 58 ? 384 : 576);
+      var file = new File([blob], ((meta && meta.kind) || 'receipt') + '-' + Date.now() + '.png', { type: 'image/png' });
+      try {
+        await navigator.share({ files: [file] });
+      } catch (e) {
+        if (e && e.name === 'AbortError') return; // closed without choosing an app
+        if (e && e.name === 'NotAllowedError') return shareFromTap(file, meta && meta.title);
+        throw e;
+      }
+    },
+    forget: async function () { saveShare(null); }
+  };
+}
+export function saveShare(paperMm) {
+  try { if (paperMm) localStorage.setItem(SHARE_KEY, String(paperMm)); else localStorage.removeItem(SHARE_KEY); } catch { /* kept for this visit only */ }
+}
+export function reconnectShare() {
+  var mm = null;
+  try { mm = localStorage.getItem(SHARE_KEY); } catch { mm = null; }
+  return mm ? sharePrinter(mm) : null;
+}
+
 // Which device this is: Chrome on Android says its model when asked
 // (I24D03: an iMin Swan 2). '' when it will not say.
 export async function deviceModel() {

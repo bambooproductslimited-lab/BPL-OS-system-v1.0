@@ -9,7 +9,7 @@ import { activeIntlLocale, tr } from '../lib/i18n.jsx';
 import { applyTheme, clearTheme, getInitialTheme, saveTheme } from '../lib/theme';
 import ThemeSwitch from '../components/ThemeSwitch';
 import { modsWords } from './till/tillBill';
-import { buildKitchenChitBytes, buildRunnerTicketBytes, readPassPrntReply, reconnectBluetoothPrinter, reconnectPassPrnt, reconnectRawBt, reconnectEposPrinter, reconnectSystemPrinter, reconnectUsbPrinter } from '../lib/thermalPrinter';
+import { buildKitchenChitBytes, buildRunnerTicketBytes, readPassPrntReply, reconnectBluetoothPrinter, reconnectPassPrnt, reconnectRawBt, reconnectShare, reconnectEposPrinter, reconnectSystemPrinter, reconnectUsbPrinter } from '../lib/thermalPrinter';
 import PrinterPanel from '../components/PrinterPanel';
 import { FulfillmentIcon, fulfillmentName } from './till/tillShared';
 import { AllergyStrip } from './till/ServiceParts';
@@ -239,7 +239,7 @@ export default function KdsPage() {
   }, []);
   useEffect(() => {
     (async () => {
-      const sys = reconnectEposPrinter() || reconnectSystemPrinter() || reconnectPassPrnt() || reconnectRawBt();
+      const sys = reconnectEposPrinter() || reconnectSystemPrinter() || reconnectPassPrnt() || reconnectRawBt() || reconnectShare();
       if (sys) { setPrinter(sys); return; }
       const usb = await reconnectUsbPrinter();
       if (usb) { setPrinter(usb); return; }
