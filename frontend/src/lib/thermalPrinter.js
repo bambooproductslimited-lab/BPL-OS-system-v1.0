@@ -242,12 +242,11 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
   out = out.concat(ALIGN_LEFT);
   out = out.concat(line(new Array(width + 1).join('-')));
   (order.items || []).forEach(function (it) {
-    out = out.concat(line(it.qty + ' x ' + it.name));
-    if (it.modifiers && it.modifiers.length) out = out.concat(line('   + ' + modsEn(it.modifiers)));
-    if (it.note) out = out.concat(line('   * ' + it.note));
-    if (it.compReason) out = out.concat(line('   On the house: ' + it.compReason));
-    else if (it.discount > 0 && it.discountName) out = out.concat(line('   ' + it.discountName + ' -' + Number(it.discount).toFixed(2)));
-    out = out.concat(line(twoColumn('', money2(it.lineTotal), width)));
+    out = out.concat(bigDish(it.qty + ' x ' + it.name, money2(it.lineTotal), width));
+    if (it.modifiers && it.modifiers.length) out = out.concat(line('    + ' + modsEn(it.modifiers)));
+    if (it.note) out = out.concat(line('    * ' + it.note));
+    if (it.compReason) out = out.concat(line('    On the house: ' + it.compReason));
+    else if (it.discount > 0 && it.discountName) out = out.concat(line('    ' + it.discountName + ' -' + Number(it.discount).toFixed(2)));
   });
   out = out.concat(line(new Array(width + 1).join('-')));
   // The dishes, their discounts, the service charge and taxes added on top.
@@ -257,9 +256,7 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
     if (order.serviceCharge > 0) out = out.concat(line(twoColumn((order.serviceName || 'Service charge') + (order.serviceRate ? ' ' + order.serviceRate + '%' : ''), money2(order.serviceCharge), width)));
     (order.taxes || []).filter(function (t) { return !t.included; }).forEach(function (t) { out = out.concat(line(twoColumn(t.name + ' ' + t.rate + '%', money2(t.amount), width))); });
   }
-  out = out.concat(BOLD_ON);
-  out = out.concat(line(twoColumn('TOTAL', money2(order.total), width)));
-  out = out.concat(BOLD_OFF);
+  out = out.concat(bigTotal('TOTAL', money2(order.total), width));
   (order.taxes || []).filter(function (t) { return t.included; }).forEach(function (t) { out = out.concat(line(twoColumn('incl. ' + t.name + ' ' + t.rate + '%', money2(t.amount), width))); });
   (order.refunds || []).forEach(function (r) {
     out = out.concat(line(twoColumn('Refunded ' + new Date(r.createdAt).toLocaleDateString(), '-' + money2(r.amount), width)));
@@ -294,6 +291,41 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
   return out;
 }
 function money2(n) { return 'GHS ' + Number(n || 0).toFixed(2); }
+// Words wrapped to a width (in columns, a Chinese letter two), the lines
+// after the first indented.
+function wrapWords(text, width, indent) {
+  var out = [], cur = '';
+  String(text || '').split(/\s+/).filter(Boolean).forEach(function (w) {
+    // A word with no Latin letter or digit (a dish's Chinese name) stays
+    // with the words before it: a printer without those letters leaves it
+    // out, and a line of nothing but it would print as '????'.
+    if (!cur) cur = w;
+    else if (textWidth(cur + ' ' + w) <= width || !/[0-9A-Za-z\u00c0-\u024f]/.test(w)) cur += ' ' + w;
+    else { out.push(cur); cur = (indent || '') + w; }
+  });
+  if (cur) out.push(cur);
+  return out.length ? out : [''];
+}
+// A dish on a receipt or bill in big letters (double size, as Square
+// prints it): "1 x Coke - Can 330ml", wrapped under its name, its price on
+// the right of the last line, or on a line of its own when it does not fit.
+function bigDish(text, price, width) {
+  var half = Math.floor(width / 2);
+  var lines = wrapWords(text, half, '    ');
+  var last = lines[lines.length - 1];
+  if (textWidth(last) + 1 + textWidth(price) <= half) lines[lines.length - 1] = twoColumn(last, price, half);
+  else lines.push(twoColumn('', price, half));
+  var out = DOUBLE_ON.slice();
+  lines.forEach(function (l) { out = out.concat(line(l)); });
+  return out.concat(DOUBLE_OFF);
+}
+// A total in big bold letters: "TOTAL   GHS 75.00".
+function bigTotal(label, amount, width) {
+  var half = Math.floor(width / 2);
+  var text = textWidth(label) + 1 + textWidth(amount) <= half ? twoColumn(label, amount, half) : null;
+  if (text) return [].concat(BOLD_ON, DOUBLE_ON, line(text), DOUBLE_OFF, BOLD_OFF);
+  return [].concat(BOLD_ON, DOUBLE_ON, line(label), line(twoColumn('', amount, half)), DOUBLE_OFF, BOLD_OFF);
+}
 // A dish's add-ons in English, as printers print them (no other script).
 function modsEn(mods) {
   return mods.map(function (m) { return m.how === 'no' ? 'No ' + m.name : m.how === 'extra' ? 'Extra ' + m.name : m.how === 'side' ? m.name + ' on the side' : m.name; }).join(', ');
@@ -323,26 +355,28 @@ export function buildBillBytes(tab, companyName, opts) {
   var width = opts.lineWidth || LINE_WIDTH_58MM;
   var bill = tab.bill || {};
   var out = [].concat(start(opts), ALIGN_CENTER, BOLD_ON, DOUBLE_ON, line(companyName || ''), DOUBLE_OFF);
-  out = out.concat(line('BILL - ' + (tab.tableName || tab.label || '')), BOLD_OFF);
+  out = out.concat(BOLD_OFF);
+  out = out.concat(BOLD_ON, DOUBLE_ON);
+  wrapWords('BILL - ' + (tab.tableName || tab.label || ''), Math.floor(width / 2)).forEach(function (l) { out = out.concat(line(l)); });
+  out = out.concat(DOUBLE_OFF, BOLD_OFF);
   out = out.concat(line(new Date().toLocaleString()));
   if (tab.waiterName) out = out.concat(line('Served by ' + tab.waiterName));
   out = out.concat(ALIGN_LEFT, line(new Array(width + 1).join('-')));
   (tab.lines || []).forEach(function (it) {
-    out = out.concat(line(it.qty + ' x ' + it.name));
-    if (it.modifiers && it.modifiers.length) out = out.concat(line('   + ' + modsEn(it.modifiers)));
-    if (it.compReason) out = out.concat(line('   On the house'));
-    else if (it.discount > 0) out = out.concat(line('   ' + (it.discountName || 'Discount') + ' -' + Number(it.discount).toFixed(2)));
-    out = out.concat(line(twoColumn('', money2(it.lineTotal), width)));
+    out = out.concat(bigDish(it.qty + ' x ' + it.name, money2(it.lineTotal), width));
+    if (it.modifiers && it.modifiers.length) out = out.concat(line('    + ' + modsEn(it.modifiers)));
+    if (it.compReason) out = out.concat(line('    On the house'));
+    else if (it.discount > 0) out = out.concat(line('    ' + (it.discountName || 'Discount') + ' -' + Number(it.discount).toFixed(2)));
   });
   out = out.concat(line(new Array(width + 1).join('-')));
   if (bill.serviceCharge > 0) out = out.concat(line(twoColumn((bill.serviceName || 'Service charge') + (bill.serviceRate ? ' ' + bill.serviceRate + '%' : ''), money2(bill.serviceCharge), width)));
   (bill.taxes || []).filter(function (t) { return !t.included; }).forEach(function (t) { out = out.concat(line(twoColumn(t.name + ' ' + t.rate + '%', money2(t.amount), width))); });
-  out = out.concat(BOLD_ON, line(twoColumn('TOTAL', money2(tab.total), width)), BOLD_OFF);
+  out = out.concat(bigTotal('TOTAL', money2(tab.total), width));
   (bill.taxes || []).filter(function (t) { return t.included; }).forEach(function (t) { out = out.concat(line(twoColumn('incl. ' + t.name + ' ' + t.rate + '%', money2(t.amount), width))); });
   var paid = (tab.paidAtTable || []).reduce(function (a, p) { return a + p.amount - (p.tip || 0); }, 0);
   if (paid > 0) {
     out = out.concat(line(twoColumn('Paid from phones', '-' + money2(paid), width)));
-    out = out.concat(BOLD_ON, line(twoColumn('LEFT TO PAY', money2(Math.max(0, tab.total - paid)), width)), BOLD_OFF);
+    out = out.concat(bigTotal('LEFT TO PAY', money2(Math.max(0, tab.total - paid)), width));
   }
   out = out.concat(ALIGN_CENTER, line(''));
   if (opts.payUrl) {
