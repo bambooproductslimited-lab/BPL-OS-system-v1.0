@@ -336,3 +336,11 @@ test('the till\'s Transactions: a cashier sees the sales, newest first, searchab
   var none = await access.transactions(tok.ama, { q: 'zzqqnothing' });
   assert.equal(none.rows.length, 0);
 });
+
+test('the shift\'s figures: only the signed-in person\'s own code shows them', async function () {
+  var ok = await access.checkOwnPin(tok.ama, PINS.ama, '10.9.7.9');
+  assert.equal(ok.ok, true);
+  // Another person's real code is refused for this sign-in.
+  await assert.rejects(access.checkOwnPin(tok.ama, PINS.kojo, '10.9.7.9'), function (e) { return e.code === 'invalid' || /not your code/.test(e.message); });
+  await assert.rejects(access.checkOwnPin(tok.ama, '0000', '10.9.7.9'), /not your code/);
+});

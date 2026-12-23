@@ -19,6 +19,7 @@ import DeviceLanguage from '../components/DeviceLanguage';
 import { IouDialog, RefundDialog, VipDialog } from './TillMoney';
 import TillSettings from './TillSettings';
 import Transactions from './till/Transactions';
+import ShiftCode from './till/ShiftCode';
 import PayDialog from './till/PayDialog';
 import HandInDialog from './till/HandInDialog';
 import MoreMenu from './till/MoreMenu';
@@ -482,7 +483,17 @@ export default function RestaurantPosPage() {
   // The person's role on the till and the till's settings (TillSettings.jsx)
   const [tillAccess, setTillAccess] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false); // true, or the tab to open at
-  const [txnOpen, setTxnOpen] = useState(false); // the Transactions screen (till/Transactions.jsx)
+  const [txnOpen, setTxnOpen] = useState(false);
+  // The shift's figures stay hidden until the person signed in types their
+  // own code; they hide again after a minute, and at every sign-out.
+  const [shiftAsk, setShiftAsk] = useState(false);
+  const [shiftShown, setShiftShown] = useState(false);
+  useEffect(() => {
+    if (!shiftShown) return undefined;
+    const t = setTimeout(() => setShiftShown(false), 60000);
+    return () => clearTimeout(t);
+  }, [shiftShown]);
+  useEffect(() => { if (!session) { setShiftShown(false); setShiftAsk(false); } }, [session]); // the Transactions screen (till/Transactions.jsx)
   const [tabQ, setTabQ] = useState(''); // Open orders: search
   const [tabSort, setTabSort] = useState('old'); // and sort
   const [tabMore, setTabMore] = useState(null); // the order whose ⋯ is open
@@ -2540,12 +2551,12 @@ export default function RestaurantPosPage() {
             rest is under More, in groups. */}
         <div className="pos-top-stats">
           {can('charge') && drawer && (
-            <button type="button" className="pos-stat is-sales" onClick={() => { loadShift(); refreshDrawer(); setDrawerPanelOpen(true); }}
-              title={tr('{n} orders', { n: shift ? shift.orders : 0 }) + ' · ' + tr('In the drawer') + ' ' + money(drawer.expected)}>
+            <button type="button" className="pos-stat is-sales" onClick={() => { if (!shiftShown) { setShiftAsk(true); return; } loadShift(); refreshDrawer(); setDrawerPanelOpen(true); }}
+              title={shiftShown ? tr('{n} orders', { n: shift ? shift.orders : 0 }) + ' · ' + tr('In the drawer') + ' ' + money(drawer.expected) : tr('Tap and type your code to see it')}>
               <span className="pos-stat-ico" aria-hidden="true"><Icon name="up" /></span>
               <span className="pos-stat-text">
                 <small>{tr('Your shift')}</small>
-                <strong>{money(animatedShiftSales)}</strong>
+                {shiftShown ? <strong>{money(animatedShiftSales)}</strong> : <strong className="pos-stat-hidden" aria-label={tr('Hidden')}>••••</strong>}
               </span>
             </button>
           )}
@@ -2659,7 +2670,7 @@ export default function RestaurantPosPage() {
               onDuty('iouPaid') && { key: 'iou', group: 'money', icon: 'owed', tone: 'iou', label: tr('IOUs'), note: shift && shift.iousOpen ? tr('{n} owed · {amount}', { n: shift.iousOpen, amount: money(shift.iousOwed) }) : tr('Nothing owed'), badge: shift && shift.iousOpen ? shift.iousOpen : 0, onClick: () => setIouOpen(true) },
               onDuty('refund') && { key: 'refund', group: 'money', icon: 'void', tone: 'refund', label: tr('Refund a sale'), note: tr('A manager approves it'), onClick: () => setRefundFor('find') },
               tillSettings.giftCards && tillSettings.giftCards.on && { key: 'gift', group: 'money', icon: <span className="tl-more-emo">🎁</span>, tone: 'gift', label: tr('Gift cards'), note: tr('Sell one, or look one up'), onClick: () => setGiftOpen(true) },
-              can('charge') && drawer && { key: 'drawer', group: 'money', icon: 'drawer', tone: 'drawer', label: tr('Your drawer'), note: tr('{amount} expected', { amount: money(drawer.expected) }), onClick: () => { loadShift(); refreshDrawer(); setDrawerPanelOpen(true); } },
+              can('charge') && drawer && { key: 'drawer', group: 'money', icon: 'drawer', tone: 'drawer', label: tr('Your drawer'), note: shiftShown ? tr('{amount} expected', { amount: money(drawer.expected) }) : tr('Your code shows it'), onClick: () => { if (!shiftShown) { setShiftAsk(true); return; } loadShift(); refreshDrawer(); setDrawerPanelOpen(true); } },
               can('bookings') && { key: 'bookings', group: 'orders', icon: <span className="tl-more-emo">📅</span>, tone: 'book', label: tr('Bookings and waitlist'), note: soon && soon.waiting ? tr('{n} waiting', { n: soon.waiting }) : tr('Tables booked, walk-ins waiting'), badge: soon && soon.requested ? soon.requested : null, onClick: () => setBookingsOpen(true) },
               tableBox && (tableBox.settings.on || tableBox.orders.length > 0) && { key: 'qr', group: 'orders', icon: <span className="tl-more-emo">📱</span>, tone: 'qr', label: tr('Orders from the tables'), note: tr('QR orders, calls, paid at the table'), badge: tableBox.orders.length + tableBox.calls.length || null, onClick: () => { loadTableBox(); setTableBoxOpen(true); } },
               can('charge') && (tillSettings.apps && tillSettings.apps.list || []).some((a) => a.on) && { key: 'app', group: 'orders', icon: <span className="tl-more-emo">🛵</span>, tone: 'app', label: tr('Delivery-app order'),
@@ -3033,6 +3044,8 @@ export default function RestaurantPosPage() {
         </div>
       )}
 
+      {shiftAsk && session && <ShiftCode token={session.token} onClose={() => setShiftAsk(false)}
+        onOk={() => { setShiftAsk(false); setShiftShown(true); loadShift(); refreshDrawer(); setDrawerPanelOpen(true); }} />}
       {drawerPanelOpen && (
         <div className="dialog-backdrop" onClick={() => setDrawerPanelOpen(false)}>
           <div className="dialog pos-panel" onClick={(e) => e.stopPropagation()}>

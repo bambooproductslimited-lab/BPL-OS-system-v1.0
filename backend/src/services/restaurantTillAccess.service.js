@@ -323,6 +323,19 @@ async function employeeByPin(pin, ip) {
   pinAuth.recordSuccess(ip);
   return emp;
 }
+// The person signed in types their own code to see their shift's figures
+// (the till keeps them hidden): only their own code opens them, and wrong
+// tries count against the same limit as the sign-in.
+async function checkOwnPin(token, pin, ip) {
+  var session = posSession(token);
+  pinAuth.checkRateLimit(ip);
+  pinAuth.validatePinFormat(String(pin || ''));
+  var ok = (await pool.query("SELECT 1 FROM employees WHERE id = $1 AND kiosk_pin_hash = $2 AND status = 'active'",
+    [session.posEmployeeId, pinAuth.hashPin(String(pin))])).rows[0];
+  if (!ok) { pinAuth.recordFailure(ip); fail('invalid', 'That is not your code.'); }
+  pinAuth.recordSuccess(ip);
+  return { ok: true };
+}
 // May this person do perm at this restaurant: their till role, or an OS
 // account that may manage restaurants.
 async function allowedHere(companyId, employeeId, perm) {
@@ -808,7 +821,7 @@ async function activityReport(token, p, ip) {
 }
 
 module.exports = {
-  approver: approver,
+  approver: approver, checkOwnPin: checkOwnPin,
   TILL_METHODS: TILL_METHODS, CURRENCIES: CURRENCIES, FULFILLMENTS: FULFILLMENTS, ROLES: ROLES, PERMISSIONS: PERMISSIONS, DEFAULTS: DEFAULTS, cashierOnDuty: cashierOnDuty,
   settingsOf: settingsOf, accessOf: accessOf, need: need, settingsManager: settingsManager, allowedHere: allowedHere, checkSignIn: checkSignIn, profile: profile, tableOut: tableOut,
   refundApprover: refundApprover, openSettings: openSettings, saveSettings: saveSettings, cleanSettings: cleanSettings,

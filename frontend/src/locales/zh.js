@@ -20097,4 +20097,8 @@ export default {
   "Opening the till…": "正在打开收银台…",
   "The server is slow to answer. After a quiet spell it can take up to a minute to wake up. If it does not answer, the till opens with what it saved on this device.": "服务器回应较慢。闲置一段时间后，它可能需要最多一分钟才能唤醒。如果一直没有回应，收银台会用这台设备上保存的资料打开。",
   "Checking your drawer…": "正在检查你的钱箱…",
+  "Tap and type your code to see it": "点一下并输入你的密码即可查看",
+  "Your code shows it": "输入你的密码后显示",
+  "That is not your code.": "这不是你的密码。",
+  "Type your code to see your shift's figures.": "输入你的密码查看本班的金额。",
 };
