@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS idx_restaurant_order_items_menu_item;

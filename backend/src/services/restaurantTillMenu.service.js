@@ -138,10 +138,12 @@ function itemOut(r, vars) {
 var ITEM_TYPES = ['Physical good', 'Prepared food and beverage', 'Service', 'Digital', 'Event', 'Donation', 'Membership'];
 
 async function menu(companyId) {
+  // What each dish sold in 30 days: one pass over the month's sales (the
+  // orders found by restaurant and date), not one search per dish.
   var rows = (await pool.query(
-    'SELECT m.*, (SELECT coalesce(sum(oi.qty), 0) FROM restaurant_order_items oi JOIN restaurant_orders o ON o.id = oi.order_id ' +
-    "  WHERE oi.menu_item_id = m.id AND o.status = 'completed' AND o.created_at > now() - interval '30 days') AS sold30 " +
-    'FROM restaurant_menu_items m WHERE m.company_id = $1 ORDER BY m.category, m.name', [companyId])).rows;
+    'WITH sold AS (SELECT oi.menu_item_id, sum(oi.qty) AS n FROM restaurant_orders o JOIN restaurant_order_items oi ON oi.order_id = o.id ' +
+    "  WHERE o.company_id = $1 AND o.status = 'completed' AND o.created_at > now() - interval '30 days' AND oi.menu_item_id IS NOT NULL GROUP BY 1) " +
+    'SELECT m.*, coalesce(s.n, 0) AS sold30 FROM restaurant_menu_items m LEFT JOIN sold s ON s.menu_item_id = m.id WHERE m.company_id = $1 ORDER BY m.category, m.name', [companyId])).rows;
   var vars = rows.length ? (await pool.query('SELECT * FROM restaurant_menu_item_variations WHERE menu_item_id = ANY($1::uuid[]) ORDER BY sort_order, created_at',
     [rows.map(function (r) { return r.id; })])).rows : [];
   var byItem = new Map();

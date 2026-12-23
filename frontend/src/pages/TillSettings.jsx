@@ -144,7 +144,7 @@ function OtherWays({ names, onChange }) {
 }
 
 export default function TillSettings({ token, companyName, logoUrl, onClose, onSaved, onAuth, initialTab, refund, startNew }) {
-  const [step, setStep] = useState('opening'); // opening | pin | edit
+  const [step, setStep] = useState('opening'); // opening | stuck | pin | edit
   const [pin, setPin] = useState('');
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -164,13 +164,28 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
   const authRef = useRef(onAuth);
   authRef.current = onAuth;
   const fail = useCallback((err) => { if (err.status === 401) authRef.current(); else setError(err.message); }, []);
-  function take(d) { setData(d); setDraft(clone(d.settings)); setRoles({}); setTables(tablesDraftOf(d.tables)); setCustomers({}); setStep('edit'); }
+  const opened = useRef(false); // once open, a late failure of another try changes nothing
+  function take(d) { opened.current = true; setData(d); setDraft(clone(d.settings)); setRoles({}); setTables(tablesDraftOf(d.tables)); setCustomers({}); setStep('edit'); }
+  // A server that does not answer (waking up, a dropped connection) is
+  // asked once more after 20 seconds, then the manager is told, with Try
+  // again, instead of Opening… for ever.
+  function answered(managerPin) {
+    let timer;
+    const slow = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('slow'), { slow: true })), 20000); });
+    return Promise.race([posFetch('POST', '/pos/settings/open', token, managerPin ? { managerPin } : {}), slow]).finally(() => clearTimeout(timer));
+  }
   async function open(managerPin) {
     setBusy(true); setError(null);
-    try { take(await posFetch('POST', '/pos/settings/open', token, managerPin ? { managerPin } : {})); }
-    catch (err) {
-      if (err.status === 403 && !managerPin) setStep('pin');
-      else { setPin(''); fail(err); if (step === 'opening') setStep('pin'); }
+    if (!managerPin) setStep('opening');
+    try {
+      let d;
+      try { d = await answered(managerPin); } catch (e) { if (!e.slow) throw e; d = await answered(managerPin); }
+      take(d);
+    } catch (err) {
+      if (opened.current) return;
+      if (err.slow) { setError(tr('The server did not answer. Check the internet, then try again.')); setStep(managerPin ? 'pin' : 'stuck'); }
+      else if (err.status === 403 && !managerPin) setStep('pin');
+      else { setPin(''); fail(err); setStep('pin'); }
     } finally { setBusy(false); }
   }
   useEffect(() => { open(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -256,7 +271,7 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
           <form className="ts-lock" onSubmit={(e) => { e.preventDefault(); if (pin.length === 4) open(pin); }}>
             <span className="ts-lock-ico" aria-hidden="true"><Icon name="key" /></span>
             <h2>{tr('Till settings')}</h2>
-            <p className="dk-muted">{step === 'opening' ? tr('Opening…') : tr('A manager opens the settings: who can do what on the till, payments, receipts and more. Type a manager\'s PIN.')}</p>
+            <p className="dk-muted">{step === 'opening' ? tr('Opening…') : step === 'stuck' ? null : tr('A manager opens the settings: who can do what on the till, payments, receipts and more. Type a manager\'s PIN.')}</p>
             {step === 'pin' && (
               <input className="input ts-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={4} autoFocus value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="••••" aria-label={tr('Manager PIN')} />
@@ -264,6 +279,7 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
             {error && <div className="error-banner">{error}</div>}
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>{tr('Cancel')}</button>
+              {step === 'stuck' && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => open(null)}>{tr('Try again')}</button>}
               {step === 'pin' && <button type="submit" className="btn btn-primary" disabled={busy || pin.length !== 4}>{busy ? tr('Checking…') : tr('Open settings')}</button>}
             </div>
           </form>

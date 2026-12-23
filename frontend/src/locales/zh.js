@@ -20117,4 +20117,5 @@ export default {
   "Make it take away": "改为外带",
   "Taken on": "收款于",
   "This sale was taken on Square: its receipt and any refund are done in Square.": "这笔销售是在 Square 上收款的：收据和退款请在 Square 中处理。",
+  "The server did not answer. Check the internet, then try again.": "服务器没有响应。请检查网络，然后重试。",
 };
