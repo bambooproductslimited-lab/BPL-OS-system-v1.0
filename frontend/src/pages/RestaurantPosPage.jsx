@@ -2641,8 +2641,7 @@ export default function RestaurantPosPage() {
           <button type="button" className="pos-stat is-txns" onClick={() => setTxnOpen(true)} title={tr('Every sale and refund, by day')}>
             <span className="pos-stat-ico" aria-hidden="true"><Icon name="receipt" /></span>
             <span className="pos-stat-text">
-              <small>{tr('Transactions')}</small>
-              <strong>{tr('By day')}</strong>
+              <strong>{tr('Transactions')}</strong>
             </span>
           </button>
         </div>
