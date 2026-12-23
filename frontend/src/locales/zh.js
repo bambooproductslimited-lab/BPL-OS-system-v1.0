@@ -20101,4 +20101,5 @@ export default {
   "Your code shows it": "输入你的密码后显示",
   "That is not your code.": "这不是你的密码。",
   "Type your code to see your shift's figures.": "输入你的密码查看本班的金额。",
+  "{n} options": "{n} 项",
 };

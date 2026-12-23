@@ -12,6 +12,9 @@ import { tr } from '../../lib/i18n.jsx';
 // anything else at the foot (light, dark or glass; the language).
 export default function MoreMenu({ groups, items, extra }) {
   const [open, setOpen] = useState(false);
+  // First the four categories; one tapped shows its own options.
+  const [cat, setCat] = useState(null);
+  useEffect(() => { if (!open) setCat(null); }, [open]);
   const box = useRef(null);
   const panel = useRef(null);
   useEffect(() => {
@@ -21,11 +24,11 @@ export default function MoreMenu({ groups, items, extra }) {
       if (panel.current && panel.current.contains(e.target)) return;
       setOpen(false);
     }
-    function esc(e) { if (e.key === 'Escape') setOpen(false); }
+    function esc(e) { if (e.key === 'Escape') { if (cat) setCat(null); else setOpen(false); } }
     document.addEventListener('pointerdown', away);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
-  }, [open]);
+  }, [open, cat]);
   const shown = items.filter(Boolean);
   const dots = shown.filter((i) => i.badge).length;
   const sections = groups.map((g) => ({ ...g, items: shown.filter((i) => i.group === g.key) })).filter((g) => g.items.length);
@@ -57,14 +60,29 @@ export default function MoreMenu({ groups, items, extra }) {
         <div className="dk pos-till tl-more-layer">
           <div className="tl-more-scrim" aria-hidden="true" />
           <div className="tl-more-menu is-grouped" role="menu" aria-label={tr('More')} ref={panel}>
-            <div className="tl-more-groups">
-              {sections.map((g) => (
-                <section key={g.key} className={'tl-more-group is-' + g.key} aria-label={g.label}>
+            {!sections.some((g) => g.key === cat) ? (
+              <div className="tl-more-cats">
+                {sections.map((g) => {
+                  const asks = g.items.filter((i) => i.badge).length;
+                  return (
+                    <button key={g.key} type="button" className={'tl-more-cat is-' + g.key} onClick={() => setCat(g.key)}>
+                      <span className="tl-more-cat-emo" aria-hidden="true">{g.emoji}</span>
+                      <strong>{g.label}</strong>
+                      <small>{tr('{n} options', { n: g.items.length })}</small>
+                      {asks > 0 && <b className="tl-more-count" aria-label={tr('{n} need a look', { n: asks })}>{asks}</b>}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : sections.filter((g) => g.key === cat).map((g) => (
+              <section key={g.key} className={'tl-more-group tl-more-one is-' + g.key} aria-label={g.label}>
+                <div className="tl-more-onehead">
+                  <button type="button" className="tl-more-back" onClick={() => setCat(null)}>‹ {tr('All')}</button>
                   <h3 className="tl-more-head"><span aria-hidden="true">{g.emoji}</span>{g.label}</h3>
-                  <div className="tl-more-list">{g.items.map(item)}</div>
-                </section>
-              ))}
-            </div>
+                </div>
+                <div className="tl-more-list">{g.items.map(item)}</div>
+              </section>
+            ))}
             {extra && <div className="tl-more-extra">{extra}</div>}
           </div>
         </div>, document.body
