@@ -2361,23 +2361,9 @@ export default function RestaurantPosPage() {
         </button>
       </div>
       </>)}
-      {fulfillment === 'dine_in' && !appOrder && (
-        <div className="pos-service">
-          <div className="pos-guests" role="group" aria-label={tr('Guests')}>
-            <span aria-hidden="true">👥</span>
-            <button type="button" onClick={() => setGuests(guests > 1 ? guests - 1 : null)} disabled={!guests} aria-label={tr('One guest less')}>−</button>
-            <b>{guests || '–'}</b>
-            <button type="button" onClick={() => setGuests(Math.min(200, (guests || 0) + 1))} aria-label={tr('One guest more')}>+</button>
-            <small>{guests === 1 ? tr('guest') : tr('guests')}</small>
-          </div>
-          {guests > 1 && (
-            <div className="pos-seats" role="radiogroup" aria-label={tr('New dishes for')}>
-              <button type="button" role="radio" aria-checked={!seat} className={!seat ? 'is-on' : ''} onClick={() => setSeat(null)}>{tr('Table')}</button>
-              {Array.from({ length: Math.min(guests, 12) }, (_, i) => i + 1).map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={seat === n} className={seat === n ? 'is-on' : ''} onClick={() => setSeat(n)} title={tr('Seat {n}', { n })}>{n}</button>
-              ))}
-            </div>
-          )}
+      {/* The number of guests and their seats are not asked for (taken off on request). */}
+      {fulfillment === 'dine_in' && !appOrder && ((kitchen && kitchen.inUse && !noteOpen && !kitchenNote) || (!allergy && tillSettings.allergyOn)) && (
+        <div className="pos-service is-chips">
           <span className="pos-service-end">
             {kitchen && kitchen.inUse && !noteOpen && !kitchenNote && <button type="button" className="pos-chip-add" onClick={() => setNoteOpen(true)} title={tr('Add a note for the whole order')}>✎ {tr('Note')}</button>}
             {!allergy && tillSettings.allergyOn && <button type="button" className="pos-allergy-add" onClick={() => setAllergyOpen(true)}>⚠ {tr('Allergy')}</button>}
