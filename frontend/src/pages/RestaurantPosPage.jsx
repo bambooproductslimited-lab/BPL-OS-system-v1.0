@@ -2373,7 +2373,7 @@ export default function RestaurantPosPage() {
         )}
         {/* The waiter: every kind of order (Till settings: required or not). */}
         <button type="button" className={selectedWaiter ? 'is-set' : tillSettings.requireWaiter ? 'is-needed' : ''} onClick={openWaiterPicker}>
-          <WhoGlyph name="waiter" /><small>{tr('Waiter')}</small><span>{selectedWaiter ? selectedWaiter.name : tr('None')}</span>
+          <WhoGlyph name="waiter" /><small>{tr('Waiter / Waitress')}</small><span>{selectedWaiter ? selectedWaiter.name : tr('None')}</span>
         </button>
         <button type="button" className={selectedGuest ? 'is-set' : ''} onClick={openGuestPicker}>
           <WhoGlyph name="guest" /><small>{tr('Customer')}</small>

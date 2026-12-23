@@ -20104,4 +20104,5 @@ export default {
   "{n} options": "{n} 项",
   "Reprint Ticket": "重新打印厨房单",
   "Reprint: not a new order": "重新打印：不是新订单",
+  "Waiter / Waitress": "服务员",
 };
