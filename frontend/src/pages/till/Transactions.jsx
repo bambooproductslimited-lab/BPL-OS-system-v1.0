@@ -115,6 +115,7 @@ export default function Transactions({ token, onClose, onReceipt, onTicket, refu
               {r.customer && r.customer !== r.table && <li><span>{tr('Customer')}</span><b>{r.customer}</b></li>}
               {r.waiter && <li><span>{tr('Waiter')}</span><b>{r.waiter}</b></li>}
               {r.cashier && <li><span>{tr('Cashier')}</span><b>{r.cashier}</b></li>}
+              {r.source === 'square' && <li><span>{tr('Taken on')}</span><b>Square</b></li>}
               {r.approvedBy && <li><span>{tr('Approved by')}</span><b>{r.approvedBy}</b></li>}
             </ul>
             <h4>{tr('Dishes')}</h4>
@@ -135,6 +136,7 @@ export default function Transactions({ token, onClose, onReceipt, onTicket, refu
                   )}
                 </div>
                 {refund && !refund.can && <p className="dk-muted tl-small">{refund.why}</p>}
+                {r.source === 'square' && r.status !== 'voided' && <p className="dk-muted tl-small">{tr('This sale was taken on Square: its receipt and any refund are done in Square.')}</p>}
               </>
             )}
           </div>

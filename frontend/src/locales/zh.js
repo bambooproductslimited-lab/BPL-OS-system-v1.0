@@ -20115,4 +20115,6 @@ export default {
   "e.g. Table 16, or Kofi at the bar": "例如：16号桌，或吧台的Kofi",
   "{name} is a take away for {who} now.": "{name} 现在是给 {who} 的外带。",
   "Make it take away": "改为外带",
+  "Taken on": "收款于",
+  "This sale was taken on Square: its receipt and any refund are done in Square.": "这笔销售是在 Square 上收款的：收据和退款请在 Square 中处理。",
 };
