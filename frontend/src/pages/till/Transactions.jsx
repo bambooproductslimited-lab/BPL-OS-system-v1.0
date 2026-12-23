@@ -128,10 +128,10 @@ export default function Transactions({ token, onClose, onReceipt, onTicket, refu
                   {r.payments.map((p, k) => <li key={k}><span>{payName(p)}{p.currency && p.currency !== 'GHS' ? ' · ' + CURRENCY_LABEL[p.currency] + ' ' + Number(p.foreignAmount).toFixed(2) : ''}</span><span>{money(p.amount)}</span></li>)}
                 </ul>
                 <div className="txn-actions">
-                  {r.status !== 'voided' && r.source !== 'square' && <button type="button" className="btn btn-primary" onClick={() => onReceipt(r.id)}>🧾 {tr('Receipt')}</button>}
+                  {onReceipt && r.status !== 'voided' && r.source !== 'square' && <button type="button" className="btn btn-primary" onClick={() => onReceipt(r.id)}>🧾 {tr('Receipt')}</button>}
                   {onTicket && r.status !== 'voided' && r.items.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => onTicket(r)}>🖨 {tr('Reprint Ticket')}</button>}
                   {refund && r.status !== 'voided' && r.source !== 'square' && r.refunded < r.total && (
-                    <button type="button" className="btn btn-secondary" disabled={!refund.can} title={refund.why || ''} onClick={() => setRefundId(r.id)}>{tr('Refund…')}</button>
+                    <button type="button" className="btn btn-secondary" disabled={!refund.can} title={refund.why || ''} onClick={() => setRefundId(r.id)}>{tr('Refund')}</button>
                   )}
                 </div>
                 {refund && !refund.can && <p className="dk-muted tl-small">{refund.why}</p>}

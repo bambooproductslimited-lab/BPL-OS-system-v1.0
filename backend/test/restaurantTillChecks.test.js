@@ -335,6 +335,9 @@ test('the till\'s Transactions: a cashier sees the sales, newest first, searchab
   assert.ok(found.rows.some(function (r) { return r.id === first.id; }));
   var none = await access.transactions(tok.ama, { q: 'zzqqnothing' });
   assert.equal(none.rows.length, 0);
+  // A waiter sees them too (the till hides Receipt and Refund for them).
+  var waiter = await access.transactions(tok.yaw, {});
+  assert.ok(waiter.rows.some(function (r) { return r.id === first.id; }));
 });
 
 test('the shift\'s figures: only the signed-in person\'s own code shows them', async function () {

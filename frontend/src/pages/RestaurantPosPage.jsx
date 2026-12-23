@@ -3421,8 +3421,8 @@ export default function RestaurantPosPage() {
           onShowReceipt={(id) => { setRefundFor(null); reprint(id); }} onChanged={moneyChanged} onAuth={onSessionEnded} />
       )}
       {txnOpen && (
-        <Transactions token={session.token} onClose={() => setTxnOpen(false)} onReceipt={(id) => { setTxnOpen(false); reprint(id); }} onTicket={reprintTicket}
-          refund={refundFromSettings} onAuth={onSessionEnded} />
+        <Transactions token={session.token} onClose={() => setTxnOpen(false)} onReceipt={can('charge') ? (id) => { setTxnOpen(false); reprint(id); } : null} onTicket={reprintTicket}
+          refund={can('charge') ? refundFromSettings : null} onAuth={onSessionEnded} />
       )}
       {vipOpen && (
         <VipDialog token={session.token} startGuest={vipOpen.startGuest || null} onClose={() => setVipOpen(null)} onChanged={moneyChanged} onAuth={onSessionEnded} />
