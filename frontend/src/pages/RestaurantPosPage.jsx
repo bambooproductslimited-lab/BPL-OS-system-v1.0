@@ -2656,7 +2656,7 @@ export default function RestaurantPosPage() {
             title={tabs.length ? money(tabs.reduce((s2, t) => s2 + t.total, 0)) : tr('none waiting')}>
             <span className="pos-stat-ico" aria-hidden="true"><Icon name="clock" /></span>
             <span className="pos-stat-text">
-              <small>{tr('Open orders')}</small>
+              <small>{tr('Tickets')}</small>
               <strong>{tabs.length}</strong>
             </span>
           </button>
@@ -2916,7 +2916,7 @@ export default function RestaurantPosPage() {
           {/* Like Square's open tickets: search, the oldest first, each order's name, waiter, how long ago and its total; a tap opens it. */}
           <div className="dialog pos-panel pos-tabs-sq" onClick={(e) => e.stopPropagation()}>
             <div className="pos-tabs-sq-head">
-              <h2>{tr('Open orders')} <small>({tabs.length})</small></h2>
+              <h2>{tr('Tickets')} <small>({tabs.length})</small></h2>
               <span className="pos-tabs-sq-total">{tr('Total: {amount}', { amount: money(tabs.reduce((a, t) => a + t.total, 0)) })}</span>
               {can('removeTable') && tabs.length > 0 && (
                 <button type="button" className={'btn tl-btn pos-tabs-sq-select' + (tabPick ? ' btn-secondary' : ' btn-ghost')} onClick={() => setTabPick(tabPick ? null : [])}>{tabPick ? tr('Cancel') : '☑ ' + tr('Select')}</button>
