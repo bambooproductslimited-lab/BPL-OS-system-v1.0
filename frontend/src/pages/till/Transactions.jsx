@@ -28,7 +28,7 @@ const timeOf = (iso) => new Date(iso).toLocaleTimeString(activeIntlLocale(), { h
 function dishesWords(r) { return r.items.map((i) => (i.qty > 1 ? i.qty + '× ' : '') + i.name).join(', '); }
 
 // refund: { can, why } from the till (null: this role does not refund); onReceipt(orderId): the till shows and prints it.
-export default function Transactions({ token, onClose, onReceipt, refund, onAuth }) {
+export default function Transactions({ token, onClose, onReceipt, onTicket, refund, onAuth }) {
   const [q, setQ] = useState('');
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -129,6 +129,7 @@ export default function Transactions({ token, onClose, onReceipt, refund, onAuth
                 </ul>
                 <div className="txn-actions">
                   {r.status !== 'voided' && r.source !== 'square' && <button type="button" className="btn btn-primary" onClick={() => onReceipt(r.id)}>🧾 {tr('Receipt')}</button>}
+                  {onTicket && r.status !== 'voided' && r.items.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => onTicket(r)}>🖨 {tr('Reprint Ticket')}</button>}
                   {refund && r.status !== 'voided' && r.source !== 'square' && r.refunded < r.total && (
                     <button type="button" className="btn btn-secondary" disabled={!refund.can} title={refund.why || ''} onClick={() => setRefundId(r.id)}>{tr('Refund…')}</button>
                   )}

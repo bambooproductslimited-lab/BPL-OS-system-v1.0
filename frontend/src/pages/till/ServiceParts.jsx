@@ -68,6 +68,7 @@ function chitHtml(c, settings) {
     (c.course ? '<h3>' + esc(courseName(settings, c.course, tr)) + '</h3>' : '') +
     (c.offline ? '<p class="al">' + esc(tr('No internet: taken at {time}', { time: new Date(c.sentAt || Date.now()).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' }) })) + '</p>' : '') +
     (c.waits ? '<p class="al">' + esc(tr('Wait: cook it when it is called')) + '</p>' : '') +
+    (c.reprint ? '<p class="al">' + esc(tr('Reprint: not a new order')) + '</p>' : '') +
     ((c.allergens || []).length || c.allergy ? '<p class="al">⚠ ' + esc((c.allergens || []).map((k) => allergenWords(k, tr)).join(', ')) + (c.allergy ? '<br>' + esc(c.allergy) : '') + '</p>' : '') +
     (c.guests ? '<p>' + esc(tr('{n} guests', { n: c.guests })) + '</p>' : '') + '<ul>' + items + '</ul>' + (c.note ? '<p>✎ ' + esc(c.note) + '</p>' : '') + '</section>';
 }
@@ -100,6 +101,7 @@ export function KitchenChits({ chits, settings, onClose }) {
             <article key={i} className="tl-chit">
               <header><small>{c.station}</small><strong>#{c.number}</strong><span>{c.fulfillment === 'togo' ? tr('To go') : c.fulfillment === 'pickup' ? tr('Counter') : c.fulfillment === 'delivery' ? tr('Delivery') : tablePlace(c.tableName, c.label)}</span></header>
               {c.course > 0 && <p className="tl-chit-course">{courseName(settings, c.course, tr)}{c.waits ? ' · ' + tr('Wait: cook it when it is called') : ''}</p>}
+              {c.reprint && <p className="tl-chit-offline">🖨 {tr('Reprint: not a new order')}</p>}
               {c.offline && <p className="tl-chit-offline">📶 {tr('No internet: taken at {time}', { time: new Date(c.sentAt || Date.now()).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' }) })}</p>}
               <AllergyStrip allergy={(c.allergens || []).length || c.allergy ? { list: c.allergens, note: c.allergy } : null} />
               <ul className="is-plain">

@@ -20102,4 +20102,6 @@ export default {
   "That is not your code.": "这不是你的密码。",
   "Type your code to see your shift's figures.": "输入你的密码查看本班的金额。",
   "{n} options": "{n} 项",
+  "Reprint Ticket": "重新打印厨房单",
+  "Reprint: not a new order": "重新打印：不是新订单",
 };

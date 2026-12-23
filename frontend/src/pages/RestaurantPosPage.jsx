@@ -1894,6 +1894,18 @@ export default function RestaurantPosPage() {
     setToast(firstErr ? tr('{n} deleted. Not deleted: {why}', { n: done, why: firstErr }) : done === 1 ? tr('Open order deleted.') : tr('{n} open orders deleted.', { n: done }));
     loadTabs(); loadShift();
   }
+  // The kitchen ticket of a sale, printed again from Transactions (marked as
+  // a reprint): its dishes, its table and waiter, on the kitchen's printer
+  // (or the till's own); with no printer, shown to print.
+  async function reprintTicket(r) {
+    const chit = {
+      station: 'Kitchen', number: r.orderNo, reprint: true, fulfillment: r.fulfillment === 'dine_in' ? '' : (r.fulfillment || ''),
+      tableName: r.table || '', waiterName: r.waiter || '', guestName: r.customer || '', sentAt: r.at,
+      items: (r.items || []).map((i) => ({ name: i.name, qty: Number(i.qty), note: i.note || '' }))
+    };
+    const printed = await printChits([chit]);
+    if (!printed) setTxnOpen(false);
+  }
   async function reprint(orderId) {
     try {
       const r = await posFetch('GET', '/pos/orders/' + orderId + '/receipt', session.token);
@@ -3409,7 +3421,7 @@ export default function RestaurantPosPage() {
           onShowReceipt={(id) => { setRefundFor(null); reprint(id); }} onChanged={moneyChanged} onAuth={onSessionEnded} />
       )}
       {txnOpen && (
-        <Transactions token={session.token} onClose={() => setTxnOpen(false)} onReceipt={(id) => { setTxnOpen(false); reprint(id); }}
+        <Transactions token={session.token} onClose={() => setTxnOpen(false)} onReceipt={(id) => { setTxnOpen(false); reprint(id); }} onTicket={reprintTicket}
           refund={refundFromSettings} onAuth={onSessionEnded} />
       )}
       {vipOpen && (
