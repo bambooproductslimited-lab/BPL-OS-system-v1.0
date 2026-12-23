@@ -2023,7 +2023,7 @@ export default function RestaurantPosPage() {
   // tap from the till, and back.
   if (isManager && officeOpen) {
     return (
-      <div className="dk pos-shell pos-till" data-brand={session.companyCode}>
+      <div className="dk pos-shell pos-till pos-office" data-brand={session.companyCode}>
         <ManagerHome token={session.token} companyName={session.companyName} employeeName={session.employeeName} logoUrl={restaurantLogoUrl(session.companyCode)}
           tools={<>
             <button type="button" className="btn btn-primary tl-btn mh-back" onClick={() => setOfficeOpen(false)}><Icon name="cash" />{drawer ? tr('Back to the till') : tr('To the till')}</button>

@@ -891,3 +891,7 @@ div.tl-allergy-strip { cursor: default; }
 .tl-table-choice li span { grid-area: meta; font-size: 13px; color: var(--color-text-muted); }
 .tl-table-choice li em { grid-area: go; font-style: normal; font-weight: 800; color: #2563eb; white-space: nowrap; }
 .tl-table-choice-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+/* The back office is a long page: it scrolls (the till's own frame does not). */
+.pos-shell.pos-office { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.pos-shell.pos-office > * { flex-shrink: 0; }
