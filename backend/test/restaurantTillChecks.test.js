@@ -229,6 +229,19 @@ test('a bill paid dish by dish; dishes moved to another order; orders joined and
   assert.deepEqual(await kitchenOf('tab_id', tab.id), [['Zqx jollof', 1, 'Zqx T3'], ['Zqx sobolo', 1, 'Zqx T3']]);
   var logged = (await pool.query("SELECT summary FROM restaurant_activity WHERE company_id = $1 AND action IN ('till.moved', 'till.joined') ORDER BY at", [company.id])).rows.map(function (r) { return r.summary; });
   assert.deepEqual(logged, ['Moved 1× Zqx sobolo from Zqx T1 to Zqx T2.', 'Joined Zqx T2 to Zqx T1.', 'Moved Zqx T1 to Zqx T2.', 'Moved Zqx T2 · Order 2 to Zqx T3.']);
+  // A table typed in (not on the floor plan); then made a take away, typed who it is for.
+  var typedT = await pos.moveTab(tok.yaw, tab.id, { tableId: null, label: 'Zqx Terrace 9', fulfillment: 'dine_in' });
+  assert.deepEqual([typedT.tableId || null, typedT.label, typedT.fulfillment], [null, 'Zqx Terrace 9', 'dine_in']);
+  await assert.rejects(pos.moveTab(tok.yaw, tab.id, { fulfillment: 'togo', label: ' ' }), /who or where/);
+  var togo = await pos.moveTab(tok.yaw, tab.id, { fulfillment: 'togo', label: 'Zqx Kofi' });
+  assert.deepEqual([togo.tableId || null, togo.label, togo.fulfillment], [null, 'Zqx Kofi', 'togo']);
+  var kt = (await pool.query('SELECT DISTINCT fulfillment, label FROM restaurant_kitchen_tickets WHERE tab_id = $1 AND served_at IS NULL', [tab.id])).rows;
+  assert.deepEqual(kt.map(function (r) { return [r.fulfillment, r.label]; }), [['togo', 'Zqx Kofi']], 'the kitchen is told it is a take away');
+  await assert.rejects(pos.moveTab(tok.yaw, tab.id, { tableId: t1 }), /dine-in/);
+  var kept = await pos.moveTab(tok.yaw, tab.id, { waiterId: people.kojo });
+  assert.deepEqual([kept.label, kept.fulfillment], ['Zqx Kofi', 'togo'], 'another waiter: still the same take away');
+  var back = await pos.moveTab(tok.yaw, tab.id, { tableId: t1, fulfillment: 'dine_in' });
+  assert.deepEqual([back.tableName, back.fulfillment], ['Zqx T1', 'dine_in']);
   await pos.removeTab(tok.kojo, other.id);
   await pos.removeTab(tok.kojo, tab.id);
 });

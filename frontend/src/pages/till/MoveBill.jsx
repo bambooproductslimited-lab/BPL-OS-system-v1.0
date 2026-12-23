@@ -14,7 +14,8 @@ const WAYS = [
   ['table', '🪑', () => tr('Another table')],
   ['join', '🔗', () => tr('Join another order')],
   ['dishes', '🍽', () => tr('Some dishes')],
-  ['waiter', '🙋', () => tr('Another waiter')]
+  ['waiter', '🙋', () => tr('Another waiter')],
+  ['togo', '🥡', () => tr('Take Away')]
 ];
 
 export default function MoveBill({ token, tab, tabs, tables, waiters, name, onDone, onClose }) {
@@ -24,6 +25,9 @@ export default function MoveBill({ token, tab, tabs, tables, waiters, name, onDo
   const [pick, setPick] = useState({});
   const [dest, setDest] = useState(null); // { tabId } | { tableId } | { label }
   const [label, setLabel] = useState('');
+  const [typed, setTyped] = useState(''); // a table typed in, or who or where a take away goes
+  const kind = tab.fulfillment || 'dine_in';
+  const plain = kind === 'dine_in' || kind === 'togo';
   const whole = (t) => !t.delivery && !t.onlineRef && !String(t.id).startsWith('local:');
   const others = tabs.filter((t) => t.id !== tab.id && whole(t));
   // A table may hold several orders: every table but this order's own, with how many are there.
@@ -51,19 +55,31 @@ export default function MoveBill({ token, tab, tabs, tables, waiters, name, onDo
         <div className="tl-move-ways" role="radiogroup" aria-label={tr('Move it how')}>
           {WAYS.map(([k, ico, label0]) => (
             <button key={k} type="button" role="radio" aria-checked={way === k} className={'tl-move-way' + (way === k ? ' is-on' : '')}
-              disabled={(k === 'table' && (tab.fulfillment || 'dine_in') !== 'dine_in') || (k === 'join' && !others.length)}
-              onClick={() => { setWay(k); setError(null); setDest(null); }}>
+              disabled={((k === 'table' || k === 'togo') && !plain) || (k === 'join' && !others.length)}
+              onClick={() => { setWay(k); setError(null); setDest(null); setTyped(k === 'togo' && kind === 'togo' ? (tab.label || '') : ''); }}>
               <span aria-hidden="true">{ico}</span>{label0()}
             </button>
           ))}
         </div>
 
         {way === 'table' && (
-          free.length ? (
-            <div className="tl-move-chips">
-              {free.map((tb) => <button key={tb.id} type="button" className={'tl-chip' + (dest && dest.tableId === tb.id ? ' is-on' : '')} onClick={() => setDest({ tableId: tb.id })}>{tb.name}{ordersAt(tb) ? <small> · {ordersAt(tb) === 1 ? tr('1 order there') : tr('{n} orders there', { n: ordersAt(tb) })}</small> : null}</button>)}
-            </div>
-          ) : <p className="dk-muted">{tr('There is no other table.')}</p>
+          <>
+            {free.length > 0 && (
+              <div className="tl-move-chips">
+                {free.map((tb) => <button key={tb.id} type="button" className={'tl-chip' + (dest && dest.tableId === tb.id ? ' is-on' : '')} onClick={() => { setDest({ tableId: tb.id }); setTyped(''); }}>{tb.name}{ordersAt(tb) ? <small> · {ordersAt(tb) === 1 ? tr('1 order there') : tr('{n} orders there', { n: ordersAt(tb) })}</small> : null}</button>)}
+              </div>
+            )}
+            <h3 className="tl-send-h">{tr('Or type the table')}</h3>
+            <input className="input" maxLength={60} value={typed} onFocus={() => setDest({ typed: true })} onChange={(e) => { setTyped(e.target.value); setDest({ typed: true }); }}
+              placeholder={tr('e.g. Table 16, Terrace 2')} aria-label={tr('Type the table')} />
+          </>
+        )}
+        {way === 'togo' && (
+          <>
+            <p className="dk-muted">{tr('The order becomes a take away. Type who or where it is going.')}</p>
+            <input className="input" autoFocus maxLength={60} value={typed} onChange={(e) => setTyped(e.target.value)}
+              placeholder={tr('e.g. Kofi, or Room 4')} aria-label={tr('Who or where it is going')} />
+          </>
         )}
         {way === 'join' && (
           <ul className="tl-move-list is-plain">
@@ -96,9 +112,9 @@ export default function MoveBill({ token, tab, tabs, tables, waiters, name, onDo
             <div className="tl-move-chips">
               {others.map((t) => <button key={t.id} type="button" className={'tl-chip' + (dest && dest.tabId === t.id ? ' is-on' : '')} onClick={() => setDest({ tabId: t.id })}>{name(t)}</button>)}
               {free.map((tb) => <button key={tb.id} type="button" className={'tl-chip is-free' + (dest && dest.tableId === tb.id ? ' is-on' : '')} onClick={() => setDest({ tableId: tb.id })}>{tb.name} · {ordersAt(tb) ? tr('new order there') : tr('free')}</button>)}
-              <button type="button" className={'tl-chip' + (dest && dest.label !== undefined ? ' is-on' : '')} onClick={() => setDest({ label: '' })}>✎ {tr('A new order with a name')}</button>
+              <button type="button" className={'tl-chip' + (dest && dest.label !== undefined ? ' is-on' : '')} onClick={() => setDest({ label: '' })}>✎ {tr('Type a table or name')}</button>
             </div>
-            {dest && dest.label !== undefined && <input className="input" autoFocus maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={tr('e.g. Kofi at the bar')} aria-label={tr('Name of the new order')} />}
+            {dest && dest.label !== undefined && <input className="input" autoFocus maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={tr('e.g. Table 16, or Kofi at the bar')} aria-label={tr('Name of the new order')} />}
           </>
         )}
         {way === 'waiter' && (
@@ -110,7 +126,10 @@ export default function MoveBill({ token, tab, tabs, tables, waiters, name, onDo
         {error && <div className="error-banner">{error}</div>}
         <div className="dialog-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>{tr('Cancel')}</button>
-          {way === 'table' && <button type="button" className="btn btn-primary" disabled={busy || !(dest && dest.tableId)} onClick={() => go('/move', { tableId: dest.tableId }, tr('{name} moved to {table}.', { name: name(tab), table: (tables.find((x) => x.id === dest.tableId) || {}).name }))}>{tr('Move it')}</button>}
+          {way === 'table' && (dest && dest.typed
+            ? <button type="button" className="btn btn-primary" disabled={busy || !typed.trim()} onClick={() => go('/move', { tableId: null, label: typed.trim(), fulfillment: 'dine_in' }, tr('{name} moved to {table}.', { name: name(tab), table: typed.trim() }))}>{tr('Move it')}</button>
+            : <button type="button" className="btn btn-primary" disabled={busy || !(dest && dest.tableId)} onClick={() => go('/move', { tableId: dest.tableId, fulfillment: 'dine_in' }, tr('{name} moved to {table}.', { name: name(tab), table: (tables.find((x) => x.id === dest.tableId) || {}).name }))}>{tr('Move it')}</button>)}
+          {way === 'togo' && <button type="button" className="btn btn-primary" disabled={busy || !typed.trim()} onClick={() => go('/move', { fulfillment: 'togo', label: typed.trim() }, tr('{name} is a take away for {who} now.', { name: name(tab), who: typed.trim() }))}>{tr('Make it take away')}</button>}
           {way === 'join' && <button type="button" className="btn btn-primary" disabled={busy || !(dest && dest.tabId)} onClick={() => go('/join', { intoTabId: dest.tabId }, tr('{name} joined to {other}.', { name: name(tab), other: name(tabs.find((t) => t.id === dest.tabId)) }))}>{tr('Join them')}</button>}
           {way === 'dishes' && <button type="button" className="btn btn-primary" disabled={busy || !chosen.length || !dest || (dest.label !== undefined && !label.trim())} onClick={moveDishes}>{tr('Move the dishes')}</button>}
           {way === 'waiter' && <button type="button" className="btn btn-primary" disabled={busy || !(dest && dest.waiterId)} onClick={() => go('/move', { waiterId: dest.waiterId }, tr('{name} is {waiter}\'s now.', { name: name(tab), waiter: (waiters.find((w) => w.id === dest.waiterId) || {}).name }))}>{tr('Give it to them')}</button>}

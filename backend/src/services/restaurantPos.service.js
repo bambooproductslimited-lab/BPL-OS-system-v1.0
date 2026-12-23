@@ -1306,7 +1306,9 @@ async function mergeTabs(token, id, p) {
 }
 
 // An open order moved to another table, waiter or name: p { tableId,
-// waiterId, label } (each only if given). The kitchen is told where its
+// waiterId, label } (each only if given). fulfillment 'togo': made take
+// away, under the name typed (who or where it goes); 'dine_in': back to a
+// table (one picked, or typed as its label). The kitchen is told where its
 // food goes now.
 async function moveTab(token, id, p) {
   var session = await access.need(token, 'keepOpen');
@@ -1315,10 +1317,15 @@ async function moveTab(token, id, p) {
   await withTransaction(async function (client) {
     var t = await lockTab(client, company, id);
     var before = await tabNames(client, t);
+    var now = t.fulfillment || 'dine_in';
+    var kind = p.fulfillment === 'togo' || p.fulfillment === 'dine_in' ? p.fulfillment : now;
+    if (kind !== now && ['dine_in', 'togo'].indexOf(now) < 0) fail('invalid', 'A delivery or website order stays as it is.');
+    if (p.fulfillment === 'togo') p = Object.assign({}, p, { tableId: null });
+    if (kind === 'togo' && !cleanText(p.label !== undefined ? p.label : t.label, 60) && !t.customer_name) fail('invalid', 'Type who or where the take away is for.');
     var refs = await resolveRefs(client, company, {
       tableId: p.tableId !== undefined ? p.tableId : t.table_id, waiterId: p.waiterId !== undefined ? p.waiterId : t.waiter_id, guestId: t.guest_id
     });
-    if (refs.tableId && (t.fulfillment || 'dine_in') !== 'dine_in') fail('invalid', 'Only a dine-in order sits at a table.');
+    if (refs.tableId && kind !== 'dine_in') fail('invalid', 'Only a dine-in order sits at a table.');
     var label = p.label !== undefined ? cleanText(p.label, 60) : t.label;
     // Onto a table that has an order already: it keeps a name of its own.
     if (refs.tableId && refs.tableId !== t.table_id) {
@@ -1328,12 +1335,13 @@ async function moveTab(token, id, p) {
       else if (!label) label = given;
     }
     if (!refs.tableId && !label && !t.guest_id && !t.customer_name) fail('invalid', 'Give the order a table or a name, so it can be found again.');
-    var up = (await client.query('UPDATE restaurant_open_tabs SET table_id = $2, waiter_id = $3, label = $4, updated_at = now() WHERE id = $1 RETURNING *',
-      [id, refs.tableId, refs.waiterId, label])).rows[0];
+    var up = (await client.query('UPDATE restaurant_open_tabs SET table_id = $2, waiter_id = $3, label = $4, fulfillment = $5, updated_at = now() WHERE id = $1 RETURNING *',
+      [id, refs.tableId, refs.waiterId, label, kind])).rows[0];
     var after = await tabNames(client, up);
     await kitchen.retarget(client, company, id, id, after);
+    if (kind !== now) await client.query('UPDATE restaurant_kitchen_tickets SET fulfillment = $3 WHERE company_id = $1 AND tab_id = $2 AND served_at IS NULL', [company, id, kind]);
     await activity.log(client, { companyId: company, employeeId: session.posEmployeeId, app: 'till', action: 'till.moved',
-      summary: 'Moved ' + tabWords(t, before) + ' to ' + (after.tableName || after.label || 'no table') + (after.waiterName && after.waiterName !== before.waiterName ? ', waiter ' + after.waiterName : '') + '.',
+      summary: 'Moved ' + tabWords(t, before) + ' to ' + (kind === 'togo' && now !== 'togo' ? 'take away, ' : '') + (after.tableName || after.label || 'no table') + (after.waiterName && after.waiterName !== before.waiterName ? ', waiter ' + after.waiterName : '') + '.',
       refType: 'tab', refId: id });
   });
   return (await tabRows(company, ' AND t.id = $2', [id]))[0];
