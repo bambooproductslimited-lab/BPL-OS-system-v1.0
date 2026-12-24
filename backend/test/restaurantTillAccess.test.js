@@ -96,13 +96,15 @@ test('a manager sets roles, ways of paying, receipts, signing out, waiters and k
   var saved = await access.saveSettings(tok.ama, {
     managerPin: PINS.boss,
     settings: {
-      paymentMethods: ['cash', 'mobile_money', 'iou'], receipt: { footer: 'Zqs: see you soon', extra: 'Zqs Road, Accra', showLogo: false },
+      paymentMethods: ['cash', 'mobile_money', 'iou'], receipt: { footer: 'Zqs: see you soon', extra: 'Zqs Road, Accra', showLogo: false, autoPrint: false },
       idleMinutes: 15, requireWaiter: true, kitchen: { warnAfter: 8, lateAfter: 15 },
       roles: { cashier: { refund: false } }
     },
     staff: [{ employeeId: people.kojo, role: 'manager' }, { employeeId: people.yaw, role: 'waiter' }, { employeeId: people.esi, role: 'kitchen' }, { employeeId: people.kofi, role: 'none' }]
   }, IP);
   assert.deepEqual(saved.settings.paymentMethods, ['cash', 'mobile_money', 'iou']);
+  assert.equal(saved.settings.receipt.autoPrint, false, 'printing the receipt after payment can be turned off');
+  assert.equal(open.settings.receipt.autoPrint, true, 'and is on until it is');
   assert.equal(saved.settings.roles.cashier.refund, false);
   assert.equal(saved.settings.roles.cashier.charge, true, 'what was not sent stays as it was');
   assert.deepEqual(saved.staff.filter(function (s) { return s.role; }).map(function (s) { return [s.name, s.role]; }).sort(),

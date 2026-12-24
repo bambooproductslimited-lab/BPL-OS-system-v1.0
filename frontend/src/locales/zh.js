@@ -20118,4 +20118,8 @@ export default {
   "Taken on": "收款于",
   "This sale was taken on Square: its receipt and any refund are done in Square.": "这笔销售是在 Square 上收款的：收据和退款请在 Square 中处理。",
   "The server did not answer. Check the internet, then try again.": "服务器没有响应。请检查网络，然后重试。",
+  "Print bill": "打印账单",
+  "Print the receipt after payment": "付款后打印收据",
+  "On the till's receipt printer, by itself, as soon as a sale is paid.": "付款完成后，收银台的收据打印机自动打印。",
+  "The receipt prints by itself. Tap to print another copy.": "收据会自动打印。点击可再打印一份。",
 };

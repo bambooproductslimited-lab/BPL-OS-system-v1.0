@@ -200,7 +200,7 @@ const FALLBACK_ACCESS = {
   can: { till: true, charge: true, keepOpen: true, customItem: true, removeTable: true, refund: true, approveRefunds: false, vipTopUp: true, iou: true, iouPaid: true, favorites: true, kds: true },
   settings: {
     paymentMethods: ['cash', 'mobile_money', 'alipay', 'wechat', 'vip', 'iou', 'other'], otherMethods: ['Bank transfer'], currencies: { USD: { on: false, rate: 0 }, CNY: { on: false, rate: 0 } },
-    receipt: { footer: 'Thank you!', extra: '', showLogo: true }, idleMinutes: 0, requireWaiter: false, allergyOn: false, barcodeOn: false, typedTables: true, defaultFulfillment: 'dine_in', kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
+    receipt: { footer: 'Thank you!', extra: '', showLogo: true, autoPrint: true }, idleMinutes: 0, requireWaiter: false, allergyOn: false, barcodeOn: false, typedTables: true, defaultFulfillment: 'dine_in', kitchen: { warnAfter: 10, lateAfter: 20, printReady: false },
     discounts: [], serviceCharge: { on: false, rate: 0, types: {} }, tax: { included: true, list: [] },
     courses: { on: false, names: [], categories: {} }, hours: { categories: {} }, happyHours: []
   }
@@ -747,6 +747,15 @@ export default function RestaurantPosPage() {
       navigator.serviceWorker.register('/pos-sw.js', { scope: SITE === 'pos' ? '/' : '/pos' }).catch(() => {});
     }
   }, []);
+
+  // Each paid sale's receipt prints by itself on the till's receipt printer
+  // (a setting, on unless turned off); a copy printed again never does.
+  const autoPrintedRef = useRef(null);
+  useEffect(() => {
+    if (!receipt || receipt.reprint || !printer || tillSettings.receipt.autoPrint === false || autoPrintedRef.current === receipt) return;
+    autoPrintedRef.current = receipt;
+    printToThermalPrinter(receipt);
+  }, [receipt, printer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function printToThermalPrinter(order) {
     setPrinting(true);
@@ -2275,7 +2284,7 @@ export default function RestaurantPosPage() {
               <button type="button" className="pos-link" onClick={() => { const t = tabs.find((x) => x.id === receipt.restOpen); setReceipt(null); if (t) openTab(t, true); }}>{tr('Pay the rest')}</button></p>
           )}
           <SendReceipt token={session.token} receipt={receipt} companyName={session.companyName} onToast={setToast} />
-          <p className="dk-muted">{receipt.reprint ? tr('A copy of an order from this shift.') : tr('Print the receipt if the guest wants one, then start the next sale.')}</p>
+          <p className="dk-muted">{receipt.reprint ? tr('A copy of an order from this shift.') : printer && tillSettings.receipt.autoPrint !== false ? tr('The receipt prints by itself. Tap to print another copy.') : tr('Print the receipt if the guest wants one, then start the next sale.')}</p>
           {printerError && <div className="error-banner pos-printer-error">{printerError}</div>}
           <div className="pos-done-actions">
             <button type="button" className="btn btn-secondary" onClick={() => window.print()}>{tr('Print receipt')}</button>
@@ -2323,7 +2332,7 @@ export default function RestaurantPosPage() {
           )}
         </div>
         <div className="pos-order-head-tools">
-          {liveTab && liveTab.tableId && <button type="button" className="pos-link tbill-open" onClick={() => setBillOpen(true)}>🧾 {tr('Bill')}</button>}
+          {liveTab && <button type="button" className="pos-link tbill-open" onClick={() => setBillOpen(true)}>🧾 {tr('Print bill')}</button>}
           {(cart.length > 0 || currentTab) && <button type="button" className="pos-link" onClick={clearOrder}>{currentTab ? tr('Put aside') : tr('Clear')}</button>}
           <button type="button" className="pos-icon-btn pos-sheet-close" onClick={() => setCartOpen(false)} aria-label={tr('Close')}>×</button>
         </div>

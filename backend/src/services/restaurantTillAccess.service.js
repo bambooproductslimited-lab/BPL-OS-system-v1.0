@@ -77,7 +77,7 @@ var DEFAULTS = {
   currencies: { USD: { on: false, rate: 0 }, CNY: { on: false, rate: 0 } },
   ratesSetAt: null,
   ratesSetBy: null,
-  receipt: { footer: 'Thank you!', extra: '', showLogo: true },
+  receipt: { footer: 'Thank you!', extra: '', showLogo: true, autoPrint: true },
   idleMinutes: 0,
   requireWaiter: false,
   // The allergy alert on an order, and dishes by barcode (a scanner or the
@@ -184,6 +184,7 @@ function merged(stored) {
     if (typeof s.receipt.footer === 'string') out.receipt.footer = s.receipt.footer;
     if (typeof s.receipt.extra === 'string') out.receipt.extra = s.receipt.extra;
     if (typeof s.receipt.showLogo === 'boolean') out.receipt.showLogo = s.receipt.showLogo;
+    if (typeof s.receipt.autoPrint === 'boolean') out.receipt.autoPrint = s.receipt.autoPrint;
   }
   if (IDLE_CHOICES.indexOf(s.idleMinutes) >= 0) out.idleMinutes = s.idleMinutes;
   if (typeof s.requireWaiter === 'boolean') out.requireWaiter = s.requireWaiter;
@@ -460,7 +461,7 @@ function cleanSettings(p, base) {
     out.defaultFulfillment = p.defaultFulfillment;
   }
   if (p.receipt) {
-    out.receipt = { footer: text(p.receipt.footer, 120), extra: text(p.receipt.extra, 200), showLogo: p.receipt.showLogo !== false };
+    out.receipt = { footer: text(p.receipt.footer, 120), extra: text(p.receipt.extra, 200), showLogo: p.receipt.showLogo !== false, autoPrint: p.receipt.autoPrint !== false };
   }
   if (p.idleMinutes !== undefined) {
     var idle = Number(p.idleMinutes);

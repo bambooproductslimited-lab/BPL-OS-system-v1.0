@@ -21,6 +21,8 @@ export default function TableBill({ token, tab, companyName, printer, onClose, o
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
     let live = true;
+    // Only a table has a page to pay on from the phone; any other ticket's bill is just printed.
+    if (!tab.tableId) { setLink({ on: false, none: true }); return () => { live = false; }; }
     posFetch('GET', '/pos/table-pay/link?tabId=' + encodeURIComponent(tab.id), token).then(async (l) => {
       if (!live) return;
       setLink(l);
@@ -34,7 +36,7 @@ export default function TableBill({ token, tab, companyName, printer, onClose, o
   async function print() {
     if (!printer) { window.print(); return; }
     setPrinting(true);
-    try { await printer.write(buildBillBytes(tab, companyName, { payUrl: link && link.on ? link.url : null, lineWidth: printer.lineWidth })); } catch (e) { onFail(e); } finally { setPrinting(false); }
+    try { await printer.write(buildBillBytes(tab, companyName, { payUrl: link && link.on ? link.url : null, lineWidth: printer.lineWidth }), { kind: 'bill', title: tr('Bill') }); } catch (e) { onFail(e); } finally { setPrinting(false); }
   }
   return (
     <div className="dialog-backdrop" onClick={onClose}>
@@ -42,7 +44,7 @@ export default function TableBill({ token, tab, companyName, printer, onClose, o
         <div className="tbill-sheet print-solo">
           <header className="tbill-head">
             <span className="tl-dialog-ico is-qr" aria-hidden="true">🧾</span>
-            <div><h2 id="tbill-title">{tr('The bill · {table}', { table: tablePlace(tab.tableName, tab.label) })}</h2>
+            <div><h2 id="tbill-title">{tr('The bill · {table}', { table: tablePlace(tab.tableName, tab.label) || tab.name || '' })}</h2>
               <p className="dk-muted">{tab.waiterName ? tr('Served by {name}', { name: tab.waiterName }) : companyName}</p></div>
           </header>
           <div className="tbill-body">
@@ -65,7 +67,7 @@ export default function TableBill({ token, tab, companyName, printer, onClose, o
                 </ul>
               )}
             </div>
-            <aside className={'tbill-qr' + (link && !link.on ? ' is-off' : '')}>
+            {!(link && link.none) && <aside className={'tbill-qr' + (link && !link.on ? ' is-off' : '')}>
               {!link ? <span className="tbill-wait" aria-hidden="true">⏳</span> : link.on ? (
                 <>
                   {qr ? <img src={qr} alt={tr('QR code to pay the bill')} /> : <span className="tbill-wait" aria-hidden="true">⏳</span>}
@@ -79,7 +81,7 @@ export default function TableBill({ token, tab, companyName, printer, onClose, o
                   <small>{tr('A manager turns it on in the settings (Payments), with Paystack.')}</small>
                 </>
               )}
-            </aside>
+            </aside>}
           </div>
         </div>
         <div className="dialog-actions">

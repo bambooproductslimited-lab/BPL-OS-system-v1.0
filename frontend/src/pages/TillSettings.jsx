@@ -483,6 +483,10 @@ export default function TillSettings({ token, companyName, logoUrl, onClose, onS
                     <span><strong>{tr('Show the logo')}</strong><small>{tr('At the top of printed receipts.')}</small></span>
                     <span className={'ts-switch' + (draft.receipt.showLogo ? ' is-on' : '')} aria-hidden="true"><i /></span>
                   </button>
+                  <button type="button" role="switch" aria-checked={draft.receipt.autoPrint !== false} className="ts-toggle-row" onClick={() => set(['receipt', 'autoPrint'], draft.receipt.autoPrint === false)}>
+                    <span><strong>{tr('Print the receipt after payment')}</strong><small>{tr('On the till\'s receipt printer, by itself, as soon as a sale is paid.')}</small></span>
+                    <span className={'ts-switch' + (draft.receipt.autoPrint !== false ? ' is-on' : '')} aria-hidden="true"><i /></span>
+                  </button>
                 </div>
                 <div className="ts-receipt-preview" aria-label={tr('Preview')}>
                   {draft.receipt.showLogo && logoUrl && <img src={logoUrl} alt="" />}

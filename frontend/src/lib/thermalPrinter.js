@@ -463,7 +463,7 @@ export function buildBillBytes(tab, companyName, opts) {
   var out = [].concat(start(opts), ALIGN_CENTER, BOLD_ON, DOUBLE_ON, line(companyName || ''), DOUBLE_OFF);
   out = out.concat(BOLD_OFF);
   out = out.concat(BOLD_ON, DOUBLE_ON);
-  wrapWords('BILL - ' + (tab.tableName || tab.label || ''), Math.floor(width / 2)).forEach(function (l) { out = out.concat(line(l)); });
+  wrapWords('BILL - ' + (tab.tableName || tab.label || tab.name || ''), Math.floor(width / 2)).forEach(function (l) { out = out.concat(line(l)); });
   out = out.concat(DOUBLE_OFF, BOLD_OFF);
   out = out.concat(line(new Date().toLocaleString()));
   if (tab.waiterName) out = out.concat(line('Served by ' + tab.waiterName));
