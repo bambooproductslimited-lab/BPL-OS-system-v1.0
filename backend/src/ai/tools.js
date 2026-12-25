@@ -104,6 +104,9 @@ async function resolveProduct(ctx, skuOrName) {
   return hits[0];
 }
 
+// Work orders of every entity (woTools.js): list_tasks, create_task, update_task, cancel_task.
+var WO = require('./woTools')({ resolveEmployee: resolveEmployee, capped: capped, matches: matches });
+
 var TOOLS = [
   // ---- read -------------------------------------------------------------
   {
@@ -309,36 +312,7 @@ var TOOLS = [
       });
     }
   },
-  {
-    name: 'list_tasks',
-    kind: 'read',
-    perm: 'task.read',
-    description: 'Work orders (WOs) with number, description, who it is for, project manager, team, status, date issued and due date. "mine" is WOs this person is on the team of or manages; "all" is every WO they can see.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        scope: { type: 'string', enum: ['mine', 'all'] },
-        status: { type: 'string', enum: tasksService.STATUSES },
-        overdue_only: { type: 'boolean' }
-      },
-      additionalProperties: false
-    },
-    run: async function (ctx, input) {
-      var list = await tasksService.list(ctx, { scope: input.scope || 'mine' });
-      var hits = list.filter(function (x) {
-        if (input.status && x.status !== input.status) return false;
-        if (input.overdue_only && !x.overdue) return false;
-        return true;
-      });
-      return capped(hits, function (x) {
-        return {
-          number: x.number, title: x.title, for: x.requestedFor || undefined, quantity: x.quantity || undefined, project: x.projectName !== '—' ? x.projectName : undefined,
-          projectManager: x.pmName || undefined, priority: x.priority, status: x.status, issued: day(x.issuedOn), due: day(x.dueDate),
-          completed: day(x.completedAt) || undefined, daysToClose: x.daysToClose === null ? undefined : x.daysToClose, team: x.assigneeNames.length ? x.assigneeNames : undefined
-        };
-      });
-    }
-  },
+  WO.list,
   {
     name: 'list_leave_requests',
     kind: 'read',
@@ -421,40 +395,9 @@ var TOOLS = [
   },
 
   // ---- actions ----------------------------------------------------------
-  {
-    name: 'create_task',
-    kind: 'action',
-    perm: 'task.manage',
-    description: 'Issue a work order (WO) and assign its team.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        title: { type: 'string', description: 'What the work order is for, in a few words (up to 100 characters).' },
-        description: { type: 'string' },
-        due_date: { type: 'string', description: 'YYYY-MM-DD. Defaults to today.' },
-        priority: { type: 'string', enum: ['low', 'medium', 'high'] },
-        assignees: { type: 'array', items: { type: 'string' }, description: 'Names or employee codes of the people to assign. Defaults to the person asking.' }
-      },
-      required: ['title'],
-      additionalProperties: false
-    },
-    prepare: async function (ctx, input) {
-      var title = V.text(input.title, 'Title', 100);
-      var due = input.due_date ? V.date(input.due_date, 'Due date') : todayISO();
-      var priority = V.oneOf(input.priority || 'medium', ['low', 'medium', 'high'], 'Priority');
-      var people = [];
-      for (var i = 0; i < (input.assignees || []).length; i++) people.push(await resolveEmployee(ctx, input.assignees[i]));
-      var names = people.length ? people.map(function (e) { return e.firstName + ' ' + e.lastName; }).join(', ') : 'you';
-      return {
-        summary: 'Issue work order "' + title + '" for ' + names + ', due ' + due + ' (' + priority + ' priority).',
-        payload: { title: title, description: String(input.description || '').slice(0, 2000), dueDate: due, priority: priority, assigneeIds: people.map(function (e) { return e.id; }) }
-      };
-    },
-    execute: async function (ctx, p) {
-      var t = await tasksService.create(ctx, p);
-      return { message: 'Work order ' + t.number + ' issued: ' + (t.title || p.title) + '.' };
-    }
-  },
+  WO.create,
+  WO.update,
+  WO.cancel,
   {
     name: 'request_leave',
     kind: 'action',
@@ -958,11 +901,11 @@ TOOLS.push({
   name: 'list_wo_routines',
   kind: 'read',
   perm: 'task.read',
-  description: 'Routines of the work orders (WO) of a board, "bpl" or "marketing": work that comes round every so many days and becomes a work order by itself as its next day comes close. Each with its RT number, name, description, when (a note), every how many days, next day and its weekday, team, project manager, priority, and the work order open from it. Those put away are left out unless asked for.',
+  description: 'Routines of the work orders (WO) of a board, "bpl" (BPL), "marketing" (Marketing), "garden" (Bamboo Garden) or "starbar" (Star Bar): work that comes round every so many days and becomes a work order by itself as its next day comes close. Each with its RT number, name, description, when (a note), every how many days, next day and its weekday, team, project manager, priority, and the work order open from it. Those put away are left out unless asked for.',
   input_schema: {
     type: 'object',
     properties: {
-      board: { type: 'string', enum: ['bpl', 'marketing'], description: 'Defaults to bpl.' },
+      board: { type: 'string', enum: ['bpl', 'marketing', 'garden', 'starbar'], description: 'Defaults to bpl.' },
       include_put_away: { type: 'boolean' }
     },
     additionalProperties: false
@@ -984,11 +927,11 @@ TOOLS.push({
   name: 'save_wo_routine',
   kind: 'action',
   perm: 'task.manage',
-  description: 'Add a work order routine to a board ("bpl" or "marketing"), or change one by its RT number: what is to be done, every how many days (7 for weekly), the next day it comes round (YYYY-MM-DD; for a weekly one, the next date on its weekday), its team and project manager. Only what is given is changed. put_away true puts a routine away (no more work orders); false brings it back.',
+  description: 'Add a work order routine to a board ("bpl" for BPL, "marketing", "garden" for Bamboo Garden or "starbar" for Star Bar), or change one by its RT number: what is to be done, every how many days (7 for weekly), the next day it comes round (YYYY-MM-DD; for a weekly one, the next date on its weekday), its team and project manager. Only what is given is changed. put_away true puts a routine away (no more work orders); false brings it back.',
   input_schema: {
     type: 'object',
     properties: {
-      board: { type: 'string', enum: ['bpl', 'marketing'], description: 'Defaults to bpl.' },
+      board: { type: 'string', enum: ['bpl', 'marketing', 'garden', 'starbar'], description: 'Defaults to bpl.' },
       routine: { type: 'string', description: 'The RT number of the routine to change, e.g. RT-004. Leave out to add a new one.' },
       name: { type: 'string', description: 'The work to be done (up to 200 characters).' },
       description: { type: 'string' },
@@ -1003,7 +946,7 @@ TOOLS.push({
     additionalProperties: false
   },
   prepare: async function (ctx, input) {
-    var board = input.board === 'marketing' ? 'marketing' : 'bpl';
+    var board = woRoutines.BOARDS.indexOf(input.board) >= 0 ? input.board : 'bpl';
     var was = input.routine ? await resolveRoutine(ctx, board, input.routine) : null;
     if (!was && !input.name) fail('invalid', 'Say what the routine is for (name).');
     var body = { board: board }, said = [];

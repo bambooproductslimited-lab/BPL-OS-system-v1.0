@@ -205,7 +205,7 @@ test('a change made through the connector happens at once and is recorded', asyn
   var kelvin = await connectAs(KELVIN);
   var c = await mcpClient(kelvin.tokens.access_token);
   try {
-    var res = await c.callTool({ name: 'create_task', arguments: { title: 'Z9MCP restack the slats', due_date: '2026-10-02' } });
+    var res = await c.callTool({ name: 'create_task', arguments: { entity: 'BPL', title: 'Z9MCP restack the slats', due_date: '2026-10-02' } });
     assert.equal(res.isError, undefined);
     assert.match(res.content[0].text, /Work order WO-\d+ issued/);
     var tasks = await pool.query("SELECT count(*)::int AS n FROM tasks WHERE title = 'Z9MCP restack the slats'");
@@ -213,7 +213,7 @@ test('a change made through the connector happens at once and is recorded', asyn
     var rec = (await pool.query("SELECT status, source FROM ai_actions WHERE summary LIKE '%Z9MCP restack%'")).rows;
     assert.deepEqual(rec, [{ status: 'done', source: 'connector' }]);
 
-    var bad = await c.callTool({ name: 'create_task', arguments: { title: 'Z9MCP x', assignees: ['Nobody Z9MCP'] } });
+    var bad = await c.callTool({ name: 'create_task', arguments: { entity: 'BPL', title: 'Z9MCP x', assignees: ['Nobody Z9MCP'] } });
     assert.equal(bad.isError, true);
     assert.match(bad.content[0].text, /No employee matches/);
   } finally {

@@ -28,14 +28,22 @@ var CLOSED = ['completed', 'cancelled'];
 function todayISO() { return new Date().toISOString().slice(0, 10); }
 function dayOf(ts) { return ts ? new Date(ts).toISOString().slice(0, 10) : null; }
 function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 86400000); }
-// Two boards of work orders, each with its own numbers: BPL's (WO-0001,
-// Work → BPL WO, the workshop's sheet) and Marketing's (MWO-0001, Work →
-// Marketing WO, migration 0245).
-var BOARDS = ['bpl', 'marketing'];
-function boardOf(b) { return b === 'marketing' ? 'marketing' : 'bpl'; }
-function woNumber(n, board) { return (board === 'marketing' ? 'MWO-' : 'WO-') + String(n).padStart(4, '0'); }
+// The boards of work orders in this service, one per entity, each with its
+// own numbers (woEntities.js): BPL's (WO-0001, the workshop's sheet),
+// Marketing's (MWO-0001), Bamboo Garden's (BGWO-0001) and Star Bar's
+// (SBWO-0001). Property Management's jobs are in the same table but are
+// read and written by maintenanceWorkOrders.service.js.
+var entities = require('./woEntities');
+var duplicates = require('./woDuplicates');
+var BOARDS = ['bpl', 'marketing', 'garden', 'starbar'];
+function boardOf(b) { return BOARDS.indexOf(b) >= 0 ? b : 'bpl'; }
+function woNumber(n, board) { var e = entities.of(board) || entities.of('bpl'); return e.prefix + String(n).padStart(4, '0'); }
 // Where a notification about a WO takes you: its own board's page.
-function woLink(board, id) { return board === 'marketing' ? '/marketing-wo' + (id ? '?open=' + id : '') : 'tasks' + (id ? ':' + id : ''); }
+function woLink(board, id) {
+  if (board === 'marketing') return '/marketing-wo' + (id ? '?open=' + id : '');
+  if (board === 'garden' || board === 'starbar') return '/work-orders?type=' + board + (id ? '&open=' + id : '');
+  return 'tasks' + (id ? ':' + id : '');
+}
 // A project closes itself when its work orders are all done, and reopens
 // when one is open again (projects.service.js syncClosing); every change
 // to a WO's status or project goes through here, inside its transaction.
@@ -166,6 +174,7 @@ function shape(r, people) {
     assignees: assignees.map(function (a) { return { id: a.id, name: a.name, photo: a.photo }; }), teamNames: r.team_names,
     createdBy: r.created_by, createdByName: r.prepared_by_name || person(people, r.created_by).name, preparedByName: r.prepared_by_name,
     createdAt: r.created_at, issuedOn: issued, dueDate: r.due_date, completedAt: r.completed_at, cancelledAt: r.cancelled_at,
+    cancelReason: r.status === 'cancelled' ? r.cancel_reason || null : null,
     // A completed date given by hand, and why (completedDate below).
     completedOnReason: r.status === 'completed' ? r.completed_on_reason || null : null,
     completedOnSetBy: r.status === 'completed' && r.completed_on_set_by ? person(people, r.completed_on_set_by).name : null,
@@ -192,7 +201,7 @@ async function list(ctx, params) {
   params = params || {};
   var scope = params.scope || 'mine';
   var eligibleIds = await eligibleEmployeeIds(params.companyId, params.departmentId);
-  // One board at a time: BPL's unless Marketing's is asked for (?board=marketing).
+  // One board at a time: BPL's unless another is asked for (?board=marketing …).
   var res = await pool.query(SELECT_WO + 'WHERE t.board = $1 ORDER BY t.due_date, t.wo_no', [boardOf(params.board)]);
 
   var kept = [], cache = {};
@@ -336,16 +345,25 @@ async function create(ctx, p) {
   for (var a = 0; a < assigneeIds.length; a++) await existing('employees', assigneeIds[a], 'A team member');
   var f = await fields(p);
   var status = V.oneOf(p.status || 'not_started', ['discussing', 'not_started'], 'Status');
-  var board = V.oneOf(p.board || 'bpl', BOARDS, 'Board');
+  // Which entity it is for has to be said: there is no default.
+  if (!p.board) fail('invalid', 'Choose which entity the work order is for: ' + BOARDS.map(function (b) { return entities.of(b).name; }).join(', ') + '.');
+  var board = V.oneOf(p.board, BOARDS, 'Entity');
+  var clientKey = p.clientKey ? opt(p.clientKey, 'Request key', 200) : null;
+  // The same request again (a retry, a double tap): the WO it made.
+  if (clientKey) {
+    var again = (await pool.query('SELECT id FROM tasks WHERE client_key = $1', [clientKey])).rows[0];
+    if (again) return Object.assign(await get(ctx, again.id), { projectChanges: [], repeated: true });
+  }
+  await duplicates.guard(board, f.title, { allowDuplicate: p.allowDuplicate === true });
   var stockItems = await woStock.readItems(p.stockItems);
 
   var changes = [];
   var newId = await withTransaction(async function (client) {
-    var cols = COLUMNS.map(function (c) { return c[1]; }).concat(['status', 'created_by', 'board']);
-    var vals = COLUMNS.map(function (c) { return f[c[0]]; }).concat([status, ctx.employee.id, board]);
+    var cols = COLUMNS.map(function (c) { return c[1]; }).concat(['status', 'created_by', 'board', 'client_key']);
+    var vals = COLUMNS.map(function (c) { return f[c[0]]; }).concat([status, ctx.employee.id, board, clientKey]);
     var marks = vals.map(function (_, i) { return '$' + (i + 1); });
-    // Marketing's WOs take the next of their own numbers; BPL's the column's default.
-    if (board === 'marketing') { cols.push('wo_no'); marks.push("nextval('tasks_mk_wo_no_seq')"); }
+    // Each board takes the next of its own numbers; BPL's is the column's default.
+    if (board !== 'bpl') { cols.push('wo_no'); marks.push("nextval('" + entities.of(board).seq + "')"); }
     var res = await client.query(
       'INSERT INTO tasks (' + cols.join(', ') + ') VALUES (' + marks.join(',') + ') RETURNING id, wo_no, title, board',
       vals
@@ -387,6 +405,8 @@ async function setStatus(ctx, id, status, body) {
   }
   // The day it was really finished, when that was not today (with a reason).
   var given = status === 'completed' ? completedDate(task, body.completedOn, body.reason) : null;
+  // Why it is called off, when said (kept on the WO and in its history).
+  var cancelReason = status === 'cancelled' ? opt(body.reason, 'Reason', 500) : '';
   var changes = [], added = [], removed = [];
   await withTransaction(async function (client) {
     // completed_at / cancelled_at record when it was closed; reopening clears them.
@@ -396,9 +416,10 @@ async function setStatus(ctx, id, status, body) {
       "completed_on_reason = CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE $5 END, " +
       "completed_on_set_by = CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE $6::uuid END, " +
       "completed_on_set_at = CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE now() END, " +
+      "cancel_reason = CASE WHEN $1 = 'cancelled' THEN $7 ELSE NULL END, " +
       'done_photos = coalesce($3::jsonb, done_photos) WHERE id = $2',
       [status, id, shots.length ? JSON.stringify((task.row.done_photos || []).concat(shots).slice(-9)) : null,
-        given ? given.at : null, given ? given.reason : null, given ? ctx.employee.id : null]
+        given ? given.at : null, given ? given.reason : null, given ? ctx.employee.id : null, cancelReason || null]
     );
     if (given) {
       await client.query('INSERT INTO task_comments (task_id, author_id, text) VALUES ($1,$2,$3)',
@@ -425,7 +446,7 @@ async function setStatus(ctx, id, status, body) {
           woLink(task.board, id));
       }
     }
-    await audit(client, ctx, 'task.status', 'task', id, 'Set ' + label + ' to ' + status + '.' + (given ? ' Completed date ' + given.date + ': ' + given.reason : '') + (shots.length ? ' ' + shots.length + ' photo(s) of the finished work.' : ''));
+    await audit(client, ctx, 'task.status', 'task', id, 'Set ' + label + ' to ' + status + '.' + (cancelReason ? ' Reason: ' + cancelReason : '') + (given ? ' Completed date ' + given.date + ': ' + given.reason : '') + (shots.length ? ' ' + shots.length + ' photo(s) of the finished work.' : ''));
     changes = await syncProjects(client, ctx, [task.projectId]);
   });
   var texted = added.length ? await woStock.textTold(ctx, me, added, 'added') : removed.length ? await woStock.textTold(ctx, me, removed, 'removed') : null;

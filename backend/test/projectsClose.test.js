@@ -21,7 +21,7 @@ async function project(name, extra) {
   await projects.setStatus(boss, p.id, 'active');
   return p;
 }
-async function wo(title, projectId) { return tasks.create(boss, { title: title, projectId: projectId, issuedOn: '2031-01-02', dueDate: '2031-01-09' }); }
+async function wo(title, projectId) { return tasks.create(boss, { board: 'bpl', title: title, projectId: projectId, issuedOn: '2031-01-02', dueDate: '2031-01-09' }); }
 async function statusOf(id) { return (await pool.query('SELECT status, closed_auto, closed_by, closed_at FROM projects WHERE id = $1', [id])).rows[0]; }
 async function told(title, like) {
   return (await pool.query('SELECT count(*)::int AS n FROM notifications WHERE employee_id = $1 AND title = $2 AND body LIKE $3', [ownerId, title, '%' + like + '%'])).rows[0].n;

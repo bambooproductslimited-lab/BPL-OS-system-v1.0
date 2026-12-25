@@ -767,7 +767,13 @@ export default function MaintenanceOrders({ myId }) {
     try { const out = await fn(); await load(); if (text) say(text); return out; } catch (e) { setError(e.message); throw e; } finally { setBusy(false); }
   }
   const moveJob = (job, body) => { setOpenDo(null); return act(() => api.post('/maint-work-orders/' + job.id + '/status', body), tr('{ref} is now {status}.', { ref: job.ref, status: statusName(body.status).toLowerCase() })).catch(() => {}); };
-  const saveJob = (body) => act(() => (form.job ? api.patch('/maint-work-orders/' + form.job.id, body) : api.post('/maint-work-orders', body)),
+  // A new job like one already open at that place is refused (the server's
+  // woDuplicates.js): asked whether it is a separate job, it is sent again.
+  const postJob = (body) => api.post('/maint-work-orders', body).catch((e) => {
+    if (e.code !== 'duplicate' || !window.confirm(e.message + '\n\n' + tr('Is it a separate job? OK saves it anyway.'))) throw e;
+    return api.post('/maint-work-orders', { ...body, allowDuplicate: true });
+  });
+  const saveJob = (body) => act(() => (form.job ? api.patch('/maint-work-orders/' + form.job.id, body) : postJob(body)),
     form.job ? tr('{ref} saved.', { ref: form.job.ref }) : data.can.manage ? tr('Job added.') : tr('Your request is in: the maintenance team has been told.'))
     .then((o) => {
       setForm(null);

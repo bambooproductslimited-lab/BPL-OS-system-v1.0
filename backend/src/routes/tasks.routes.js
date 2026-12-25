@@ -1,4 +1,5 @@
 var express = require('express');
+var { fail } = require('../utils/errors');
 var multer = require('multer');
 var { requireAuth } = require('../middleware/auth');
 var { allowlistFilter } = require('../lib/uploadFilters');
@@ -66,6 +67,16 @@ router.post('/import', sheetUpload.single('file'), async function (req, res, nex
 });
 
 // Every kind of work order in one list (Factory, Property, Marketing): ?kind=&scope=mine|all.
+// Open WOs that look like a new one before it is saved (woDuplicates.js),
+// for the New WO form of those who issue them (task.manage):
+// ?board=bpl|marketing|property|garden|starbar&title=…&location=…
+router.get('/similar', async function (req, res, next) {
+  try {
+    if (!req.ctx.can('task.manage')) fail('forbidden', 'Your role does not allow this action (task.manage).');
+    res.json({ items: await require('../services/woDuplicates').find(String(req.query.board || ''), String(req.query.title || '').slice(0, 2000), { location: String(req.query.location || '') }) });
+  } catch (e) { next(e); }
+});
+
 router.get('/all', async function (req, res, next) {
   try { res.json(await woAll.list(req.ctx, req.query)); } catch (e) { next(e); }
 });

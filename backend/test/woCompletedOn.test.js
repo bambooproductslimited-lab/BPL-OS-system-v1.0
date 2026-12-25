@@ -17,7 +17,7 @@ test.before(async function () {
 test.after(async function () { await pool.query("DELETE FROM tasks WHERE title LIKE 'Zqc%'"); });
 
 test('completing with an earlier date needs a reason and counts on that day', async function () {
-  var wo = await tasks.create(boss, { title: 'Zqc shelves for the store' });
+  var wo = await tasks.create(boss, { board: 'bpl', title: 'Zqc shelves for the store' });
   await pool.query('UPDATE tasks SET issued_on = $2 WHERE id = $1', [wo.id, day(-20)]);
   await assert.rejects(tasks.setStatus(boss, wo.id, 'completed', { completedOn: day(-9) }), /Say why/);
   await assert.rejects(tasks.setStatus(boss, wo.id, 'completed', { completedOn: day(2), reason: 'Finished early' }), /future/);
@@ -46,11 +46,11 @@ test('completing with an earlier date needs a reason and counts on that day', as
 });
 
 test('completing today needs no reason, and keeps the time', async function () {
-  var wo = await tasks.create(boss, { title: 'Zqc a gate latch' });
+  var wo = await tasks.create(boss, { board: 'bpl', title: 'Zqc a gate latch' });
   var done = await tasks.setStatus(boss, wo.id, 'completed', { completedOn: day(0) });
   assert.equal(done.completedOnReason, null);
   assert.ok(Date.now() - new Date(done.completedAt).getTime() < 60000);
-  var plain = await tasks.create(boss, { title: 'Zqc a door hinge' });
+  var plain = await tasks.create(boss, { board: 'bpl', title: 'Zqc a door hinge' });
   var d2 = await tasks.setStatus(boss, plain.id, 'completed', {});
   assert.equal(d2.completedOnReason, null);
 });
