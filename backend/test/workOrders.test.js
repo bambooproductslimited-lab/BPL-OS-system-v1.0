@@ -39,7 +39,7 @@ test('a WO has a number, who it is for, the form’s fields and a project manage
   var bpl = await company('BPL');
   var issued = today(), due = addDays(issued, 3);
   var wo = await tasks.create(boss, {
-    title: 'Wox round table and stand', forCompanyId: bpl, quantity: '2', itemCode: 'Zq51', specification: 'L=59" W=36" H=30"',
+    board: 'bpl', title: 'Wox round table and stand', forCompanyId: bpl, quantity: '2', itemCode: 'Zq51', specification: 'L=59" W=36" H=30"',
     materials: 'bamboo poles, V51 board', materialQuantity: '6', materialSpec: '8ft', process: 'cut to size, assemble and polish',
     projectManagerId: pmId, assigneeIds: [workerId], issuedOn: issued, dueDate: due, contact: '+233 20 555 0000'
   });
@@ -81,7 +81,7 @@ test('a WO has a number, who it is for, the form’s fields and a project manage
 
 test('many WOs to another project manager at once, and the sheet’s name for them remembered', async function () {
   var made = [];
-  for (var i = 0; i < 3; i++) made.push(await tasks.create(boss, { title: 'Wox handed over ' + i, projectManagerId: workerId }));
+  for (var i = 0; i < 3; i++) made.push(await tasks.create(boss, { board: 'bpl', title: 'Wox handed over ' + i, projectManagerId: workerId }));
   made.forEach(function (w) { ids.push(w.id); });
   var r = await tasks.setManager(boss, made.map(function (w) { return w.id; }), pmId, ' WoxPM ');
   assert.equal(r.updated, 3);
@@ -100,12 +100,12 @@ test('many WOs to another project manager at once, and the sheet’s name for th
 });
 
 test('what a WO form refuses', async function () {
-  await assert.rejects(tasks.create(boss, { title: 'Wox late', issuedOn: '2031-05-10', dueDate: '2031-05-01' }), /can’t be before the date issued/);
-  await assert.rejects(tasks.create(boss, { title: 'Wox nowhere', forCompanyId: '00000000-0000-0000-0000-000000000000' }), /company was not found/);
-  await assert.rejects(tasks.create(boss, { title: 'Wox odd', status: 'completed' }), /Status is not a valid option/);
-  await assert.rejects(tasks.create(boss, { title: 'Wox crowd', workers: 2.5 }), /Number of workers/);
-  await assert.rejects(tasks.create(await ctxFor('alice.kamau@bplghana.com'), { title: 'Wox not mine' }), /not allow/);
-  var talk = await tasks.create(boss, { title: 'Wox still talking', status: 'discussing', customerName: 'Zqw Hotel' });
+  await assert.rejects(tasks.create(boss, { board: 'bpl', title: 'Wox late', issuedOn: '2031-05-10', dueDate: '2031-05-01' }), /can’t be before the date issued/);
+  await assert.rejects(tasks.create(boss, { board: 'bpl', title: 'Wox nowhere', forCompanyId: '00000000-0000-0000-0000-000000000000' }), /company was not found/);
+  await assert.rejects(tasks.create(boss, { board: 'bpl', title: 'Wox odd', status: 'completed' }), /Status is not a valid option/);
+  await assert.rejects(tasks.create(boss, { board: 'bpl', title: 'Wox crowd', workers: 2.5 }), /Number of workers/);
+  await assert.rejects(tasks.create(await ctxFor('alice.kamau@bplghana.com'), { board: 'bpl', title: 'Wox not mine' }), /not allow/);
+  var talk = await tasks.create(boss, { board: 'bpl', title: 'Wox still talking', status: 'discussing', customerName: 'Zqw Hotel' });
   ids.push(talk.id);
   assert.equal(talk.status, 'discussing');
   assert.equal(talk.requestedFor, 'Zqw Hotel');
@@ -230,7 +230,7 @@ test('the WO sheet: tabs matched by timestamp, statuses, people and companies, n
   assert.equal(edited.title, 'Wox pending one, edited');
   assert.equal(edited.dueDate, '2030-03-01');
   // A WO numbered ahead of the import keeps working: the next new one follows on.
-  var next = await tasks.create(boss, { title: 'Wox after the import' });
+  var next = await tasks.create(boss, { board: 'bpl', title: 'Wox after the import' });
   ids.push(next.id);
   assert.ok(next.woNo > Math.max.apply(null, got.map(function (g) { return g.wo_no; })));
 
@@ -347,7 +347,7 @@ test('Marketing WOs are their own board, with their own MWO numbers, and BPL’s
   ids.push(mk.id);
   var mk2 = await tasks.create(boss, { board: 'marketing', title: 'Wox flyers', forCompanyId: bpl, issuedOn: issued, dueDate: due, assigneeIds: [workerId] });
   ids.push(mk2.id);
-  var wo = await tasks.create(boss, { title: 'Wox shelf', forCompanyId: bpl, issuedOn: issued, dueDate: due, assigneeIds: [workerId] });
+  var wo = await tasks.create(boss, { board: 'bpl', title: 'Wox shelf', forCompanyId: bpl, issuedOn: issued, dueDate: due, assigneeIds: [workerId] });
   ids.push(wo.id);
   assert.equal(mk.board, 'marketing');
   assert.match(mk.number, /^MWO-\d{4}$/);

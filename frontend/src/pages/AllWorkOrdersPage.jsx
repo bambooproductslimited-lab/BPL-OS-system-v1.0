@@ -6,8 +6,8 @@ import WoBoards from '../components/WoBoards';
 import { WorkshopOrders } from './WorkOrdersPage';
 import MaintenanceOrders from './MaintenanceOrders';
 import SearchInput, { matchesQuery } from '../components/SearchInput';
-import { activeIntlLocale, tr, msg } from '../lib/i18n.jsx';
-import { WO_TYPE_KEYS, woStatusLabel } from '../lib/workOrders.js';
+import { activeIntlLocale, tr } from '../lib/i18n.jsx';
+import { WO_TYPES, WO_TYPE_KEYS, boardOfType, entityName, woStatusLabel } from '../lib/workOrders.js';
 import { priorityName, statusName } from '../lib/maintenance.js';
 import './AllWorkOrdersPage.css';
 
@@ -17,16 +17,15 @@ import './AllWorkOrdersPage.css';
 // Marketing's (WorkOrdersPage.jsx WorkshopOrders) or property management's
 // (MaintenanceOrders.jsx). The choice is ?type=… in the address; without
 // one, all of them together. A row of the All list opens its WO on its board.
-const TYPE_NAME = { factory: msg('Factory'), property: msg('Property'), marketing: msg('Marketing') };
 const PAGE = 100;
 
 function readPref(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
 function writePref(key, value) { try { localStorage.setItem(key, value); } catch { /* remembered for this visit only */ } }
 function day(iso) { return iso ? new Date(iso + 'T00:00:00Z').toLocaleDateString(activeIntlLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'; }
-function statusOf(x) { return x.kind === 'property' ? statusName(x.status) : woStatusLabel(x.status, x.kind); }
+function statusOf(x) { return x.kind === 'property' ? statusName(x.status) : woStatusLabel(x.status, boardOfType(x.kind)); }
 function linkOf(x) {
   if (x.kind === 'property') return '/work-orders?type=property&job=' + x.id;
-  return '/work-orders?type=' + (x.kind === 'marketing' ? 'marketing' : 'factory') + '&open=' + x.id;
+  return '/work-orders?type=' + x.kind + '&open=' + x.id;
 }
 function validType(t) { return WO_TYPE_KEYS.includes(t) ? t : null; }
 
@@ -51,7 +50,8 @@ export default function AllWorkOrdersPage() {
     let live = true;
     api.get('/tasks/all?scope=all').then((d) => {
       if (!live) return;
-      const c = { all: 0, factory: 0, property: 0, marketing: 0 };
+      const c = { all: 0 };
+      WO_TYPES.forEach((t) => { c[t.key] = 0; });
       d.items.forEach((x) => { if (x.open) { c.all += 1; c[x.kind] = (c[x.kind] || 0) + 1; } });
       setCounts(c);
     }).catch(() => { /* the switch shows its hints instead */ });
@@ -63,6 +63,8 @@ export default function AllWorkOrdersPage() {
       {type === 'all' && <AllList />}
       {type === 'factory' && <WorkshopOrders key="bpl" board="bpl" />}
       {type === 'marketing' && <WorkshopOrders key="marketing" board="marketing" />}
+      {type === 'garden' && <WorkshopOrders key="garden" board="garden" />}
+      {type === 'starbar' && <WorkshopOrders key="starbar" board="starbar" />}
       {type === 'property' && <MaintenanceOrders myId={myId} />}
     </>
   );
@@ -109,6 +111,7 @@ function AllList() {
 
   return (
     <div className="awo">
+        {data && data.summary && <OutstandingDashboard summary={data.summary} onOpen={(kind) => navigate('/work-orders?type=' + kind)} />}
         <div className="awo-tools">
           <span className="awo-count">{data ? (rows.length === 1 ? tr('1 work order') : tr('{n} work orders', { n: rows.length })) : ''}</span>
           <div className="awo-right">
@@ -135,7 +138,7 @@ function AllList() {
             <table className="awo-table">
               <thead>
                 <tr>
-                  <th>{tr('WO')}</th><th>{tr('Type')}</th><th>{tr('What')}</th><th>{tr('Status')}</th>
+                  <th>{tr('WO')}</th><th>{tr('Entity')}</th><th>{tr('What')}</th><th>{tr('Status')}</th>
                   <th>{tr('Priority')}</th><th>{tr('Who')}</th><th>{tr('Due')}</th>
                 </tr>
               </thead>
@@ -143,7 +146,7 @@ function AllList() {
                 {rows.slice(0, shown).map((x) => (
                   <tr key={x.kind + x.id} className={(x.overdue ? 'is-late' : '') + (made && x.ref === made ? ' is-new' : '')} tabIndex={0} onClick={() => navigate(linkOf(x))} onKeyDown={(e) => { if (e.key === 'Enter') navigate(linkOf(x)); }}>
                     <td className="awo-ref">{x.ref}</td>
-                    <td><span className={'awo-type is-' + x.kind}>{tr(TYPE_NAME[x.kind])}</span></td>
+                    <td><span className={'awo-type is-' + x.kind}>{entityName(x.kind)}</span></td>
                     <td className="awo-what"><span>{x.title}</span>{x.forWhom && <small>{x.forWhom}</small>}</td>
                     <td><span className={'awo-status is-' + x.status}>{statusOf(x)}</span></td>
                     <td>{x.priority ? priorityName(x.priority) : '—'}</td>
@@ -157,5 +160,31 @@ function AllList() {
         )}
         {rows.length > shown && <button type="button" className="btn btn-secondary awo-more" onClick={() => setShown(shown + PAGE)}>{tr('Show more ({n} left)', { n: rows.length - shown })}</button>}
     </div>
+  );
+}
+
+// Everything outstanding, entity by entity: how many are open, late, due
+// in the next 7 days and ready to be checked (GET /api/tasks/all's summary).
+// A card opens that entity's own board.
+function OutstandingDashboard({ summary, onOpen }) {
+  const t = summary.total;
+  return (
+    <section className="awo-dash" aria-label={tr('Outstanding work orders')}>
+      <div className="awo-dash-total">
+        <b>{t.open}</b><span>{t.open === 1 ? tr('open work order') : tr('open work orders')}</span>
+        <small>{tr('{late} late · {week} due in 7 days · {check} to check', { late: t.late, week: t.dueThisWeek, check: t.forCheck })}</small>
+      </div>
+      {summary.entities.map((e) => (
+        <button key={e.kind} type="button" className={'awo-dash-card is-' + e.kind + (e.late ? ' has-late' : '')} onClick={() => onOpen(e.kind)}>
+          <span className="awo-dash-name">{entityName(e.kind)}</span>
+          <b className="awo-dash-n">{e.open}</b>
+          <span className="awo-dash-facts">
+            <span className={e.late ? 'is-bad' : ''}>{tr('{n} late', { n: e.late })}</span>
+            <span>{tr('{n} due in 7 days', { n: e.dueThisWeek })}</span>
+            {e.kind !== 'property' && <span>{tr('{n} to check', { n: e.forCheck })}</span>}
+          </span>
+        </button>
+      ))}
+    </section>
   );
 }

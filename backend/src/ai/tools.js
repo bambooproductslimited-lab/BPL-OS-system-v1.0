@@ -105,31 +105,8 @@ async function resolveProduct(ctx, skuOrName) {
   return hits[0];
 }
 
-// The kinds of work order create_task issues, as the "+ New WO" button offers
-// them: BPL's and Marketing's are boards of tasks.service.js, property
-// management's jobs are kept by maintenanceWorkOrders.service.js.
-var WO_TYPE_NAMES = { bpl: 'BPL', property_management: 'Property Management', marketing: 'Marketing' };
-
-// Every status a WO of any type can have, for list_tasks.
-var WO_STATUSES = Array.from(new Set(tasksService.MK_STATUSES.concat(tasksService.STATUSES, propertyJobs.STATUSES)));
-
-// A work order as list_tasks gives it: a BPL or Marketing WO, or a property job.
-function woRow(type, x) {
-  return {
-    type: type, number: x.number, title: x.title, description: String(x.description || '').slice(0, 300) || undefined,
-    for: x.requestedFor || undefined, quantity: x.quantity || undefined, project: x.projectName !== '—' ? x.projectName : undefined,
-    projectManager: x.pmName || undefined, priority: x.priority, status: x.status, issued: day(x.issuedOn), due: day(x.dueDate), overdue: x.overdue || undefined,
-    completed: day(x.completedAt) || undefined, daysToClose: x.daysToClose === null ? undefined : x.daysToClose, team: x.assigneeNames.length ? x.assigneeNames : undefined
-  };
-}
-function jobRow(o) {
-  return {
-    type: 'property_management', number: o.ref, title: o.description.slice(0, 300), location: o.location || undefined, for: o.companyName || undefined,
-    category: o.categories.join(', '), askedBy: o.requestedBy.name || undefined, priority: o.priority, status: o.status,
-    issued: o.requestedOn, due: o.scheduledOn || null, overdue: o.overdue || undefined, completed: o.completedOn || undefined,
-    team: o.assignedTo ? [o.assignedTo.name] : undefined
-  };
-}
+// Work orders of every entity (woTools.js): list_tasks, create_task, update_task, cancel_task.
+var WO = require('./woTools')({ resolveEmployee: resolveEmployee, capped: capped, matches: matches });
 
 var TOOLS = [
   // ---- read -------------------------------------------------------------
@@ -336,44 +313,7 @@ var TOOLS = [
       });
     }
   },
-  {
-    name: 'list_tasks',
-    kind: 'read',
-    perm: 'task.read',
-    description: 'Work orders (WOs) of every type together, or of one: "bpl" (the factory and workshop, WO- numbers), "property_management" (repairs, maintenance and IT, PWO- numbers) and "marketing" (MWO- numbers). Each with its type, number, description, who or where it is for, project manager, team, status, date issued and due date; open ones first, by due date. "mine" (the default) is WOs this person is on the team of or manages, and property jobs they asked for or were given; "all" is every WO they can see. To find one, or check whether it exists already, use scope "all" with query.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        type: { type: 'string', enum: ['all'].concat(Object.keys(WO_TYPE_NAMES)), description: 'Defaults to all.' },
-        scope: { type: 'string', enum: ['mine', 'all'] },
-        query: { type: 'string', description: 'Words to match in the number, the description, who or where it is for, and the team, e.g. "MWO-0012", "flyer", "Kofi".' },
-        status: { type: 'string', enum: WO_STATUSES, description: 'bpl and marketing: discussing, not_started, in_progress, awaiting_material, waiting, under_review, scheduled (marketing), completed, cancelled. property_management: new, scheduled, in_progress, on_hold, completed, cancelled.' },
-        overdue_only: { type: 'boolean' }
-      },
-      additionalProperties: false
-    },
-    run: async function (ctx, input) {
-      var type = V.oneOf(input.type || 'all', ['all'].concat(Object.keys(WO_TYPE_NAMES)), 'Type');
-      var scope = input.scope || 'mine';
-      var m = matches(input.query);
-      var parts = await Promise.all(Object.keys(WO_TYPE_NAMES).filter(function (k) { return type === 'all' || type === k; }).map(async function (k) {
-        if (k !== 'property_management') return (await tasksService.list(ctx, { scope: scope, board: k })).map(function (x) { return woRow(k, x); });
-        return (await propertyJobs.list(ctx, {})).orders.filter(function (o) { return scope === 'all' || o.mine.given || o.mine.asked; }).map(jobRow);
-      }));
-      var hits = [].concat.apply([], parts).filter(function (x) {
-        if (input.status && x.status !== input.status) return false;
-        if (input.overdue_only && !x.overdue) return false;
-        return m(x.number, x.title, x.description, x.for, x.location, x.project, (x.team || []).join(' '));
-      });
-      // Open ones first, the soonest due first; then the finished, newest first.
-      function isOpen(x) { return x.status !== 'completed' && x.status !== 'cancelled'; }
-      hits.sort(function (a, b) {
-        if (isOpen(a) !== isOpen(b)) return isOpen(a) ? -1 : 1;
-        return isOpen(a) ? (a.due || a.issued || '').localeCompare(b.due || b.issued || '') : (b.completed || b.issued || '').localeCompare(a.completed || a.issued || '');
-      });
-      return capped(hits, function (x) { return x; });
-    }
-  },
+  WO.list,
   {
     name: 'list_leave_requests',
     kind: 'read',
@@ -456,63 +396,9 @@ var TOOLS = [
   },
 
   // ---- actions ----------------------------------------------------------
-  {
-    name: 'create_task',
-    kind: 'action',
-    perm: 'task.manage',
-    description: 'Issue a work order (WO) of one of three types and assign it: "bpl" (the factory and workshop, WO- numbers), "property_management" (repairs, maintenance and IT around the company\'s places, PWO- numbers) or "marketing" (design, posts, campaigns and customer follow-up, MWO- numbers). If it is not clear which type the person means, ask.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        type: { type: 'string', enum: Object.keys(WO_TYPE_NAMES), description: 'The type of work order. Defaults to bpl.' },
-        title: { type: 'string', description: 'What the work order is for, in a few words (up to 100 characters).' },
-        description: { type: 'string' },
-        due_date: { type: 'string', description: 'YYYY-MM-DD. Defaults to today; for property_management it is the day the job is planned, and without one the job waits to be planned.' },
-        priority: { type: 'string', enum: ['low', 'medium', 'high'] },
-        assignees: { type: 'array', items: { type: 'string' }, description: 'Names or employee codes of the people to assign. Defaults to the person asking; a property_management job goes to one person at most, and without one is left unassigned.' },
-        location: { type: 'string', description: 'property_management only: where the job is (up to 80 characters).' },
-        category: { type: 'string', enum: propertyJobs.CATEGORIES, description: 'property_management only: the kind of work. Defaults to other.' }
-      },
-      required: ['title'],
-      additionalProperties: false
-    },
-    prepare: async function (ctx, input) {
-      var type = V.oneOf(input.type || 'bpl', Object.keys(WO_TYPE_NAMES), 'Type');
-      var property = type === 'property_management';
-      var title = V.text(input.title, 'Title', 100);
-      var due = input.due_date ? V.date(input.due_date, 'Due date') : property ? null : todayISO();
-      var priority = V.oneOf(input.priority || 'medium', ['low', 'medium', 'high'], 'Priority');
-      var people = [];
-      for (var i = 0; i < (input.assignees || []).length; i++) people.push(await resolveEmployee(ctx, input.assignees[i]));
-      var names = people.map(function (e) { return e.firstName + ' ' + e.lastName; }).join(', ');
-      var description = String(input.description || '').slice(0, 2000);
-      if (property) {
-        if (people.length > 1) fail('invalid', 'A Property Management work order goes to one person. Say which one, or issue one for each.');
-        var location = input.location ? V.text(input.location, 'Location', 80) : '';
-        var category = V.oneOf(input.category || 'other', propertyJobs.CATEGORIES, 'Category');
-        // A job has one text, up to 2000 characters: the title is its first line.
-        var what = (title + (description ? '\n' + description : '')).slice(0, 2000);
-        return {
-          summary: 'Issue Property Management work order "' + title + '"' + (location ? ' at ' + location : '') + ' for ' + (names || 'no one yet') + ', ' +
-            (due ? 'planned for ' + due : 'not planned yet') + ' (' + category + ', ' + priority + ' priority).',
-          payload: { type: type, title: title, description: what, location: location, category: category, scheduledOn: due, priority: priority, assignedToId: people.length ? people[0].id : null }
-        };
-      }
-      if (input.location || input.category) fail('invalid', 'Location and category are only for Property Management work orders. Put them in the description.');
-      return {
-        summary: 'Issue ' + WO_TYPE_NAMES[type] + ' work order "' + title + '" for ' + (names || 'you') + ', due ' + due + ' (' + priority + ' priority).',
-        payload: { type: type, board: type, title: title, description: description, dueDate: due, priority: priority, assigneeIds: people.map(function (e) { return e.id; }) }
-      };
-    },
-    execute: async function (ctx, p) {
-      if (p.type === 'property_management') {
-        var job = await propertyJobs.create(ctx, p);
-        return { message: 'Work order ' + job.ref + ' issued: ' + p.title + '.' };
-      }
-      var t = await tasksService.create(ctx, p);
-      return { message: 'Work order ' + t.number + ' issued: ' + (t.title || p.title) + '.' };
-    }
-  },
+  WO.create,
+  WO.update,
+  WO.cancel,
   {
     name: 'request_leave',
     kind: 'action',
@@ -1016,11 +902,11 @@ TOOLS.push({
   name: 'list_wo_routines',
   kind: 'read',
   perm: 'task.read',
-  description: 'Routines of the work orders (WO) of a board, "bpl" or "marketing": work that comes round every so many days and becomes a work order by itself as its next day comes close. Each with its RT number, name, description, when (a note), every how many days, next day and its weekday, team, project manager, priority, and the work order open from it. Those put away are left out unless asked for.',
+  description: 'Routines of the work orders (WO) of a board, "bpl" (BPL), "marketing" (Marketing), "garden" (Bamboo Garden) or "starbar" (Star Bar): work that comes round every so many days and becomes a work order by itself as its next day comes close. Each with its RT number, name, description, when (a note), every how many days, next day and its weekday, team, project manager, priority, and the work order open from it. Those put away are left out unless asked for.',
   input_schema: {
     type: 'object',
     properties: {
-      board: { type: 'string', enum: ['bpl', 'marketing'], description: 'Defaults to bpl.' },
+      board: { type: 'string', enum: ['bpl', 'marketing', 'garden', 'starbar'], description: 'Defaults to bpl.' },
       include_put_away: { type: 'boolean' }
     },
     additionalProperties: false
@@ -1042,11 +928,11 @@ TOOLS.push({
   name: 'save_wo_routine',
   kind: 'action',
   perm: 'task.manage',
-  description: 'Add a work order routine to a board ("bpl" or "marketing"), or change one by its RT number: what is to be done, every how many days (7 for weekly), the next day it comes round (YYYY-MM-DD; for a weekly one, the next date on its weekday), its team and project manager. Only what is given is changed. put_away true puts a routine away (no more work orders); false brings it back.',
+  description: 'Add a work order routine to a board ("bpl" for BPL, "marketing", "garden" for Bamboo Garden or "starbar" for Star Bar), or change one by its RT number: what is to be done, every how many days (7 for weekly), the next day it comes round (YYYY-MM-DD; for a weekly one, the next date on its weekday), its team and project manager. Only what is given is changed. put_away true puts a routine away (no more work orders); false brings it back.',
   input_schema: {
     type: 'object',
     properties: {
-      board: { type: 'string', enum: ['bpl', 'marketing'], description: 'Defaults to bpl.' },
+      board: { type: 'string', enum: ['bpl', 'marketing', 'garden', 'starbar'], description: 'Defaults to bpl.' },
       routine: { type: 'string', description: 'The RT number of the routine to change, e.g. RT-004. Leave out to add a new one.' },
       name: { type: 'string', description: 'The work to be done (up to 200 characters).' },
       description: { type: 'string' },
@@ -1061,7 +947,7 @@ TOOLS.push({
     additionalProperties: false
   },
   prepare: async function (ctx, input) {
-    var board = input.board === 'marketing' ? 'marketing' : 'bpl';
+    var board = woRoutines.BOARDS.indexOf(input.board) >= 0 ? input.board : 'bpl';
     var was = input.routine ? await resolveRoutine(ctx, board, input.routine) : null;
     if (!was && !input.name) fail('invalid', 'Say what the routine is for (name).');
     var body = { board: board }, said = [];

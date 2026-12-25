@@ -467,6 +467,8 @@ async function create(ctx, body) {
   var description = longText(body.description, 2000);
   if (!description) fail('invalid', 'Say what needs doing.');
   var kinds = kindsOf(body);
+  // The same job already open at that place (woDuplicates.js): not again, unless they say it is another.
+  await require('./woDuplicates').guard('property', description, { location: placeText(body.location), allowDuplicate: body.allowDuplicate === true });
   return withTransaction(async function (client) {
     var match = await companyMatcher(client);
     var location = placeText(body.location);
@@ -605,6 +607,9 @@ async function setStatus(ctx, id, body) {
     if (status === 'scheduled' && body.scheduledOn !== undefined) f.scheduled_on = dayOr(body.scheduledOn, 'Scheduled date');
     if (status === 'scheduled' && body.timeOfDay !== undefined) f.time_of_day = partOr(body.timeOfDay);
     var note = text(body.note, 300);
+    // Why it is called off (the connector's cancel_task), kept in its notes and history.
+    var reason = status === 'cancelled' ? text(body.reason, 300) : '';
+    if (reason) note = 'Cancelled: ' + reason + (note ? ' — ' + note : '');
     if (note) {
       var who = (ctx.employee.first_name || '').trim() || 'Note';
       f.notes = (was.notes ? was.notes + '\n' : '') + todayISO() + ' ' + who + ': ' + note;
@@ -612,7 +617,7 @@ async function setStatus(ctx, id, body) {
     var keys = Object.keys(f);
     var row = (await client.query('UPDATE maint_work_orders SET ' + keys.map(function (k, i) { return k + ' = $' + (i + 2); }).join(', ') +
       ', updated_at = now() WHERE id = $1 RETURNING *', [id].concat(keys.map(function (k) { return f[k]; })))).rows[0];
-    await audit(client, ctx, 'maintwo.status', 'maint_work_order', id, row.ref + ' is now ' + status.replace('_', ' ') + '.' + (shots.length ? ' ' + shots.length + ' photo(s) of the finished work.' : ''));
+    await audit(client, ctx, 'maintwo.status', 'maint_work_order', id, row.ref + ' is now ' + status.replace('_', ' ') + '.' + (reason ? ' Reason: ' + reason : '') + (shots.length ? ' ' + shots.length + ' photo(s) of the finished work.' : ''));
     await afterStatus(client, ctx, was, row, shots);
     return (await loadOrder(ctx, id, client)).order;
   });

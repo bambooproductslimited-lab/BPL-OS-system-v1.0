@@ -157,12 +157,12 @@ test('a tool the person may not use is refused even if Claude asks for it', asyn
 });
 
 test('a change is only prepared; it happens on Confirm, once, and only for the person it was prepared for', async function () {
-  script.push(toolUse('create_task', { title: 'Z9AI check the kiln', assignees: ['Alice Kamau'], due_date: '2026-10-01' }), says('I have prepared the task — press Confirm.'));
+  script.push(toolUse('create_task', { entity: 'BPL', title: 'Z9AI check the kiln', assignees: ['Alice Kamau'], due_date: '2026-10-01' }), says('I have prepared the task — press Confirm.'));
   var r = await ask(KELVIN, 'Ask Alice to check the kiln by 1 October');
   assert.equal(r.actions.length, 1);
   var card = r.actions[0];
   assert.equal(card.status, 'pending');
-  assert.equal(card.summary, 'Issue BPL work order "Z9AI check the kiln" for Alice Kamau, due 2026-10-01 (medium priority).');
+  assert.equal(card.summary, 'Issue a BPL work order "Z9AI check the kiln" for Alice Kamau, due 2026-10-01 (medium priority).');
   var told = JSON.parse(resultsSentOn(1)[0].content);
   assert.equal(told.status, 'awaiting_confirmation', 'Claude is told it has not happened');
 

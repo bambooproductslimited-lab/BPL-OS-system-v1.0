@@ -8,9 +8,13 @@
 .wob-bar .is-factory { --k: #3f8a49; }
 .wob-bar .is-property { --k: #3a6fb0; }
 .wob-bar .is-marketing { --k: #b8407f; }
+.wob-bar .is-garden { --k: #23806f; }
+.wob-bar .is-starbar { --k: #a8661a; }
 :root[data-theme='dark'] .wob-bar .is-factory { --k: #6cc178; }
 :root[data-theme='dark'] .wob-bar .is-property { --k: #6fa3e6; }
 :root[data-theme='dark'] .wob-bar .is-marketing { --k: #e07ab3; }
+:root[data-theme='dark'] .wob-bar .is-garden { --k: #5cc4b0; }
+:root[data-theme='dark'] .wob-bar .is-starbar { --k: #e0a456; }
 .wob-filter-btn {
   display: inline-flex; align-items: center; gap: 12px; max-width: 100%; padding: 8px 14px 8px 8px;
   font: inherit; color: var(--color-text); text-align: left; cursor: pointer;

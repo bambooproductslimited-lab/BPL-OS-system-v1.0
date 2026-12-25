@@ -70,7 +70,7 @@ test('project + task lifecycle: create, assign, self-service status change, comm
 
   var taskRes = await fetch(base + '/api/tasks', {
     method: 'POST', headers: jsonAuthed(isreal),
-    body: JSON.stringify({ title: 'Work-Comms Test Task', projectId: project.id, assigneeIds: [aliceId], priority: 'high' })
+    body: JSON.stringify({ board: 'bpl', title: 'Work-Comms Test Task', projectId: project.id, assigneeIds: [aliceId], priority: 'high' })
   });
   assert.equal(taskRes.status, 201);
   var task = await taskRes.json();

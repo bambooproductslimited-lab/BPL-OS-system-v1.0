@@ -46,7 +46,7 @@ test.beforeEach(function () { calls.length = 0; script.length = 0; claude.setCli
 test.after(async function () { claude.setClientForTests(null); await cleanup(); await pool.end(); });
 
 test('questions are saved as a conversation and continued from the saved turns', async function () {
-  script.push(toolUse('create_task', { title: 'Z9AC sweep the yard' }), says('Prepared — press Confirm.'));
+  script.push(toolUse('create_task', { entity: 'BPL', title: 'Z9AC sweep the yard' }), says('Prepared — press Confirm.'));
   var first = await ai.chat(kelvin, 'Z9AC make me a task to sweep the yard', []);
   assert.equal(first.conversation.title, 'Z9AC make me a task to sweep the yard');
   assert.equal(first.actions.length, 1);
@@ -62,7 +62,7 @@ test('questions are saved as a conversation and continued from the saved turns',
   var sent = calls[calls.length - 1].messages;
   assert.equal(sent.length, 3);
   assert.equal(sent[0].content, 'Z9AC make me a task to sweep the yard');
-  assert.match(sent[1].content, /^Prepared — press Confirm\.\n\n\[Prepared: Issue BPL work order "Z9AC sweep the yard" .* — cancelled\]$/);
+  assert.match(sent[1].content, /^Prepared — press Confirm\.\n\n\[Prepared: Issue a BPL work order "Z9AC sweep the yard" .* — cancelled\]$/);
   assert.equal(sent[2].content, 'Anything else?');
 
   var convo = await ai.getConversation(kelvin, id);
@@ -111,7 +111,7 @@ test('overview: tools by role, use, waiting changes and their expiry', async fun
   assert.ok(ov.tools.length < (await ai.overview(kelvin)).tools.length);
 
   var q0 = ov.stats.questionsThisMonth;
-  script.push(toolUse('create_task', { title: 'Z9AC stack the poles' }), says('Prepared.'));
+  script.push(toolUse('create_task', { entity: 'BPL', title: 'Z9AC stack the poles' }), says('Prepared.'));
   var r = await ai.chat(kelvin, 'Z9AC stack the poles task', []);
   var k = await ai.overview(kelvin);
   assert.ok(k.pending.some(function (p) { return p.id === r.actions[0].id && p.conversationId === r.conversation.id; }));

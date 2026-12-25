@@ -206,7 +206,7 @@ test('a change made through the connector happens at once and is recorded', asyn
   var kelvin = await connectAs(KELVIN);
   var c = await mcpClient(kelvin.tokens.access_token);
   try {
-    var res = await c.callTool({ name: 'create_task', arguments: { title: 'Z9MCP restack the slats', due_date: '2026-10-02' } });
+    var res = await c.callTool({ name: 'create_task', arguments: { entity: 'BPL', title: 'Z9MCP restack the slats', due_date: '2026-10-02' } });
     assert.equal(res.isError, undefined);
     assert.match(res.content[0].text, /Work order WO-\d+ issued/);
     var tasks = await pool.query("SELECT count(*)::int AS n FROM tasks WHERE title = 'Z9MCP restack the slats'");
@@ -214,7 +214,7 @@ test('a change made through the connector happens at once and is recorded', asyn
     var rec = (await pool.query("SELECT status, source FROM ai_actions WHERE summary LIKE '%Z9MCP restack%'")).rows;
     assert.deepEqual(rec, [{ status: 'done', source: 'connector' }]);
 
-    var bad = await c.callTool({ name: 'create_task', arguments: { title: 'Z9MCP x', assignees: ['Nobody Z9MCP'] } });
+    var bad = await c.callTool({ name: 'create_task', arguments: { entity: 'BPL', title: 'Z9MCP x', assignees: ['Nobody Z9MCP'] } });
     assert.equal(bad.isError, true);
     assert.match(bad.content[0].text, /No employee matches/);
   } finally {
@@ -222,56 +222,60 @@ test('a change made through the connector happens at once and is recorded', asyn
   }
 });
 
-test('create_task issues each type of work order on its own board', async function () {
+test('create_task issues a work order on the board of the entity it is for', async function () {
   var kelvin = await connectAs(KELVIN);
   var c = await mcpClient(kelvin.tokens.access_token);
   var call = function (args) { return c.callTool({ name: 'create_task', arguments: args }); };
   try {
     var tool = (await c.listTools()).tools.find(function (t) { return t.name === 'create_task'; });
-    assert.deepEqual(tool.inputSchema.properties.type.enum, ['bpl', 'property_management', 'marketing']);
+    assert.deepEqual(tool.inputSchema.properties.entity.enum, ['BPL', 'Property Management', 'Marketing', 'Bamboo Garden', 'Star Bar']);
+    assert.ok(tool.inputSchema.required.indexOf('entity') >= 0, 'the entity has to be given');
 
-    var bpl = await call({ type: 'bpl', title: 'Z9MCP type bpl' });
+    var bpl = await call({ entity: 'BPL', title: 'Z9MCP type bpl' });
     assert.match(bpl.content[0].text, /Work order WO-\d+ issued/);
-    var mk = await call({ type: 'marketing', title: 'Z9MCP type marketing' });
+    var mk = await call({ entity: 'Marketing', title: 'Z9MCP type marketing' });
     assert.match(mk.content[0].text, /Work order MWO-\d+ issued/);
+    var sb = await call({ entity: 'Star Bar', title: 'Z9MCP type star bar' });
+    assert.match(sb.content[0].text, /Work order SBWO-\d+ issued/);
     var boards = (await pool.query("SELECT title, board FROM tasks WHERE title LIKE 'Z9MCP type%' AND board <> 'property' ORDER BY title")).rows;
-    assert.deepEqual(boards, [{ title: 'Z9MCP type bpl', board: 'bpl' }, { title: 'Z9MCP type marketing', board: 'marketing' }]);
+    assert.deepEqual(boards, [{ title: 'Z9MCP type bpl', board: 'bpl' }, { title: 'Z9MCP type marketing', board: 'marketing' }, { title: 'Z9MCP type star bar', board: 'starbar' }]);
 
     var alice = (await pool.query('SELECT e.id, e.code FROM employees e JOIN users u ON u.employee_id = e.id WHERE u.email = $1', [ALICE])).rows[0];
-    var pm = await call({ type: 'property_management', title: 'Z9MCP type property', description: 'Kitchen tap drips.', due_date: '2026-10-02', priority: 'high', assignees: [alice.code], location: 'Z9 House', category: 'plumbing' });
-    assert.match(pm.content[0].text, /Work order PWO-\d+ issued: Z9MCP type property\./);
+    var pm = await call({ entity: 'Property Management', title: 'Z9MCP type property', description: 'Kitchen tap drips.', due_date: '2026-10-02', priority: 'high', assignees: [alice.code], location: 'Z9 House', category: 'plumbing' });
+    assert.match(pm.content[0].text, /Work order PWO-\d+ issued on Property Management's board: Z9MCP type property/);
     var job = (await pool.query("SELECT description, location, category, priority, status, assigned_to_id, scheduled_on::text AS day FROM maint_work_orders WHERE description LIKE 'Z9MCP type property%'")).rows;
     assert.deepEqual(job, [{ description: 'Z9MCP type property\nKitchen tap drips.', location: 'Z9 House', category: 'plumbing', priority: 'high', status: 'scheduled', assigned_to_id: alice.id, day: '2026-10-02' }]);
 
     // With no day and no one named, it waits to be planned.
-    await call({ type: 'property_management', title: 'Z9MCP type unplanned' });
+    await call({ entity: 'Property Management', title: 'Z9MCP type unplanned' });
     var open = (await pool.query("SELECT status, assigned_to_id, scheduled_on FROM maint_work_orders WHERE description = 'Z9MCP type unplanned'")).rows;
     assert.deepEqual(open, [{ status: 'new', assigned_to_id: null, scheduled_on: null }]);
 
-    // list_tasks finds them again: of every type, of one, and by number.
+    // list_tasks finds them again: of every entity, of one, and by number.
     var find = async function (args) {
       var res = await c.callTool({ name: 'list_tasks', arguments: args });
       assert.equal(res.isError, undefined);
       return JSON.parse(res.content[0].text).items;
     };
-    var titles = function (list) { return list.map(function (t) { return t.type + ': ' + t.title.split('\n')[0]; }).sort(); };
+    var titles = function (list) { return list.map(function (t) { return t.entity + ': ' + t.title.split('\n')[0]; }).sort(); };
     assert.deepEqual(titles(await find({ scope: 'all', query: 'Z9MCP type' })), [
-      'bpl: Z9MCP type bpl', 'marketing: Z9MCP type marketing', 'property_management: Z9MCP type property', 'property_management: Z9MCP type unplanned']);
-    assert.deepEqual(titles(await find({ type: 'marketing', scope: 'all', query: 'Z9MCP type' })), ['marketing: Z9MCP type marketing']);
+      'BPL: Z9MCP type bpl', 'Marketing: Z9MCP type marketing', 'Property Management: Z9MCP type property', 'Property Management: Z9MCP type unplanned', 'Star Bar: Z9MCP type star bar']);
+    assert.deepEqual(titles(await find({ entity: 'Marketing', scope: 'all', query: 'Z9MCP type' })), ['Marketing: Z9MCP type marketing']);
     var number = /PWO-\d+/.exec(pm.content[0].text)[0];
     var one = await find({ scope: 'all', query: number });
-    assert.deepEqual([one.length, one[0].number, one[0].location, one[0].due, one[0].status], [1, number, 'Z9 House', '2026-10-02', 'scheduled']);
-    assert.deepEqual(titles(await find({ scope: 'all', query: 'Z9MCP type', status: 'new' })), ['property_management: Z9MCP type unplanned']);
-    // A finished one comes after the open ones.
+    assert.deepEqual([one.length, one[0].number, one[0].place, one[0].due, one[0].status], [1, number, 'Z9 House', '2026-10-02', 'scheduled']);
+    assert.deepEqual(titles(await find({ scope: 'all', query: 'Z9MCP type', status: 'new' })), ['Property Management: Z9MCP type unplanned']);
+    // A finished one comes after the open ones (when finished ones are asked for).
     await pool.query("UPDATE tasks SET status = 'completed', completed_at = now() WHERE title = 'Z9MCP type bpl'");
-    assert.equal((await find({ scope: 'all', query: 'Z9MCP type' })).pop().title, 'Z9MCP type bpl');
+    assert.equal((await find({ scope: 'all', query: 'Z9MCP type', open_only: false })).pop().title, 'Z9MCP type bpl');
+    assert.ok(!(await find({ scope: 'all', query: 'Z9MCP type' })).some(function (t) { return t.title === 'Z9MCP type bpl'; }), 'open ones only, unless asked');
 
-    var two = await call({ type: 'property_management', title: 'Z9MCP type two', assignees: [alice.code, 'Kelvin'] });
+    var two = await call({ entity: 'Property Management', title: 'Z9MCP type two', assignees: [alice.code, 'Kelvin'] });
     assert.equal(two.isError, true);
     assert.match(two.content[0].text, /goes to one person/);
-    var place = await call({ type: 'marketing', title: 'Z9MCP type place', location: 'Accra' });
+    var place = await call({ entity: 'Marketing', title: 'Z9MCP type place', location: 'Accra' });
     assert.equal(place.isError, true);
-    var wrong = await call({ type: 'kitchen', title: 'Z9MCP type wrong' });
+    var wrong = await call({ entity: 'kitchen', title: 'Z9MCP type wrong' });
     assert.equal(wrong.isError, true);
   } finally {
     await c.close();

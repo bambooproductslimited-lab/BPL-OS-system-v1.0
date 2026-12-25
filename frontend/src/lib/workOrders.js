@@ -35,8 +35,12 @@ export function woStatusLabel(status, board) {
   return L[status] ? tr(L[status]) : codeLabel(status);
 }
 
-// WO-0042, for a number the server sent without its label.
-export function woNumber(n) { return n === null || n === undefined ? '' : 'WO-' + String(n).padStart(4, '0'); }
+// WO-0042 (or BGWO-0003 …, by board), for a number the server sent without its label.
+export function woNumber(n, board) {
+  if (n === null || n === undefined) return '';
+  const t = WO_TYPES.find((x) => x.board === board);
+  return (t ? t.prefix : 'WO-') + String(n).padStart(4, '0');
+}
 
 // ── the week a WO is under ────────────────────────────────────────────
 // The workshop's sheet numbers the weeks with Google Sheets' WEEKNUM(): a
@@ -98,12 +102,20 @@ const BRANDS = new Set(['facebook', 'instagram', 'tiktok', 'whatsapp', 'linkedin
 export function mkKindName(k) { const f = MK_KINDS.find((x) => x[0] === k); return f ? tr(f[1]) : ''; }
 export function channelName(c) { const f = MK_CHANNELS.find((x) => x[0] === c); return f ? (BRANDS.has(c) ? f[1] : tr(f[1])) : c; }
 
-// The kinds on the one Work orders page, in the order of its switch
-// (components/WoBoards.jsx, pages/AllWorkOrdersPage.jsx).
+// The entities a work order is for, in the order of the Work orders page's
+// switch (components/WoBoards.jsx, pages/AllWorkOrdersPage.jsx): each its
+// own board, with its own numbers (the server's services/woEntities.js).
+// key is ?type= in the address; board is the server's name for it.
 export const WO_TYPES = [
-  { key: 'all', label: msg('All'), hint: msg('Every kind in one list'), icon: 'checklist' },
-  { key: 'factory', label: msg('Factory'), hint: msg('Made in the BPL workshop'), icon: 'toolbox' },
-  { key: 'property', label: msg('Property'), hint: msg('Repairs, maintenance and IT'), icon: 'gear' },
-  { key: 'marketing', label: msg('Marketing'), hint: msg('Design, posts and campaigns'), icon: 'megaphone' }
+  { key: 'all', label: msg('All'), hint: msg('Every entity in one list'), icon: 'checklist' },
+  { key: 'factory', board: 'bpl', label: msg('BPL'), hint: msg('Made or fixed in the BPL factory workshop'), icon: 'toolbox', prefix: 'WO-' },
+  { key: 'property', board: 'property', label: msg('Property Management'), hint: msg('Repairs, maintenance and IT'), icon: 'gear', prefix: 'PWO-' },
+  { key: 'marketing', board: 'marketing', label: msg('Marketing'), hint: msg('Design, posts and campaigns'), icon: 'megaphone', prefix: 'MWO-' },
+  { key: 'garden', board: 'garden', label: msg('Bamboo Garden'), hint: msg('Jobs for the Bamboo Garden restaurant'), icon: 'leaf', prefix: 'BGWO-', company: 'BGN' },
+  { key: 'starbar', board: 'starbar', label: msg('Star Bar'), hint: msg('Jobs for the Star Bar restaurant'), icon: 'utensils', prefix: 'SBWO-', company: 'SBR' }
 ];
 export const WO_TYPE_KEYS = WO_TYPES.map((t) => t.key);
+// The ?type= of a board ('bpl' → 'factory'), and the other way round.
+export function typeOfBoard(board) { const t = WO_TYPES.find((x) => x.board === board); return t ? t.key : 'factory'; }
+export function boardOfType(type) { const t = WO_TYPES.find((x) => x.key === type); return t && t.board ? t.board : null; }
+export function entityName(boardOrType) { const t = WO_TYPES.find((x) => x.board === boardOrType || x.key === boardOrType); return t ? tr(t.label) : ''; }
