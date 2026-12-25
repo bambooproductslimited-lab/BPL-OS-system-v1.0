@@ -110,6 +110,27 @@ async function resolveProduct(ctx, skuOrName) {
 // management's jobs are kept by maintenanceWorkOrders.service.js.
 var WO_TYPE_NAMES = { bpl: 'BPL', property_management: 'Property Management', marketing: 'Marketing' };
 
+// Every status a WO of any type can have, for list_tasks.
+var WO_STATUSES = Array.from(new Set(tasksService.MK_STATUSES.concat(tasksService.STATUSES, propertyJobs.STATUSES)));
+
+// A work order as list_tasks gives it: a BPL or Marketing WO, or a property job.
+function woRow(type, x) {
+  return {
+    type: type, number: x.number, title: x.title, description: String(x.description || '').slice(0, 300) || undefined,
+    for: x.requestedFor || undefined, quantity: x.quantity || undefined, project: x.projectName !== '—' ? x.projectName : undefined,
+    projectManager: x.pmName || undefined, priority: x.priority, status: x.status, issued: day(x.issuedOn), due: day(x.dueDate), overdue: x.overdue || undefined,
+    completed: day(x.completedAt) || undefined, daysToClose: x.daysToClose === null ? undefined : x.daysToClose, team: x.assigneeNames.length ? x.assigneeNames : undefined
+  };
+}
+function jobRow(o) {
+  return {
+    type: 'property_management', number: o.ref, title: o.description.slice(0, 300), location: o.location || undefined, for: o.companyName || undefined,
+    category: o.categories.join(', '), askedBy: o.requestedBy.name || undefined, priority: o.priority, status: o.status,
+    issued: o.requestedOn, due: o.scheduledOn || null, overdue: o.overdue || undefined, completed: o.completedOn || undefined,
+    team: o.assignedTo ? [o.assignedTo.name] : undefined
+  };
+}
+
 var TOOLS = [
   // ---- read -------------------------------------------------------------
   {
@@ -319,30 +340,38 @@ var TOOLS = [
     name: 'list_tasks',
     kind: 'read',
     perm: 'task.read',
-    description: 'Work orders (WOs) with number, description, who it is for, project manager, team, status, date issued and due date. "mine" is WOs this person is on the team of or manages; "all" is every WO they can see.',
+    description: 'Work orders (WOs) of every type together, or of one: "bpl" (the factory and workshop, WO- numbers), "property_management" (repairs, maintenance and IT, PWO- numbers) and "marketing" (MWO- numbers). Each with its type, number, description, who or where it is for, project manager, team, status, date issued and due date; open ones first, by due date. "mine" (the default) is WOs this person is on the team of or manages, and property jobs they asked for or were given; "all" is every WO they can see. To find one, or check whether it exists already, use scope "all" with query.',
     input_schema: {
       type: 'object',
       properties: {
+        type: { type: 'string', enum: ['all'].concat(Object.keys(WO_TYPE_NAMES)), description: 'Defaults to all.' },
         scope: { type: 'string', enum: ['mine', 'all'] },
-        status: { type: 'string', enum: tasksService.STATUSES },
+        query: { type: 'string', description: 'Words to match in the number, the description, who or where it is for, and the team, e.g. "MWO-0012", "flyer", "Kofi".' },
+        status: { type: 'string', enum: WO_STATUSES, description: 'bpl and marketing: discussing, not_started, in_progress, awaiting_material, waiting, under_review, scheduled (marketing), completed, cancelled. property_management: new, scheduled, in_progress, on_hold, completed, cancelled.' },
         overdue_only: { type: 'boolean' }
       },
       additionalProperties: false
     },
     run: async function (ctx, input) {
-      var list = await tasksService.list(ctx, { scope: input.scope || 'mine' });
-      var hits = list.filter(function (x) {
+      var type = V.oneOf(input.type || 'all', ['all'].concat(Object.keys(WO_TYPE_NAMES)), 'Type');
+      var scope = input.scope || 'mine';
+      var m = matches(input.query);
+      var parts = await Promise.all(Object.keys(WO_TYPE_NAMES).filter(function (k) { return type === 'all' || type === k; }).map(async function (k) {
+        if (k !== 'property_management') return (await tasksService.list(ctx, { scope: scope, board: k })).map(function (x) { return woRow(k, x); });
+        return (await propertyJobs.list(ctx, {})).orders.filter(function (o) { return scope === 'all' || o.mine.given || o.mine.asked; }).map(jobRow);
+      }));
+      var hits = [].concat.apply([], parts).filter(function (x) {
         if (input.status && x.status !== input.status) return false;
         if (input.overdue_only && !x.overdue) return false;
-        return true;
+        return m(x.number, x.title, x.description, x.for, x.location, x.project, (x.team || []).join(' '));
       });
-      return capped(hits, function (x) {
-        return {
-          number: x.number, title: x.title, for: x.requestedFor || undefined, quantity: x.quantity || undefined, project: x.projectName !== '—' ? x.projectName : undefined,
-          projectManager: x.pmName || undefined, priority: x.priority, status: x.status, issued: day(x.issuedOn), due: day(x.dueDate),
-          completed: day(x.completedAt) || undefined, daysToClose: x.daysToClose === null ? undefined : x.daysToClose, team: x.assigneeNames.length ? x.assigneeNames : undefined
-        };
+      // Open ones first, the soonest due first; then the finished, newest first.
+      function isOpen(x) { return x.status !== 'completed' && x.status !== 'cancelled'; }
+      hits.sort(function (a, b) {
+        if (isOpen(a) !== isOpen(b)) return isOpen(a) ? -1 : 1;
+        return isOpen(a) ? (a.due || a.issued || '').localeCompare(b.due || b.issued || '') : (b.completed || b.issued || '').localeCompare(a.completed || a.issued || '');
       });
+      return capped(hits, function (x) { return x; });
     }
   },
   {

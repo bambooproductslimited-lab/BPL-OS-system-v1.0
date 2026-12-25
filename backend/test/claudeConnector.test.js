@@ -248,6 +248,24 @@ test('create_task issues each type of work order on its own board', async functi
     var open = (await pool.query("SELECT status, assigned_to_id, scheduled_on FROM maint_work_orders WHERE description = 'Z9MCP type unplanned'")).rows;
     assert.deepEqual(open, [{ status: 'new', assigned_to_id: null, scheduled_on: null }]);
 
+    // list_tasks finds them again: of every type, of one, and by number.
+    var find = async function (args) {
+      var res = await c.callTool({ name: 'list_tasks', arguments: args });
+      assert.equal(res.isError, undefined);
+      return JSON.parse(res.content[0].text).items;
+    };
+    var titles = function (list) { return list.map(function (t) { return t.type + ': ' + t.title.split('\n')[0]; }).sort(); };
+    assert.deepEqual(titles(await find({ scope: 'all', query: 'Z9MCP type' })), [
+      'bpl: Z9MCP type bpl', 'marketing: Z9MCP type marketing', 'property_management: Z9MCP type property', 'property_management: Z9MCP type unplanned']);
+    assert.deepEqual(titles(await find({ type: 'marketing', scope: 'all', query: 'Z9MCP type' })), ['marketing: Z9MCP type marketing']);
+    var number = /PWO-\d+/.exec(pm.content[0].text)[0];
+    var one = await find({ scope: 'all', query: number });
+    assert.deepEqual([one.length, one[0].number, one[0].location, one[0].due, one[0].status], [1, number, 'Z9 House', '2026-10-02', 'scheduled']);
+    assert.deepEqual(titles(await find({ scope: 'all', query: 'Z9MCP type', status: 'new' })), ['property_management: Z9MCP type unplanned']);
+    // A finished one comes after the open ones.
+    await pool.query("UPDATE tasks SET status = 'completed', completed_at = now() WHERE title = 'Z9MCP type bpl'");
+    assert.equal((await find({ scope: 'all', query: 'Z9MCP type' })).pop().title, 'Z9MCP type bpl');
+
     var two = await call({ type: 'property_management', title: 'Z9MCP type two', assignees: [alice.code, 'Kelvin'] });
     assert.equal(two.isError, true);
     assert.match(two.content[0].text, /goes to one person/);
