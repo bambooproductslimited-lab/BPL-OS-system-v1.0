@@ -27,6 +27,7 @@ var ALICE = 'alice.kamau@bplghana.com';  // employee
 async function cleanup() {
   await pool.query("DELETE FROM ai_actions WHERE summary LIKE '%Z9MCP%'");
   await pool.query("DELETE FROM tasks WHERE title LIKE 'Z9MCP%'");
+  await pool.query("DELETE FROM maint_work_orders WHERE description LIKE 'Z9MCP%'");
   await pool.query("DELETE FROM mcp_oauth_clients WHERE info->>'client_name' LIKE 'Z9MCP%'");
 }
 
@@ -216,6 +217,44 @@ test('a change made through the connector happens at once and is recorded', asyn
     var bad = await c.callTool({ name: 'create_task', arguments: { title: 'Z9MCP x', assignees: ['Nobody Z9MCP'] } });
     assert.equal(bad.isError, true);
     assert.match(bad.content[0].text, /No employee matches/);
+  } finally {
+    await c.close();
+  }
+});
+
+test('create_task issues each type of work order on its own board', async function () {
+  var kelvin = await connectAs(KELVIN);
+  var c = await mcpClient(kelvin.tokens.access_token);
+  var call = function (args) { return c.callTool({ name: 'create_task', arguments: args }); };
+  try {
+    var tool = (await c.listTools()).tools.find(function (t) { return t.name === 'create_task'; });
+    assert.deepEqual(tool.inputSchema.properties.type.enum, ['bpl', 'property_management', 'marketing']);
+
+    var bpl = await call({ type: 'bpl', title: 'Z9MCP type bpl' });
+    assert.match(bpl.content[0].text, /Work order WO-\d+ issued/);
+    var mk = await call({ type: 'marketing', title: 'Z9MCP type marketing' });
+    assert.match(mk.content[0].text, /Work order MWO-\d+ issued/);
+    var boards = (await pool.query("SELECT title, board FROM tasks WHERE title LIKE 'Z9MCP type%' AND board <> 'property' ORDER BY title")).rows;
+    assert.deepEqual(boards, [{ title: 'Z9MCP type bpl', board: 'bpl' }, { title: 'Z9MCP type marketing', board: 'marketing' }]);
+
+    var alice = (await pool.query('SELECT e.id, e.code FROM employees e JOIN users u ON u.employee_id = e.id WHERE u.email = $1', [ALICE])).rows[0];
+    var pm = await call({ type: 'property_management', title: 'Z9MCP type property', description: 'Kitchen tap drips.', due_date: '2026-10-02', priority: 'high', assignees: [alice.code], location: 'Z9 House', category: 'plumbing' });
+    assert.match(pm.content[0].text, /Work order PWO-\d+ issued: Z9MCP type property\./);
+    var job = (await pool.query("SELECT description, location, category, priority, status, assigned_to_id, scheduled_on::text AS day FROM maint_work_orders WHERE description LIKE 'Z9MCP type property%'")).rows;
+    assert.deepEqual(job, [{ description: 'Z9MCP type property\nKitchen tap drips.', location: 'Z9 House', category: 'plumbing', priority: 'high', status: 'scheduled', assigned_to_id: alice.id, day: '2026-10-02' }]);
+
+    // With no day and no one named, it waits to be planned.
+    await call({ type: 'property_management', title: 'Z9MCP type unplanned' });
+    var open = (await pool.query("SELECT status, assigned_to_id, scheduled_on FROM maint_work_orders WHERE description = 'Z9MCP type unplanned'")).rows;
+    assert.deepEqual(open, [{ status: 'new', assigned_to_id: null, scheduled_on: null }]);
+
+    var two = await call({ type: 'property_management', title: 'Z9MCP type two', assignees: [alice.code, 'Kelvin'] });
+    assert.equal(two.isError, true);
+    assert.match(two.content[0].text, /goes to one person/);
+    var place = await call({ type: 'marketing', title: 'Z9MCP type place', location: 'Accra' });
+    assert.equal(place.isError, true);
+    var wrong = await call({ type: 'kitchen', title: 'Z9MCP type wrong' });
+    assert.equal(wrong.isError, true);
   } finally {
     await c.close();
   }
