@@ -25,7 +25,7 @@ function fromJob(o) {
   return {
     id: o.id, kind: 'property', entity: entities.of('property').name, ref: o.ref, title: o.description, status: o.status, priority: o.priority,
     issuedOn: o.requestedOn, dueDate: o.scheduledOn || null, doneOn: o.completedOn || null,
-    people: o.assignedTo ? [o.assignedTo.name] : [], forWhom: o.location || o.companyName || '',
+    people: o.assignedTo ? [o.assignedTo.name] : [], forWhom: o.location || o.companyName || '', location: o.location || '',
     overdue: !!o.overdue, open: !!o.open, forCheck: false
   };
 }

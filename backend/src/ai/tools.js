@@ -12,6 +12,7 @@ var invoicesService = require('../services/invoices.service');
 var quotationsService = require('../services/quotations.service');
 var suppliersService = require('../services/suppliers.service');
 var tasksService = require('../services/tasks.service');
+var propertyJobs = require('../services/maintenanceWorkOrders.service');
 var leaveService = require('../services/leave.service');
 var approvalsService = require('../services/approvals.service');
 var procurementService = require('../services/procurement.service');

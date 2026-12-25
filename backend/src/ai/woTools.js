@@ -119,7 +119,7 @@ module.exports = function woTools(h) {
       }, capped(hits, function (x) {
         return {
           number: x.ref, entity: x.entity, title: x.title, status: x.status, priority: x.priority || undefined, for: x.forWhom || undefined,
-          team: x.people.length ? x.people : undefined, issued: day(x.issuedOn), due: day(x.dueDate) || undefined, done: day(x.doneOn) || undefined,
+          place: x.location || undefined, team: x.people.length ? x.people : undefined, issued: day(x.issuedOn), due: day(x.dueDate) || undefined, done: day(x.doneOn) || undefined,
           overdue: x.overdue || undefined
         };
       }));
@@ -158,11 +158,12 @@ module.exports = function woTools(h) {
       var priority = V.oneOf(input.priority || 'medium', board === 'property' ? mwo.PRIORITIES : ['low', 'medium', 'high'], 'Priority');
       var people = [];
       for (var i = 0; i < (input.assignees || []).length; i++) people.push(await resolveEmployee(ctx, input.assignees[i]));
-      if (board === 'property' && people.length > 1) people = people.slice(0, 1);
+      if (board === 'property' && people.length > 1) fail('invalid', 'A Property Management job goes to one person: name only one.');
+      if (board !== 'property' && (input.location || input.category)) fail('invalid', 'Only Property Management jobs have a place and a kind of job.');
       var key = keyOf(ctx, input, board, title);
       var before = await madeBefore(key);
       if (before) return { summary: 'This work order was already issued as ' + before + '.', payload: { already: before } };
-      var text = board === 'property' ? title + (input.description ? ' — ' + String(input.description).trim() : '') : title;
+      var text = board === 'property' ? title + (input.description ? '\n' + String(input.description).trim() : '') : title;
       if (!input.separate_job) {
         var hits = await duplicates.find(board, text, { location: input.location || '' });
         if (hits.length) {
@@ -229,11 +230,12 @@ module.exports = function woTools(h) {
       if (input.assignees !== undefined) {
         for (var i = 0; i < input.assignees.length; i++) people.push(await resolveEmployee(ctx, input.assignees[i]));
         if (!people.length) fail('invalid', 'Name at least one person.');
+        if (w.board === 'property' && people.length > 1) fail('invalid', 'A Property Management job goes to one person: name only one.');
         if (w.board === 'property') body.assignedToId = people[0].id; else body.assigneeIds = people.map(function (p) { return p.id; });
         said.push((w.board === 'property' ? 'given to ' : 'team ') + (w.board === 'property' ? [people[0]] : people).map(function (p) { return p.firstName + ' ' + p.lastName; }).join(', '));
       }
       if (w.board === 'property') {
-        if (input.title !== undefined || input.description !== undefined) { body.description = [input.title, input.description].filter(Boolean).join(' — '); said.push('what needs doing: "' + body.description.slice(0, 80) + '"'); }
+        if (input.title !== undefined || input.description !== undefined) { body.description = [input.title, input.description].filter(Boolean).join('\n'); said.push('what needs doing: "' + body.description.slice(0, 80) + '"'); }
         if (input.location !== undefined) { body.location = input.location; said.push('place ' + input.location); }
       } else {
         if (input.location !== undefined) fail('invalid', 'Only Property Management jobs have a place.');
