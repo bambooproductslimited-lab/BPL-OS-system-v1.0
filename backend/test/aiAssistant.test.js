@@ -162,7 +162,7 @@ test('a change is only prepared; it happens on Confirm, once, and only for the p
   assert.equal(r.actions.length, 1);
   var card = r.actions[0];
   assert.equal(card.status, 'pending');
-  assert.equal(card.summary, 'Issue work order "Z9AI check the kiln" for Alice Kamau, due 2026-10-01 (medium priority).');
+  assert.equal(card.summary, 'Issue BPL work order "Z9AI check the kiln" for Alice Kamau, due 2026-10-01 (medium priority).');
   var told = JSON.parse(resultsSentOn(1)[0].content);
   assert.equal(told.status, 'awaiting_confirmation', 'Claude is told it has not happened');
 

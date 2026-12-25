@@ -12,6 +12,7 @@ var invoicesService = require('../services/invoices.service');
 var quotationsService = require('../services/quotations.service');
 var suppliersService = require('../services/suppliers.service');
 var tasksService = require('../services/tasks.service');
+var propertyJobs = require('../services/maintenanceWorkOrders.service');
 var leaveService = require('../services/leave.service');
 var approvalsService = require('../services/approvals.service');
 var procurementService = require('../services/procurement.service');
@@ -103,6 +104,11 @@ async function resolveProduct(ctx, skuOrName) {
   }
   return hits[0];
 }
+
+// The kinds of work order create_task issues, as the "+ New WO" button offers
+// them: BPL's and Marketing's are boards of tasks.service.js, property
+// management's jobs are kept by maintenanceWorkOrders.service.js.
+var WO_TYPE_NAMES = { bpl: 'BPL', property_management: 'Property Management', marketing: 'Marketing' };
 
 var TOOLS = [
   // ---- read -------------------------------------------------------------
@@ -425,32 +431,55 @@ var TOOLS = [
     name: 'create_task',
     kind: 'action',
     perm: 'task.manage',
-    description: 'Issue a work order (WO) and assign its team.',
+    description: 'Issue a work order (WO) of one of three types and assign it: "bpl" (the factory and workshop, WO- numbers), "property_management" (repairs, maintenance and IT around the company\'s places, PWO- numbers) or "marketing" (design, posts, campaigns and customer follow-up, MWO- numbers). If it is not clear which type the person means, ask.',
     input_schema: {
       type: 'object',
       properties: {
+        type: { type: 'string', enum: Object.keys(WO_TYPE_NAMES), description: 'The type of work order. Defaults to bpl.' },
         title: { type: 'string', description: 'What the work order is for, in a few words (up to 100 characters).' },
         description: { type: 'string' },
-        due_date: { type: 'string', description: 'YYYY-MM-DD. Defaults to today.' },
+        due_date: { type: 'string', description: 'YYYY-MM-DD. Defaults to today; for property_management it is the day the job is planned, and without one the job waits to be planned.' },
         priority: { type: 'string', enum: ['low', 'medium', 'high'] },
-        assignees: { type: 'array', items: { type: 'string' }, description: 'Names or employee codes of the people to assign. Defaults to the person asking.' }
+        assignees: { type: 'array', items: { type: 'string' }, description: 'Names or employee codes of the people to assign. Defaults to the person asking; a property_management job goes to one person at most, and without one is left unassigned.' },
+        location: { type: 'string', description: 'property_management only: where the job is (up to 80 characters).' },
+        category: { type: 'string', enum: propertyJobs.CATEGORIES, description: 'property_management only: the kind of work. Defaults to other.' }
       },
       required: ['title'],
       additionalProperties: false
     },
     prepare: async function (ctx, input) {
+      var type = V.oneOf(input.type || 'bpl', Object.keys(WO_TYPE_NAMES), 'Type');
+      var property = type === 'property_management';
       var title = V.text(input.title, 'Title', 100);
-      var due = input.due_date ? V.date(input.due_date, 'Due date') : todayISO();
+      var due = input.due_date ? V.date(input.due_date, 'Due date') : property ? null : todayISO();
       var priority = V.oneOf(input.priority || 'medium', ['low', 'medium', 'high'], 'Priority');
       var people = [];
       for (var i = 0; i < (input.assignees || []).length; i++) people.push(await resolveEmployee(ctx, input.assignees[i]));
-      var names = people.length ? people.map(function (e) { return e.firstName + ' ' + e.lastName; }).join(', ') : 'you';
+      var names = people.map(function (e) { return e.firstName + ' ' + e.lastName; }).join(', ');
+      var description = String(input.description || '').slice(0, 2000);
+      if (property) {
+        if (people.length > 1) fail('invalid', 'A Property Management work order goes to one person. Say which one, or issue one for each.');
+        var location = input.location ? V.text(input.location, 'Location', 80) : '';
+        var category = V.oneOf(input.category || 'other', propertyJobs.CATEGORIES, 'Category');
+        // A job has one text, up to 2000 characters: the title is its first line.
+        var what = (title + (description ? '\n' + description : '')).slice(0, 2000);
+        return {
+          summary: 'Issue Property Management work order "' + title + '"' + (location ? ' at ' + location : '') + ' for ' + (names || 'no one yet') + ', ' +
+            (due ? 'planned for ' + due : 'not planned yet') + ' (' + category + ', ' + priority + ' priority).',
+          payload: { type: type, title: title, description: what, location: location, category: category, scheduledOn: due, priority: priority, assignedToId: people.length ? people[0].id : null }
+        };
+      }
+      if (input.location || input.category) fail('invalid', 'Location and category are only for Property Management work orders. Put them in the description.');
       return {
-        summary: 'Issue work order "' + title + '" for ' + names + ', due ' + due + ' (' + priority + ' priority).',
-        payload: { title: title, description: String(input.description || '').slice(0, 2000), dueDate: due, priority: priority, assigneeIds: people.map(function (e) { return e.id; }) }
+        summary: 'Issue ' + WO_TYPE_NAMES[type] + ' work order "' + title + '" for ' + (names || 'you') + ', due ' + due + ' (' + priority + ' priority).',
+        payload: { type: type, board: type, title: title, description: description, dueDate: due, priority: priority, assigneeIds: people.map(function (e) { return e.id; }) }
       };
     },
     execute: async function (ctx, p) {
+      if (p.type === 'property_management') {
+        var job = await propertyJobs.create(ctx, p);
+        return { message: 'Work order ' + job.ref + ' issued: ' + p.title + '.' };
+      }
       var t = await tasksService.create(ctx, p);
       return { message: 'Work order ' + t.number + ' issued: ' + (t.title || p.title) + '.' };
     }
