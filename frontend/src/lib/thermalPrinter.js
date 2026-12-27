@@ -343,11 +343,8 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
   // the money under it. Without a waiter, the cashier served.
   out = out.concat(line('Served by ' + (order.waiterName || cashierName || '') + (order.tableName ? ' at ' + order.tableName : '')));
   if (order.waiterName && cashierName) out = out.concat(line('Cashier: ' + cashierName));
-  if (order.guestName || order.customerName) out = out.concat(line('Customer: ' + (order.guestName || order.customerName)));
-  if (order.fulfillment === 'delivery') {
-    out = out.concat(line('Deliver to: ' + (order.deliveryAddress || '')));
-    if (order.customerPhone) out = out.concat(line('Phone: ' + order.customerPhone));
-  }
+  if (order.fulfillment === 'delivery') out = out.concat(deliveryBlock(order, width));
+  else if (order.guestName || order.customerName) out = out.concat(line('Customer: ' + (order.guestName || order.customerName)));
   out = out.concat(ALIGN_LEFT);
   out = out.concat(line(new Array(width + 1).join('-')));
   (order.items || []).forEach(function (it) {
@@ -400,6 +397,17 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
   return out;
 }
 function money2(n) { return 'GHS ' + Number(n || 0).toFixed(2); }
+// A delivery's customer, on the receipt and the bill, for the rider: who,
+// their phone and where, in bold between rules, the location in full.
+function deliveryBlock(o, width) {
+  var rule = new Array(width + 1).join('=');
+  var who = o.customerName || o.guestName || '';
+  var out = [].concat(ALIGN_LEFT, line(rule), BOLD_ON, line('DELIVERY'));
+  if (who) wrapWords('Customer: ' + who, width, '  ').forEach(function (l) { out = out.concat(line(l)); });
+  if (o.customerPhone) out = out.concat(line('Phone: ' + o.customerPhone));
+  if (o.deliveryAddress) wrapWords('Location: ' + o.deliveryAddress, width, '  ').forEach(function (l) { out = out.concat(line(l)); });
+  return out.concat(BOLD_OFF, line(rule), ALIGN_CENTER);
+}
 // Words wrapped to a width (in columns, a Chinese letter two), the lines
 // after the first indented.
 function wrapWords(text, width, indent) {
@@ -467,6 +475,7 @@ export function buildBillBytes(tab, companyName, opts) {
   out = out.concat(DOUBLE_OFF, BOLD_OFF);
   out = out.concat(line(new Date().toLocaleString()));
   if (tab.waiterName) out = out.concat(line('Served by ' + tab.waiterName));
+  if (tab.fulfillment === 'delivery') out = out.concat(deliveryBlock(tab, width));
   out = out.concat(ALIGN_LEFT, line(new Array(width + 1).join('-')));
   (tab.lines || []).forEach(function (it) {
     out = out.concat(bigDish(it.qty + ' x ' + it.name, money2(it.lineTotal), width));

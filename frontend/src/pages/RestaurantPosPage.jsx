@@ -2229,7 +2229,7 @@ export default function RestaurantPosPage() {
               : tr('Served by {name}', { name: server })}
             {receipt.waiterName && <><br />{tr('Cashier: {name}', { name: cashier })}</>}
             {(receipt.guestName || receipt.customerName) && <><br />{tr('Customer:')} {receipt.guestName || receipt.customerName}</>}
-            {receipt.fulfillment === 'delivery' && <><br />{tr('Deliver to:')} {receipt.deliveryAddress}{receipt.customerPhone ? ' · ' + receipt.customerPhone : ''}</>}
+            {receipt.fulfillment === 'delivery' && <><br />{tr('Deliver to:')} {[receipt.customerName || receipt.guestName, receipt.customerPhone, receipt.deliveryAddress].filter(Boolean).join(' · ')}</>}
           </div>
           <div className="pos-receipt-rule" />
           <ReceiptLines receipt={receipt} />
