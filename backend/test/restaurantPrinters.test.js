@@ -193,7 +193,7 @@ test('with nobody at a till: a table\'s QR order sent straight on prints in its 
   await access.saveSettings(tok.kojo, { settings: { qrOrders: { on: true, straightToKitchen: false } } }, IP);
 });
 
-test('a kitchen ticket prints once: a printer asking twice for it gets it once; a summary is not printed where the ticket was', async function () {
+test('a kitchen ticket prints once: a printer asking again for it by its token gets the same grey picture; a summary is not printed where the ticket was', async function () {
   await printAll(MAC.grill); await printAll(MAC.bar); await printAll(MAC.counter);
   var tab = await pos.saveTab(tok.yaw, { tableId: t2, waiterId: people.yaw, fulfillment: 'dine_in', items: [{ menuItemId: stew, qty: 1 }] });
   var p = await poll(MAC.grill);
@@ -201,7 +201,11 @@ test('a kitchen ticket prints once: a printer asking twice for it gets it once; 
   var first = await take(MAC.grill, p.jobToken);
   assert.equal(first.status, 200);
   var again = await take(MAC.grill, p.jobToken);
-  assert.equal(again.status, 204, 'asked again at once: not handed out a second time');
+  assert.equal(again.status, 200, 'asked again by its token: given it again, the same picture');
+  assert.ok(again.body.equals(first.body));
+  var meta = await require('sharp')(first.body).metadata();
+  assert.equal(meta.channels, 1, 'a grey picture, not colour');
+  assert.equal((await pool.query('SELECT attempts FROM restaurant_print_jobs WHERE id = $1', [p.jobToken])).rows[0].attempts, 1);
   await done(MAC.grill, p.jobToken);
   assert.equal((await poll(MAC.grill)).jobReady, false);
   // The grill printer also prints summaries: it has the whole ticket already.

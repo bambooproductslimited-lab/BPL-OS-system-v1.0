@@ -355,10 +355,13 @@ async function fetchJob(token, q) {
     ? (await pool.query("SELECT * FROM restaurant_print_jobs WHERE id = $1 AND printer_id = $2 AND status IN ('queued', 'printing')", [q.token, pr.id])).rows[0]
     : await nextJob(pool, pr.id);
   if (!job) return null;
-  // Handed out once: a printer asking again for a ticket it was just given
-  // (its first ask slow to answer) gets nothing, or the ticket prints twice.
-  // One that did not print says so (finishJob) and is given it again.
-  if (!(await claim(pool, job.id))) return null;
+  // Asked for by its token (the one the printer was told of): given it, again
+  // if it asks again (a printer takes a ticket as many times as it needs to
+  // read it; given nothing, it says "511 Media Decoding Error" and the ticket
+  // does not print). Not by its token: the next one, handed out once.
+  var mine = q.token && job.id === q.token && job.status === 'printing';
+  if (mine) await pool.query('UPDATE restaurant_print_jobs SET sent_at = now() WHERE id = $1', [job.id]);
+  else if (!(await claim(pool, job.id))) return null;
   var pages = await ticketImage.renderDoc(job.doc, { paperMm: pr.paper_mm });
   var headers = { 'Content-Type': 'image/png', 'X-Star-Cut': 'partial; feed=true', 'Cache-Control': 'no-store' };
   if (job.kick) headers['X-Star-CashDrawer'] = 'start';

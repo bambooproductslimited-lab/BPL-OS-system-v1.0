@@ -209,7 +209,9 @@ function drawPage(lines, opts) {
 // One page of lines -> PNG.
 async function renderPage(lines, opts) {
   var d = drawPage(lines, opts);
-  return sharp(Buffer.from(d.px.buffer), { raw: { width: d.width, height: d.height, channels: 1 } }).png({ compressionLevel: 9 }).toBuffer();
+  // A grey picture of one channel (not colour): a printer opens it in a third
+  // of the memory, and a long bill no longer comes back "511 Media Decoding Error".
+  return sharp(Buffer.from(d.px.buffer), { raw: { width: d.width, height: d.height, channels: 1 } }).toColourspace('b-w').png({ compressionLevel: 6 }).toBuffer();
 }
 
 // One page as printer dots: each row packed 8 dots a byte, the leftmost the
