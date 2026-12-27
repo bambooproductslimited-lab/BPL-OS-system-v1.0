@@ -1,0 +1,1 @@
+-- Nothing to undo: a restaurant turns it back on in Till settings.

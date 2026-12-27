@@ -104,7 +104,7 @@ test('a manager sets roles, ways of paying, receipts, signing out, waiters and k
   }, IP);
   assert.deepEqual(saved.settings.paymentMethods, ['cash', 'mobile_money', 'iou']);
   assert.equal(saved.settings.receipt.autoPrint, false, 'printing the receipt after payment can be turned off');
-  assert.equal(open.settings.receipt.autoPrint, true, 'and is on until it is');
+  assert.equal(open.settings.receipt.autoPrint, false, 'and is off until it is turned on');
   assert.equal(saved.settings.roles.cashier.refund, false);
   assert.equal(saved.settings.roles.cashier.charge, true, 'what was not sent stays as it was');
   assert.deepEqual(saved.staff.filter(function (s) { return s.role; }).map(function (s) { return [s.name, s.role]; }).sort(),
