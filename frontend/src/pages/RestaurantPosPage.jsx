@@ -1915,6 +1915,17 @@ export default function RestaurantPosPage() {
     const printed = await printChits([chit]);
     if (!printed) setTxnOpen(false);
   }
+  // An open ticket's dishes printed again for the kitchen, marked as a
+  // reprint so nobody cooks them twice (Tickets list).
+  async function reprintTab(t) {
+    const chit = {
+      station: 'Kitchen', number: t.name, reprint: true, fulfillment: t.fulfillment === 'dine_in' ? '' : (t.fulfillment || ''),
+      tableName: tablePlace(t.tableName, t.label) !== t.name ? tablePlace(t.tableName, t.label) : '', waiterName: t.waiterName || '', guestName: t.guestName || t.customerName || '', sentAt: t.createdAt,
+      items: (t.lines || []).filter((l) => !l.fee).map((l) => ({ name: l.name, qty: Number(l.qty), note: l.note || '', mods: l.modifiers || [], seat: l.seat || null }))
+    };
+    const printed = await printChits([chit]);
+    if (!printed) setTabsOpen(false);
+  }
   async function reprint(orderId) {
     try {
       const r = await posFetch('GET', '/pos/orders/' + orderId + '/receipt', session.token);
@@ -2980,6 +2991,7 @@ export default function RestaurantPosPage() {
                         <div className="pos-tab-actions">
                           {can('removeTable') && <button type="button" className="pos-link is-bad" onClick={() => dropTab(t)}>{tr('Delete')}</button>}
                           <button type="button" className="pos-link" onClick={() => setDisputeFor({ tabId: t.id, label: t.name, customerName: t.guestName || t.customerName || '' })}>{tr('Problem?')}</button>
+                          {(t.lines || []).length > 0 && <button type="button" className="pos-link" onClick={() => reprintTab(t)}>🖨 {tr('Reprint Ticket')}</button>}
                           {can('keepOpen') && !t.offline && !t.delivery && !t.onlineRef && !String(t.id).startsWith('local:') && <button type="button" className="pos-link" onClick={() => setMoveFor(t)}>⇄ {tr('Move')}</button>}
                           {t.fulfillment === 'delivery' && !t.delivery && can('delivery') && <button type="button" className="btn btn-secondary tl-btn" onClick={() => { setTabsOpen(false); sendOut({ tabId: t.id }); }}>🛵 {tr('Send')}</button>}
                           {t.kitchen && (t.kitchen.held || []).length > 0 && can('keepOpen') && (
