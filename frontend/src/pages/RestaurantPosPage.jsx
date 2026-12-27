@@ -3175,7 +3175,7 @@ export default function RestaurantPosPage() {
 
       {queueOpen && <OfflineQueue items={queued} offline={offline} onSend={sendKept} onClose={() => setQueueOpen(false)} />}
       {billOpen && liveTab && (
-        <TableBill token={session.token} tab={liveTab} companyName={session.companyName} printer={printer} onClose={() => setBillOpen(false)}
+        <TableBill token={session.token} tab={liveTab} companyName={session.companyName} address={tillSettings.receipt.extra || ''} printer={printer} onClose={() => setBillOpen(false)}
           onFail={(e) => { if (e.status === 401) { localStorage.removeItem(SESSION_KEY); setSession(null); } else setToast(e.message); }} />
       )}
       {tableBoxOpen && tableBox && (

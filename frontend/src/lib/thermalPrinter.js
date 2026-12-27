@@ -69,7 +69,7 @@ function markAt(b, i) {
 }
 var PLAIN_TEXT = {
   '‘': "'", '’': "'", '‚': "'", '′': "'", '“': '"', '”': '"', '„': '"', '″': '"',
-  '‐': '-', '‑': '-', '‒': '-', '–': '-', '—': '-', '−': '-', '…': '...', '•': '*', '₵': 'GHS ',
+  '‐': '-', '‑': '-', '‒': '-', '–': '-', '—': '-', '−': '-', '…': '...', '•': '*',
   ' ': ' ', ' ': ' ', ' ': ' ', ' ': ' ', ' ': ' ', '　': ' ', '\t': ' '
 };
 function textBytes(s) {
@@ -163,6 +163,8 @@ function plainColumn(s, can) {
   return out;
 }
 export function plainLine(s, can) {
+  // The cedi sign on a printer without it: the cent sign, which they all have.
+  if (!can(0x20b5)) s = String(s == null ? '' : s).replace(/₵/g, '¢');
   var parts = String(s == null ? '' : s).split(/( {2,})/); // even: columns, odd: the gaps between them
   for (var p = 0; p < parts.length; p += 2) {
     var was = parts[p], now = plainColumn(was, can);
@@ -469,41 +471,63 @@ export function buildBillBytes(tab, companyName, opts) {
   opts = opts || {};
   var width = opts.lineWidth || LINE_WIDTH_58MM;
   var bill = tab.bill || {};
-  var out = [].concat(start(opts), ALIGN_CENTER, BOLD_ON, DOUBLE_ON, line(companyName || ''), DOUBLE_OFF);
-  out = out.concat(BOLD_OFF);
-  out = out.concat(BOLD_ON, DOUBLE_ON);
-  wrapWords('BILL - ' + (tab.tableName || tab.label || tab.name || ''), Math.floor(width / 2)).forEach(function (l) { out = out.concat(line(l)); });
-  out = out.concat(DOUBLE_OFF, BOLD_OFF);
-  out = out.concat(line(new Date().toLocaleString()));
-  if (tab.waiterName) out = out.concat(line('Served by ' + tab.waiterName));
-  if (tab.fulfillment === 'delivery') out = out.concat(deliveryBlock(tab, width));
-  out = out.concat(ALIGN_LEFT, line(new Array(width + 1).join('-')));
+  var rule = new Array(width + 1).join('_');
+  var cedi = function (n) { return (n < 0 ? '-' : '') + '₵' + Math.abs(Number(n || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var now = new Date();
+  // The head, as Square's: the restaurant and its address on the left, the
+  // date and time on the right.
+  var leftW = Math.max(10, width - 20);
+  var left = [companyName || ''];
+  String(opts.address || '').split(/\n|·|\|/).map(function (x) { return x.trim(); }).filter(Boolean)
+    .forEach(function (x) { left = left.concat(wrapWords(x, leftW)); });
+  var right = [now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })];
+  var out = [].concat(start(opts), ALIGN_LEFT);
+  for (var h = 0; h < Math.max(left.length, right.length); h++) {
+    var row = twoColumn(left[h] || '', right[h] || '', width);
+    out = out.concat(h === 0 ? [].concat(BOLD_ON, line(row), BOLD_OFF) : line(row));
+  }
+  out = out.concat(line(rule));
+  out = out.concat(line('Ticket: ' + (tab.tableName || tab.label || tab.name || '')));
+  if (tab.waiterName) out = out.concat(line('Served by: ' + tab.waiterName));
+  out = out.concat(line(rule), ALIGN_CENTER, BOLD_ON, line(BILL_KIND[tab.fulfillment] || 'FOR HERE'), BOLD_OFF, ALIGN_LEFT, line(rule));
+  if (tab.fulfillment === 'delivery') out = out.concat(deliveryBlock(tab, width), ALIGN_LEFT);
   (tab.lines || []).forEach(function (it) {
-    out = out.concat(bigDish(it.qty + ' x ' + it.name, money2(it.lineTotal), width));
-    if (it.modifiers && it.modifiers.length) out = out.concat(line('    + ' + modsEn(it.modifiers)));
-    if (it.compReason) out = out.concat(line('    On the house'));
-    else if (it.discount > 0) out = out.concat(line('    ' + (it.discountName || 'Discount') + ' -' + Number(it.discount).toFixed(2)));
+    // The dish and its size apart ("Pickled Fish — Small"), as Square prints them.
+    var cut = String(it.name || '').lastIndexOf(' — ');
+    var dish = cut > 0 ? it.name.slice(0, cut) : it.name;
+    var size = cut > 0 ? it.name.slice(cut + 3) : '';
+    var gross = it.gross != null ? it.gross : it.lineTotal;
+    var price = cedi(it.compReason || it.discount > 0 ? it.lineTotal : gross);
+    var name = wrapWords(dish + (it.qty !== 1 ? ' × ' + it.qty : ''), width - textWidth(price) - 2);
+    out = out.concat(BOLD_ON, line(twoColumn(name[0], price, width)));
+    name.slice(1).forEach(function (l) { out = out.concat(line(l)); });
+    out = out.concat(BOLD_OFF);
+    var under = [size].concat(it.modifiers && it.modifiers.length ? [modsEn(it.modifiers)] : []).filter(Boolean).join(', ');
+    if (under) wrapWords(under, width).forEach(function (l) { out = out.concat(line(l)); });
+    if (it.note) out = out.concat(line('* ' + it.note));
+    if (it.compReason || it.discount > 0) {
+      out = out.concat(line(twoColumn('Original Price', cedi(gross), width)));
+      out = out.concat(line(twoColumn(it.compReason ? 'On the house' : 'Discount: ' + (it.discountName || ''), cedi(-(it.compReason ? gross : it.discount)), width)));
+    }
+    if (it.qty !== 1 && it.unitPrice != null) out = out.concat(line('(' + cedi(it.unitPrice) + ' each)'));
   });
-  out = out.concat(line(new Array(width + 1).join('-')));
-  if (bill.serviceCharge > 0) out = out.concat(line(twoColumn((bill.serviceName || 'Service charge') + (bill.serviceRate ? ' ' + bill.serviceRate + '%' : ''), money2(bill.serviceCharge), width)));
-  (bill.taxes || []).filter(function (t) { return !t.included; }).forEach(function (t) { out = out.concat(line(twoColumn(t.name + ' ' + t.rate + '%', money2(t.amount), width))); });
-  out = out.concat(bigTotal('TOTAL', money2(tab.total), width));
-  (bill.taxes || []).filter(function (t) { return t.included; }).forEach(function (t) { out = out.concat(line(twoColumn('incl. ' + t.name + ' ' + t.rate + '%', money2(t.amount), width))); });
+  out = out.concat(line(rule));
+  if (bill.serviceCharge > 0) out = out.concat(line(twoColumn((bill.serviceName || 'Service charge') + (bill.serviceRate ? ' ' + bill.serviceRate + '%' : ''), cedi(bill.serviceCharge), width)));
+  (bill.taxes || []).filter(function (t) { return !t.included; }).forEach(function (t) { out = out.concat(line(twoColumn(t.name + ' ' + t.rate + '%', cedi(t.amount), width))); });
+  out = out.concat(BOLD_ON, line(twoColumn('Total', cedi(tab.total), width)), BOLD_OFF);
   var paid = (tab.paidAtTable || []).reduce(function (a, p) { return a + p.amount - (p.tip || 0); }, 0);
   if (paid > 0) {
-    out = out.concat(line(twoColumn('Paid from phones', '-' + money2(paid), width)));
-    out = out.concat(bigTotal('LEFT TO PAY', money2(Math.max(0, tab.total - paid)), width));
+    out = out.concat(line(twoColumn('Paid from phones', cedi(-paid), width)));
+    out = out.concat(BOLD_ON, line(twoColumn('Left to pay', cedi(Math.max(0, tab.total - paid)), width)), BOLD_OFF);
   }
-  out = out.concat(ALIGN_CENTER, line(''));
   if (opts.payUrl) {
-    out = out.concat(BOLD_ON, line('Scan to pay: card or MoMo'), BOLD_OFF, line('Split it, add a tip'));
-    out = out.concat(qrBytes(opts.payUrl, 6), line(''));
+    out = out.concat(ALIGN_CENTER, line(''), BOLD_ON, line('Scan to pay: card or MoMo'), BOLD_OFF, qrBytes(opts.payUrl, 6));
   }
-  out = out.concat(line('This is not a receipt.'));
   out = out.concat(FEED(3));
   if (opts.cutAfter !== false) out = out.concat(CUT);
   return out;
 }
+var BILL_KIND = { dine_in: 'FOR HERE', togo: 'TO GO', pickup: 'PICKUP', delivery: 'DELIVERY' };
 
 // buildRunnerTicketBytes(ticket, companyName) -> the ticket the kitchen
 // prints when an order's food is done (pages/KdsPage.jsx): big number, who
