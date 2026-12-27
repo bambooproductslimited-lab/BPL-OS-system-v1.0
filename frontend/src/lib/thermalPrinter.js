@@ -75,7 +75,7 @@ var PLAIN_TEXT = {
 function textBytes(s) {
   var out = [];
   // (Emoji left out: no receipt printer has them, they print as a box with a code.)
-  var str = String(s == null ? '' : s).replace(/[​-‍⁠﻿]/g, '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0E}\u{FE0F}\u{1F1E6}-\u{1F1FF}]/gu, '');
+  var str = String(s == null ? '' : s).replace(/[​-‍⁠﻿]/g, '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/\uFE0E|\uFE0F/g, '');
   for (var i = 0; i < str.length; i++) {
     var ch = str.charAt(i), c = str.charCodeAt(i);
     if (PLAIN_TEXT[ch] !== undefined) { for (var k = 0; k < PLAIN_TEXT[ch].length; k++) out.push(PLAIN_TEXT[ch].charCodeAt(k)); continue; }
