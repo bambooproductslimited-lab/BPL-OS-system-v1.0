@@ -22,7 +22,12 @@ var access = require('./restaurantTillAccess.service');
 // (CloudPRNT) keeps doing so: the hub does not take its tickets.
 
 var HUB_VERSION = '1.1.0';
-var POLL_MS = 3000, SCAN_MS = 60000;
+var POLL_MS = 1000, SCAN_MS = 60000;
+// With nothing to print, the hub's call is held up to this long and answered
+// the moment a ticket is queued: tickets print at once, not at the next call
+// (the hub gives up on a call after 20 s).
+var HOLD_MS = process.env.NODE_ENV === 'test' ? 0 : 12000;
+function setHoldMs(ms) { HOLD_MS = ms; }
 var HUB_ONLINE_SECONDS = 30;
 var MAX_ATTEMPTS = 5;
 var STATE_CODE = { ok: '200 OK', low: '200 Paper Low', paper: '410 Paper Empty', cover: '410 Cover Open', error: '500 Printer Error' };
@@ -139,7 +144,26 @@ async function poll(token, body, ip) {
   var hub = await recordHub(companyId, body.hub, ip);
   if (Array.isArray(body.done)) await recordDone(hub, body.done);
   if (Array.isArray(body.printers)) await recordPrinters(companyId, hub, body.printers);
-  return { hubId: hub.id, jobs: await jobsFor(hub), pollMs: POLL_MS, scanMs: SCAN_MS, latest: HUB_VERSION };
+  var jobs = await jobsFor(hub);
+  if (!jobs.length && HOLD_MS > 0) jobs = await waitForJobs(hub, Date.now() + HOLD_MS);
+  return { hubId: hub.id, jobs: jobs, pollMs: POLL_MS, scanMs: SCAN_MS, latest: HUB_VERSION };
+}
+// Until a ticket of this restaurant is queued (then a moment for its order
+// to be saved), or every 2 s for one waiting to be tried again.
+async function waitForJobs(hub, until) {
+  while (Date.now() < until) {
+    await new Promise(function (resolve) {
+      var t, onJob = function (companyId) {
+        if (companyId !== hub.company_id) return;
+        clearTimeout(t); printers.queued.removeListener('job', onJob); setTimeout(resolve, 150);
+      };
+      t = setTimeout(function () { printers.queued.removeListener('job', onJob); resolve(); }, Math.max(0, Math.min(2000, until - Date.now())));
+      printers.queued.on('job', onJob);
+    });
+    var jobs = await jobsFor(hub);
+    if (jobs.length) return jobs;
+  }
+  return [];
 }
 
 // The restaurant's hubs, for Till settings → Printers.
@@ -187,4 +211,4 @@ async function outage(token) {
   };
 }
 
-module.exports = { poll: poll, hubsOf: hubsOf, outage: outage, HUB_VERSION: HUB_VERSION };
+module.exports = { setHoldMs: setHoldMs, poll: poll, hubsOf: hubsOf, outage: outage, HUB_VERSION: HUB_VERSION };

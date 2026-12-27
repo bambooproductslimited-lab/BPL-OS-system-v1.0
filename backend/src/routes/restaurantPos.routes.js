@@ -366,6 +366,9 @@ router.post('/printers/:id/print', posAuth, async function (req, res, next) {
 router.post('/print-jobs/:id/again', posAuth, async function (req, res, next) {
   try { res.json(await printers.printAgain(req.posToken, req.params.id)); } catch (e) { next(e); }
 });
+router.post('/printers/:id/let-go', posAuth, async function (req, res, next) {
+  try { res.json(await printers.letGoFailed(req.posToken, req.params.id)); } catch (e) { next(e); }
+});
 router.post('/print-jobs/:id/cancel', posAuth, async function (req, res, next) {
   try { res.json(await printers.cancelJob(req.posToken, req.params.id)); } catch (e) { next(e); }
 });

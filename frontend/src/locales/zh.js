@@ -20140,4 +20140,7 @@ export default {
   "This looks like a work order already open on {entity}’s board:": "这看起来和 {entity} 看板上一张未完成的工单相同：",
   "These work orders already open on {entity}’s board look the same:": "{entity} 看板上这些未完成的工单看起来相同：",
   "It’s a separate job: issue it": "这是另一项工作：照样开单",
+  "{n} tickets did not print": "{n} 张单据未打印",
+  "The printer said: {why}": "打印机提示：{why}",
+  "Let them all go": "全部放弃",
 };

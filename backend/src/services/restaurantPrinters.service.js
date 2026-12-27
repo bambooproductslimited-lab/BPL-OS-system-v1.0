@@ -197,6 +197,10 @@ function cleanDoc(doc) {
 }
 
 // ── putting work on the printers ───────────────────────────────────────
+// Told the moment a ticket is queued, so a print hub waiting on its call
+// (restaurantPrintHub poll) sends it at once instead of at its next call.
+var queued = new (require('events').EventEmitter)();
+queued.setMaxListeners(0);
 async function addJob(db, printer, kind, title, doc, o) {
   o = o || {};
   // Practice (db/mode.js): marked on the paper, top and bottom, and the cash
@@ -215,6 +219,8 @@ async function addJob(db, printer, kind, title, doc, o) {
     await db.query('INSERT INTO restaurant_print_jobs (company_id, printer_id, kind, title, doc, kick, ticket_id, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
       [printer.company_id, printer.id, kind, String(title || '').slice(0, 120), JSON.stringify(doc), !!o.kick, o.ticketId || null, o.by || null]);
   }
+  // (Inside a transaction it is seen once that ends: the hub looks again shortly after.)
+  queued.emit('job', printer.company_id);
   return n;
 }
 async function printersOf(db, companyId) {
@@ -470,6 +476,14 @@ async function cancelJob(token, jobId) {
   return { ok: true };
 }
 
+// POST /api/pos/printers/:id/let-go — every ticket of that printer that did
+// not print, let go at once (the printer fixed, the orders long served).
+async function letGoFailed(token, printerId) {
+  var session = await access.need(token, 'till');
+  var r = await pool.query("UPDATE restaurant_print_jobs SET status = 'cancelled', done_at = now() WHERE printer_id = $1 AND company_id = $2 AND status = 'failed'", [printerId, session.posCompanyId]);
+  return { ok: true, letGo: r.rowCount };
+}
+
 // ── setting them up (Till settings → Printers, a manager) ──────────────
 async function linkOf(companyId) {
   var r = (await pool.query('SELECT token FROM restaurant_print_links WHERE company_id = $1', [companyId])).rows[0];
@@ -639,6 +653,6 @@ async function manage(token, p, ip, origin) {
 
 module.exports = {
   poll: poll, fetchJob: fetchJob, finishJob: finishJob, sendKitchen: sendKitchen, sendVoids: sendVoids, summary: summary, sentByOthers: sentByOthers,
-  tillStatus: tillStatus, tillPrint: tillPrint, printAgain: printAgain, cancelJob: cancelJob, manage: manage, linkOf: linkOf, linkCompany: linkCompany,
+  tillStatus: tillStatus, tillPrint: tillPrint, printAgain: printAgain, cancelJob: cancelJob, letGoFailed: letGoFailed, queued: queued, manage: manage, linkOf: linkOf, linkCompany: linkCompany,
   kitchenDoc: kitchenDoc, stubDoc: stubDoc, voidDoc: voidDoc, cleanDoc: cleanDoc
 };

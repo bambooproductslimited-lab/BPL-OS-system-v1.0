@@ -160,6 +160,29 @@ test('out of paper, off, or not printed: nothing goes, the tills see why; tried 
   assert.deepEqual((await hub(both())).body.jobs, []);
 });
 
+test('a waiting hub gets a ticket the moment it is queued; the tickets that did not print can all be let go', async function () {
+  var hubs = require('../src/services/restaurantPrintHub.service');
+  await printAll();
+  hubs.setHoldMs(8000);
+  try {
+    var t0 = Date.now();
+    var asking = hub(both());
+    await new Promise(function (r) { setTimeout(r, 600); });
+    await printers.tillPrint(tok.ama, ids.epson, { kind: 'test', title: 'Zph bill', doc: { cols: 42, pages: [[{ t: 'line', text: 'Zph bill' }]] } });
+    var r = await asking;
+    assert.equal(r.body.jobs.length, 1, 'the bill came back on the waiting call');
+    assert.equal(r.body.jobs[0].title, 'Zph bill');
+    assert.ok(Date.now() - t0 < 3000, 'at once, not at the end of the wait: ' + (Date.now() - t0) + ' ms');
+    await hub(both(), [{ id: r.body.jobs[0].id, ok: true }]);
+  } finally { hubs.setHoldMs(0); }
+  await pool.query("UPDATE restaurant_print_jobs SET status = 'failed' WHERE printer_id = $1 AND status = 'printed'", [ids.epson]);
+  var before = (await printers.tillStatus(tok.ama)).printers.find(function (p) { return p.id === ids.epson; }).failed;
+  assert.ok(before > 0);
+  var gone = await printers.letGoFailed(tok.ama, ids.epson);
+  assert.equal(gone.letGo, before);
+  assert.equal((await printers.tillStatus(tok.ama)).printers.find(function (p) { return p.id === ids.epson; }).failed, 0);
+});
+
 test('a printer that asks by itself stays so; the language can be chosen; one taken off stays hidden', async function () {
   // The Star printer has CloudPRNT on too: it asks by itself, the hub leaves its tickets.
   var cloud = await fetch(hubLink.replace('/api/print-hub/', '/api/cloudprnt/'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ printerMAC: STAR.mac, statusCode: '200%20OK' }) });

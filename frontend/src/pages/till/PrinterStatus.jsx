@@ -20,6 +20,17 @@ export default function PrinterStatus({ token, onClose, onFail, onSettings }) {
     setBusy(job.id);
     try { await posFetch('POST', '/pos/print-jobs/' + job.id + '/' + what, token, {}); await load(); } catch (e) { onFail(e); } finally { setBusy(null); }
   }
+  // Every ticket of a printer that did not print, cleared at once.
+  async function letGo(p) {
+    setBusy(p.id);
+    try { await posFetch('POST', '/pos/printers/' + p.id + '/let-go', token, {}); await load(); } catch (e) { onFail(e); } finally { setBusy(null); }
+  }
+  // Why that printer's tickets did not print, as it said most often.
+  const whyNot = (id) => {
+    const n = {};
+    ((data && data.jobs) || []).forEach((j) => { if (j.printerId === id && j.status === 'failed' && j.error) n[j.error] = (n[j.error] || 0) + 1; });
+    return Object.keys(n).sort((x, y) => n[y] - n[x])[0] || '';
+  };
   const time = (iso) => new Date(iso).toLocaleTimeString(activeIntlLocale(), { hour: '2-digit', minute: '2-digit' });
   return (
     <div className="dialog-backdrop" onClick={onClose}>
@@ -42,6 +53,12 @@ export default function PrinterStatus({ token, onClose, onFail, onSettings }) {
                   {st.tone !== 'ok' && st.tone !== 'warn' && (
                     <p className="tpr-hint">{p.problem === 'offline' ? tr('Check it is switched on and its network cable is in. Its tickets wait and print as soon as it is back.')
                       : p.problem === 'paper' ? tr('Put in a new roll: what is waiting prints by itself.') : p.problem === 'cover' ? tr('Close the printer\'s cover: what is waiting prints by itself.') : tr('Switch it off and on again. What is waiting prints when it is back.')}</p>
+                  )}
+                  {p.failed > 0 && (
+                    <div className="tpr-failed">
+                      <p className="tpr-hint">{tr('{n} tickets did not print', { n: p.failed })}{whyNot(p.id) ? ' · ' + tr('The printer said: {why}', { why: whyNot(p.id) }) : ''}</p>
+                      <button type="button" className="btn btn-secondary tl-btn" disabled={busy === p.id} onClick={() => letGo(p)}>{tr('Let them all go')}</button>
+                    </div>
                   )}
                 </div>
               );
