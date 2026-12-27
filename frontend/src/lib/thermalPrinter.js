@@ -74,7 +74,8 @@ var PLAIN_TEXT = {
 };
 function textBytes(s) {
   var out = [];
-  var str = String(s == null ? '' : s).replace(/[​-‍⁠﻿]/g, '');
+  // (Emoji left out: no receipt printer has them, they print as a box with a code.)
+  var str = String(s == null ? '' : s).replace(/[​-‍⁠﻿]/g, '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0E}\u{FE0F}\u{1F1E6}-\u{1F1FF}]/gu, '');
   for (var i = 0; i < str.length; i++) {
     var ch = str.charAt(i), c = str.charCodeAt(i);
     if (PLAIN_TEXT[ch] !== undefined) { for (var k = 0; k < PLAIN_TEXT[ch].length; k++) out.push(PLAIN_TEXT[ch].charCodeAt(k)); continue; }
@@ -423,17 +424,17 @@ function wrapWords(text, width, indent) {
 // A dish on a receipt or bill in big letters (double size, as Square
 // prints it): "1 x Coke - Can 330ml", wrapped under its name, its price on
 // the right of the last line, or on a line of its own when it does not fit.
+// A dish on a receipt or bill: in bold, its name on the left and its price
+// on the right of the line, the name going on to the next lines if long.
 function bigDish(text, price, width) {
-  var half = Math.floor(width / 2);
-  var lines = wrapWords(text, half, '    ');
+  var lines = wrapWords(text, width, '    ');
   var last = lines[lines.length - 1];
-  if (textWidth(last) + 1 + textWidth(price) <= half) lines[lines.length - 1] = twoColumn(last, price, half);
-  else lines.push(twoColumn('', price, half));
-  var out = DOUBLE_ON.slice();
+  if (textWidth(last) + 2 + textWidth(price) <= width) lines[lines.length - 1] = twoColumn(last, price, width);
+  else lines.push(twoColumn('', price, width));
+  var out = BOLD_ON.slice();
   lines.forEach(function (l) { out = out.concat(line(l)); });
-  return out.concat(DOUBLE_OFF);
+  return out.concat(BOLD_OFF);
 }
-// A total in big bold letters: "TOTAL   GHS 75.00".
 function bigTotal(label, amount, width) {
   var half = Math.floor(width / 2);
   var text = textWidth(label) + 1 + textWidth(amount) <= half ? twoColumn(label, amount, half) : null;
