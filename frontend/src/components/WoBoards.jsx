@@ -12,13 +12,16 @@ import './WoBoards.css';
 // ?type=… in the address, so a link opens the right one; the old
 // addresses (/tasks, /maintenance, /marketing-wo) are sent on here.
 
-// The one "+ New WO": first what kind it is, then that kind's own form.
-// Factory and Marketing WOs are issued by those who plan work
-// (task.manage); anyone may ask Property for a job.
+// The one "+ New WO": first which entity it is for (there is no default:
+// it has to be picked), then that entity's own form. BPL's, Marketing's,
+// Bamboo Garden's and Star Bar's WOs are issued by those who plan work
+// (task.manage); anyone may ask Property Management for a job.
 const KINDS = [
-  { key: 'factory', to: '/work-orders?type=factory&new=1', label: msg('Factory'), hint: msg('Something to make or fix in the BPL workshop.'), icon: 'toolbox', manage: true },
-  { key: 'property', to: '/work-orders?type=property&new=1', label: msg('Property'), hint: msg('A job around our places: repairs, maintenance, IT.'), icon: 'gear', manage: false },
-  { key: 'marketing', to: '/work-orders?type=marketing&new=1', label: msg('Marketing'), hint: msg('Design, posts, campaigns and customer follow-up.'), icon: 'megaphone', manage: true }
+  { key: 'factory', to: '/work-orders?type=factory&new=1', label: msg('BPL'), hint: msg('Something to make or fix in the BPL factory workshop.'), icon: 'toolbox', manage: true },
+  { key: 'property', to: '/work-orders?type=property&new=1', label: msg('Property Management'), hint: msg('A job around our places: repairs, maintenance, IT.'), icon: 'gear', manage: false },
+  { key: 'marketing', to: '/work-orders?type=marketing&new=1', label: msg('Marketing'), hint: msg('Design, posts, campaigns and customer follow-up.'), icon: 'megaphone', manage: true },
+  { key: 'garden', to: '/work-orders?type=garden&new=1', label: msg('Bamboo Garden'), hint: msg('A job for the Bamboo Garden restaurant.'), icon: 'leaf', manage: true },
+  { key: 'starbar', to: '/work-orders?type=starbar&new=1', label: msg('Star Bar'), hint: msg('A job for the Star Bar restaurant.'), icon: 'utensils', manage: true }
 ];
 
 function NewWoDialog({ kinds, onPick, onClose }) {
@@ -33,7 +36,7 @@ function NewWoDialog({ kinds, onPick, onClose }) {
     <div className="dialog-backdrop" onClick={onClose}>
       <div className="dialog wob-new" role="dialog" aria-modal="true" aria-labelledby="wob-new-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="wob-new-title">{tr('New work order')}</h2>
-        <p className="wob-new-ask">{tr('What kind of work order is it?')}</p>
+        <p className="wob-new-ask">{tr('Which entity is the work order for?')}</p>
         <div className="wob-new-kinds">
           {kinds.map((k, i) => (
             <button key={k.key} ref={i === 0 ? first : null} type="button" className={'wob-kind is-' + k.key} onClick={() => onPick(k)}>

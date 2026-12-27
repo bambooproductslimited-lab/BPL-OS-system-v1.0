@@ -31,7 +31,9 @@ var INSTRUCTIONS =
   "These tools run with the signed-in employee's own permissions: they return only what that person may see, and tools " +
   'for things their role cannot do are not listed. Money is in Ghana cedis (GHS) unless a record says otherwise. ' +
   'Look things up before answering and never invent records. Before a tool that changes something, make sure the ' +
-  'person asked for that change; if a name matches several people or products, ask which one.';
+  'person asked for that change; if a name matches several people or products, ask which one. ' +
+  'Every work order belongs to one entity: BPL, Marketing, Property Management, Bamboo Garden or Star Bar. When creating ' +
+  'one, ask which entity it is for unless the person has made that clear.';
 
 function toolListing(t) {
   return {

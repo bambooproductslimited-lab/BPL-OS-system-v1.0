@@ -21,7 +21,8 @@ var { notify } = require('../utils/notify');
 // Only task.manage adds, changes, puts away or deletes one; the team and the
 // project manager may also mark it done.
 
-var BOARDS = ['bpl', 'marketing'];
+// The boards of tasks.service.js (woEntities.js); property's routines are maintenanceWorkOrders.service.js's.
+var BOARDS = ['bpl', 'marketing', 'garden', 'starbar'];
 var PRIORITIES = ['low', 'medium', 'high'];
 var LEAD_DAYS = 2;
 var OPEN = "t.status NOT IN ('completed', 'cancelled')";
@@ -32,7 +33,7 @@ function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00Z') - new
 function day(v) { if (!v) return null; return v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10); }
 function text(v, max) { return String(v == null ? '' : v).replace(/[ \t]+/g, ' ').trim().slice(0, max); }
 function isUuid(v) { return /^[0-9a-f-]{36}$/i.test(String(v || '')); }
-function boardOf(b) { return b === 'marketing' ? 'marketing' : 'bpl'; }
+function boardOf(b) { return BOARDS.indexOf(b) >= 0 ? b : 'bpl'; }
 function leadOf(every) { return every ? Math.max(0, Math.min(LEAD_DAYS, every - 1)) : LEAD_DAYS; }
 function needManage(ctx) { if (!ctx.can('task.manage')) fail('forbidden', 'Your role does not allow this action (task.manage).'); }
 function dayOr(v, label) {
@@ -156,7 +157,7 @@ async function save(ctx, id, body) {
     var rid;
     if (!was) {
       f.board = boardOf(body.board);
-      if (body.board && BOARDS.indexOf(body.board) < 0) fail('invalid', 'Board must be bpl or marketing.');
+      if (body.board && BOARDS.indexOf(body.board) < 0) fail('invalid', 'Board must be one of ' + BOARDS.join(', ') + '.');
       f.ref = await nextRef(client, f.board);
       f.created_by = ctx.employee.id;
       var keys = Object.keys(f);
@@ -226,7 +227,7 @@ async function makeTask(client, byCtx, r, today) {
   var vals = [r.name.slice(0, 200), [r.description, r.schedule_note ? 'When: ' + r.schedule_note : '', r.notes].filter(Boolean).join('\n\n').slice(0, 4000),
     r.priority || 'medium', today, due, r.for_company_id, r.for_company_id ? null : r.customer_id, r.project_manager_id, 'not_started', creator, r.board, r.id, !byCtx];
   var marks = vals.map(function (_, i) { return '$' + (i + 1); });
-  if (r.board === 'marketing') { cols.push('wo_no'); marks.push("nextval('tasks_mk_wo_no_seq')"); }
+  if (r.board !== 'bpl') { cols.push('wo_no'); marks.push("nextval('" + require('./woEntities').of(r.board).seq + "')"); }
   var t = (await client.query('INSERT INTO tasks (' + cols.join(', ') + ') VALUES (' + marks.join(', ') + ') RETURNING id, wo_no, board, title', vals)).rows[0];
   var team = (r.assignee_ids || []).length ? r.assignee_ids : [creator];
   for (var i = 0; i < team.length; i++) await client.query('INSERT INTO task_assignees (task_id, employee_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [t.id, team[i]]);
@@ -296,4 +297,4 @@ async function runDue(on) {
   return made;
 }
 
-module.exports = { list: list, save: save, done: done, order: order, archive: archive, remove: remove, markDone: markDone, runDue: runDue, LEAD_DAYS: LEAD_DAYS };
+module.exports = { list: list, save: save, done: done, order: order, archive: archive, remove: remove, markDone: markDone, runDue: runDue, LEAD_DAYS: LEAD_DAYS, BOARDS: BOARDS };

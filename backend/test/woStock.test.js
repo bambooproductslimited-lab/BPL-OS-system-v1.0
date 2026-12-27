@@ -56,9 +56,9 @@ test('who gets the texts is set on the stock sheet page, by whoever manages stoc
 });
 
 test('a work order for stock sheet items: picked on the form, checked', async function () {
-  await assert.rejects(tasks.create(boss, { title: 'Zqw bad qty', stockItems: [{ productId: bench, qty: 0 }] }), /how many/);
-  await assert.rejects(tasks.create(boss, { title: 'Zqw twice', stockItems: [{ productId: bench, qty: 1 }, { productId: bench, qty: 2 }] }), /chosen twice/);
-  var wo = await tasks.create(boss, { title: 'Zqw benches and a table', stockItems: [{ productId: bench, qty: 3 }, { productId: table, qty: 2 }] });
+  await assert.rejects(tasks.create(boss, { board: 'bpl', title: 'Zqw bad qty', stockItems: [{ productId: bench, qty: 0 }] }), /how many/);
+  await assert.rejects(tasks.create(boss, { board: 'bpl', title: 'Zqw twice', stockItems: [{ productId: bench, qty: 1 }, { productId: bench, qty: 2 }] }), /chosen twice/);
+  var wo = await tasks.create(boss, { board: 'bpl', title: 'Zqw benches and a table', stockItems: [{ productId: bench, qty: 3 }, { productId: table, qty: 2 }] });
   assert.deepEqual(wo.stockItems.map(function (x) { return [x.name, x.qty, x.addedOn]; }).sort(), [['Zqw Bamboo bench', 3, null], ['Zqw Coffee table', 2, null]]);
   var edited = await tasks.update(boss, wo.id, { stockItems: [{ productId: bench, qty: 4 }] });
   assert.deepEqual(edited.stockItems.map(function (x) { return [x.name, x.qty]; }), [['Zqw Bamboo bench', 4]]);
@@ -123,13 +123,13 @@ test('reopened: taken back off the day it went on, and the keeper told; complete
 
 test('nobody to text: the work order is completed all the same, and the screen is told', async function () {
   await woStock.setTexts(boss, { employeeIds: [] });
-  var wo = await tasks.create(boss, { title: 'Zqw one bench', stockItems: [{ productId: bench, qty: 1 }] });
+  var wo = await tasks.create(boss, { board: 'bpl', title: 'Zqw one bench', stockItems: [{ productId: bench, qty: 1 }] });
   sent.length = 0;
   var done = await tasks.setStatus(boss, wo.id, 'completed', { photos: [PHOTO] });
   assert.equal(done.stock.texted.nobody, true);
   assert.equal(sent.length, 0);
   assert.equal(await stockOf(bench), 14);
-  var plain = await tasks.create(boss, { title: 'Zqw a gate repair' });
+  var plain = await tasks.create(boss, { board: 'bpl', title: 'Zqw a gate repair' });
   var p = await tasks.setStatus(boss, plain.id, 'completed', { photos: [PHOTO] });
   assert.deepEqual([p.stock.added.length, p.stock.texted], [0, null], 'a work order for no stock items touches no stock');
 });

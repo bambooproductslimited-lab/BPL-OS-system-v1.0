@@ -32,7 +32,7 @@ test.after(async function () {
 });
 
 test('assignees come with photos and companies; completing records when and tells the creator', async function () {
-  var created = await tasks.create(boss, { title: 'Tbq check the kiln', assigneeIds: [workerId], dueDate: '2031-01-10', priority: 'high' });
+  var created = await tasks.create(boss, { board: 'bpl', title: 'Tbq check the kiln', assigneeIds: [workerId], dueDate: '2031-01-10', priority: 'high' });
   taskId = created.id;
   assert.equal(created.assignees[0].id, workerId);
   assert.equal(created.createdByName.split(' ')[0], 'Kelvin');

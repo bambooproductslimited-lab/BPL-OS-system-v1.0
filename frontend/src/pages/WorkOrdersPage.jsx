@@ -12,7 +12,7 @@ import SearchInput, { matchesQuery } from '../components/SearchInput';
 import { Glossary, Insights, Section, Status, fmtDate, jump } from '../components/DashKit';
 import { activeIntlLocale, tr } from '../lib/i18n.jsx';
 import { codeLabel } from '../lib/codeLabels.js';
-import { MK_CHANNELS, MK_KINDS, WO_OPEN, channelName, mkKindName, setWoBoard, weekSpan, weekTitle, woStatusLabel, woStatuses, woWeek } from '../lib/workOrders.js';
+import { MK_CHANNELS, MK_KINDS, WO_OPEN, WO_TYPES, channelName, entityName, mkKindName, setWoBoard, typeOfBoard, weekSpan, weekTitle, woStatusLabel, woStatuses, woWeek } from '../lib/workOrders.js';
 import {
   Confetti, DaysChip, ForBadge, ForWhom, Linked, Managers, MiniTimeline, PanelHead, Pipeline, ProcessSteps, Speed, StatusGlyph, StatusPill, StatusSelect, WeekTag, Weekly, WoBanner, WoCard, WoImport, WoManagerDialog, colHint, nextOf, downloadCsv,
   addDays, dueInfo, forName, isoDay, pmOf
@@ -545,14 +545,17 @@ function payload(form, options) {
 // "Yes, for the stock sheet" needs the items.
 function stockMissing(form) { return form.forStock && !form.stockItems.length ? tr('Choose the stock sheet items it makes, or answer No.') : null; }
 
-// board: 'bpl' (Work → BPL WO, /tasks) or 'marketing' (Work → Marketing WO,
-// /marketing-wo) — the same page over each board's own work orders.
-const BOARD_PATH = { bpl: '/work-orders?type=factory', marketing: '/work-orders?type=marketing' };
+// board: the entity's board — 'bpl' (BPL's factory), 'marketing',
+// 'garden' (Bamboo Garden) or 'starbar' (Star Bar) — the same page over
+// each board's own work orders (Property Management's is MaintenanceOrders.jsx).
+const BOARD_PATH = Object.fromEntries(WO_TYPES.filter((t) => t.board && t.board !== 'property').map((t) => [t.board, '/work-orders?type=' + t.key]));
 // The boards keep the kind on screen (?type=, the one Work orders page) in
 // the address when they tidy their own away.
 function keepType(params, rest) { const t = params.get('type'); return t ? { type: t, ...rest } : rest; }
 export function WorkshopOrders({ board = 'bpl' }) {
   const isMk = board === 'marketing';
+  // BPL's own board: the one with the workshop's Google Sheet to import.
+  const isBpl = board === 'bpl';
   // Everything drawn below names the steps of this board (Marketing has its own).
   setWoBoard(board);
   const STATUSES = woStatuses(board);
@@ -711,20 +714,32 @@ export function WorkshopOrders({ board = 'bpl' }) {
 
   function openNew(project) {
     const today = isoDay(new Date());
-    const bpl = (options.companies || []).find((c) => c.code === 'BPL');
-    const base = { ...EMPTY_FORM, issuedOn: today, dueDate: addDays(today, 3), forCompanyId: bpl ? bpl.id : '' };
+    // Who it is for, to begin with: the entity's own company (BPL, Bamboo Garden, Star Bar).
+    const code = (WO_TYPES.find((t) => t.board === board) || {}).company || 'BPL';
+    const own = (options.companies || []).find((c) => c.code === code);
+    const base = { ...EMPTY_FORM, issuedOn: today, dueDate: addDays(today, 3), forCompanyId: own ? own.id : '' };
     setForm(project ? fillFromProject(base, project, new Set(employees.map((e) => e.id))) : base);
     setFormError(null);
+    setLookAlikes(null);
     setNewOpen(true);
   }
-  async function createWo(e) {
-    e.preventDefault();
+  // Open WOs of this entity that look like the one being issued: shown
+  // before it is saved, so the same job is not issued twice. "It's a
+  // separate job" saves it all the same.
+  const [lookAlikes, setLookAlikes] = useState(null);
+  async function createWo(e, separate) {
+    if (e) e.preventDefault();
     const missing = stockMissing(form);
     if (missing) { setFormError(missing); return; }
     setSaving(true);
     setFormError(null);
     try {
-      const created = await api.post('/tasks', { ...payload(form, options), status: form.status, board });
+      if (!separate) {
+        const like = await api.get('/tasks/similar?board=' + board + '&title=' + encodeURIComponent(form.title || ''));
+        if (like.items.length) { setLookAlikes(like.items); return; }
+      }
+      const created = await api.post('/tasks', { ...payload(form, options), status: form.status, board, allowDuplicate: !!separate });
+      setLookAlikes(null);
       setNewOpen(false);
       if (fromAll.current) { fromAll.current = false; navigate('/work-orders?made=' + encodeURIComponent(created.number)); return; }
       setToast(projectNote(created.projectChanges) || tr('{no} issued.', { no: created.number }));
@@ -1032,7 +1047,9 @@ export function WorkshopOrders({ board = 'bpl' }) {
 
       <WoBanner
         eyebrow={new Date().toLocaleDateString(activeIntlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-        title={isMk ? (scope === 'mine' ? tr('My marketing work orders') : tr('Marketing work orders')) : scope === 'mine' ? tr('My work orders') : tr('Work orders')}
+        title={isMk ? (scope === 'mine' ? tr('My marketing work orders') : tr('Marketing work orders'))
+          : !isBpl ? (scope === 'mine' ? tr('My {entity} work orders', { entity: entityName(board) }) : tr('{entity} work orders', { entity: entityName(board) }))
+          : scope === 'mine' ? tr('My work orders') : tr('Work orders')}
         sub={scope === 'mine'
           ? tr('The work orders you are on or manage: what is late, what is due soon and what is done. Move a WO along as the work goes, and comment to keep everyone up to date.')
           : currentCompany
@@ -1044,7 +1061,7 @@ export function WorkshopOrders({ board = 'bpl' }) {
             <button type="button" role="radio" aria-checked={scope === 'all'} className={scope === 'all' ? 'is-on' : ''} onClick={() => pickScope('all')}>{tr('Everything I can see')}</button>
           </div>
           {canManage && <button type="button" className="btn btn-secondary" onClick={() => { setNewRoutine((n) => n + 1); jump('wo-routines'); }}>{tr('+ New routine')}</button>}
-          {canManage && !isMk && <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button>}
+          {canManage && isBpl && <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button>}
           <button type="button" className="btn btn-secondary wo-present-btn" onClick={() => setPresenting(true)} title={tr('This week’s completed and pending work orders as slides, for the Saturday meeting')}>
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
             {tr('Saturday review')}
@@ -1158,7 +1175,7 @@ export function WorkshopOrders({ board = 'bpl' }) {
           <div className="dk-empty wo-empty">
             <p>{scoped.length ? tr('No work orders match. Try another search or filter.') : scope === 'mine' ? tr('Nothing on your plate. Work orders you are on or manage will show here.') : tr('No work orders yet.')}</p>
             {(search || chip !== 'active' || filtered) && scoped.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => { setSearch(''); setChip('active'); setForFilter(''); setPmFilter(''); setWeekFilter(''); setProjectFilter(''); }}>{tr('Clear filters')}</button>}
-            {canManage && !isMk && !tasks.length && <div className="wo-empty-actions"><button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button></div>}
+            {canManage && isBpl && !tasks.length && <div className="wo-empty-actions"><button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>{tr('Import from the sheet')}</button></div>}
           </div>
         ) : view === 'days' ? (
           <WorkOrdersDays rows={visible} today={today} order={order} group={dayGroup} onGroup={pickGroup} limit={shownRows} step={PAGE * 2} onMore={() => setShownRows(shownRows + PAGE * 2)}
@@ -1329,15 +1346,26 @@ export function WorkshopOrders({ board = 'bpl' }) {
         <div className="dialog-backdrop" onClick={closeNew}>
           <form className="dialog wo-dialog" onClick={(e) => e.stopPropagation()} onSubmit={createWo}>
             <h2>{tr('New work order')}</h2>
+            <p className="wo-entity-line">{tr('For')}: <b className={'wo-entity is-' + typeOfBoard(board)}>{entityName(board)}</b></p>
             <p className="dk-muted wo-small">{isMk ? tr('Only what needs doing is needed; fill in what you know, and the rest can be added later.') : tr('The same questions as the WO form. Only the description is needed; fill in what you know, and the rest can be added later.')}</p>
             {isMk
               ? <MkWoForm form={form} setForm={setForm} projects={projects} employees={employees} options={options} />
               : <WoForm form={form} setForm={setForm} projects={projects} employees={employees} options={options} />}
             <p className="dk-muted wo-small">{tr('Everyone you add, and the project manager, gets a notification. The WO gets the next number.')}</p>
             {formError && <div className="error-banner">{formError}</div>}
+            {lookAlikes && (
+              <div className="wo-alike" role="alert">
+                <b>{lookAlikes.length === 1 ? tr('This looks like a work order already open on {entity}’s board:', { entity: entityName(board) }) : tr('These work orders already open on {entity}’s board look the same:', { entity: entityName(board) })}</b>
+                <ul>{lookAlikes.map((x) => <li key={x.id}><button type="button" className="wo-alike-no" onClick={() => { setNewOpen(false); openDetail({ id: x.id }); }}>{x.number}</button> {x.title} · {woStatusLabel(x.status)}</li>)}</ul>
+                <div className="wo-alike-actions">
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLookAlikes(null)}>{tr('Change it')}</button>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => createWo(null, true)}>{tr('It’s a separate job: issue it')}</button>
+                </div>
+              </div>
+            )}
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={closeNew}>{tr('Cancel')}</button>
-              <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? tr('Saving…') : tr('Issue work order')}</button>
+              <button type="submit" className="btn btn-primary" disabled={saving || !!lookAlikes}>{saving ? tr('Saving…') : tr('Issue work order')}</button>
             </div>
           </form>
         </div>
@@ -1356,7 +1384,7 @@ export function WorkshopOrders({ board = 'bpl' }) {
         <WorkOrdersPresent wos={scoped} scopeName={scope === 'mine' ? tr('My work orders') : currentCompany ? currentCompany.name : tr('All companies')}
           onClose={() => setPresenting(false)} onOpen={openDetail} paused={!!detail || !!opening || !!deleteTarget} />
       )}
-      {importOpen && !isMk && <WoImport employees={employees} onClose={() => setImportOpen(false)} onDone={imported} />}
+      {importOpen && isBpl && <WoImport employees={employees} onClose={() => setImportOpen(false)} onDone={imported} />}
 
       {opening && !detail && (
         <div className="dialog-backdrop" onClick={closeOpening}>

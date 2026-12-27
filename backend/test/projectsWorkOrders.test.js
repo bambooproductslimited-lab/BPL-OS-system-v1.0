@@ -54,9 +54,9 @@ test('a project says who it is for: our company, a customer on file, or a name',
 
 test('work orders go into a project several at once, and its figures say how they went', async function () {
   var proj = projIds[1];
-  var w1 = await tasks.create(boss, { title: 'Zqpw cut the poles', issuedOn: '2031-01-05', dueDate: '2031-01-07', workers: 2, workDays: 1.5 });
-  var w2 = await tasks.create(boss, { title: 'Zqpw build the frame', issuedOn: '2031-01-05', dueDate: '2031-01-06' });
-  var w3 = await tasks.create(boss, { title: 'Zqpw varnish', issuedOn: '2031-01-08', dueDate: '2031-01-10' });
+  var w1 = await tasks.create(boss, { board: 'bpl', title: 'Zqpw cut the poles', issuedOn: '2031-01-05', dueDate: '2031-01-07', workers: 2, workDays: 1.5 });
+  var w2 = await tasks.create(boss, { board: 'bpl', title: 'Zqpw build the frame', issuedOn: '2031-01-05', dueDate: '2031-01-06' });
+  var w3 = await tasks.create(boss, { board: 'bpl', title: 'Zqpw varnish', issuedOn: '2031-01-08', dueDate: '2031-01-10' });
   woIds.push(w1.id, w2.id, w3.id);
   await pool.query('UPDATE tasks SET workers = 2, work_days = 1.5 WHERE id = $1', [w1.id]);
   await pool.query('UPDATE tasks SET workers = 3, work_days = 2 WHERE id = $1', [w2.id]);
