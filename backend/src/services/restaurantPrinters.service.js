@@ -261,7 +261,9 @@ async function sendKitchen(db, companyId, ticketIds, o) {
     }
   }
   // The summary: one per round, with every ticket of it.
-  var stubs = printers.filter(function (pr) { return pr.stubs; });
+  // (Not on a printer that has just printed this round's kitchen ticket: it has it all already.)
+  var gotTicket = new Set(printers.filter(function (pr) { return items.some(function (it) { return (pr.station_ids || []).indexOf(it.station_id) >= 0; }); }).map(function (pr) { return pr.id; }));
+  var stubs = printers.filter(function (pr) { return pr.stubs && !gotTicket.has(pr.id); });
   if (stubs.length) {
     var first = tickets[0];
     var groups = [];
@@ -314,6 +316,13 @@ function macOf(v) {
 function statusText(code) {
   try { return decodeURIComponent(String(code || '')).trim().slice(0, 80); } catch (e) { return String(code || '').slice(0, 80); }
 }
+// A ticket taken to print, unless it was taken already (and not so long
+// ago that it is sent again): true if this one has it.
+async function claim(db, jobId) {
+  return (await db.query(
+    "UPDATE restaurant_print_jobs SET status = 'printing', sent_at = now(), attempts = attempts + 1 WHERE id = $1 " +
+    "AND (status = 'queued' OR (status = 'printing' AND sent_at < now() - make_interval(secs => $2))) RETURNING id", [jobId, RESEND_SECONDS])).rowCount > 0;
+}
 async function nextJob(db, printerId) {
   return (await db.query(
     "SELECT * FROM restaurant_print_jobs WHERE printer_id = $1 AND (status = 'queued' OR (status = 'printing' AND sent_at < now() - make_interval(secs => $2))) ORDER BY created_at LIMIT 1",
@@ -346,7 +355,10 @@ async function fetchJob(token, q) {
     ? (await pool.query("SELECT * FROM restaurant_print_jobs WHERE id = $1 AND printer_id = $2 AND status IN ('queued', 'printing')", [q.token, pr.id])).rows[0]
     : await nextJob(pool, pr.id);
   if (!job) return null;
-  await pool.query("UPDATE restaurant_print_jobs SET status = 'printing', sent_at = now(), attempts = attempts + 1 WHERE id = $1", [job.id]);
+  // Handed out once: a printer asking again for a ticket it was just given
+  // (its first ask slow to answer) gets nothing, or the ticket prints twice.
+  // One that did not print says so (finishJob) and is given it again.
+  if (!(await claim(pool, job.id))) return null;
   var pages = await ticketImage.renderDoc(job.doc, { paperMm: pr.paper_mm });
   var headers = { 'Content-Type': 'image/png', 'X-Star-Cut': 'partial; feed=true', 'Cache-Control': 'no-store' };
   if (job.kick) headers['X-Star-CashDrawer'] = 'start';
@@ -653,6 +665,6 @@ async function manage(token, p, ip, origin) {
 
 module.exports = {
   poll: poll, fetchJob: fetchJob, finishJob: finishJob, sendKitchen: sendKitchen, sendVoids: sendVoids, summary: summary, sentByOthers: sentByOthers,
-  tillStatus: tillStatus, tillPrint: tillPrint, printAgain: printAgain, cancelJob: cancelJob, letGoFailed: letGoFailed, queued: queued, manage: manage, linkOf: linkOf, linkCompany: linkCompany,
+  tillStatus: tillStatus, tillPrint: tillPrint, printAgain: printAgain, cancelJob: cancelJob, letGoFailed: letGoFailed, queued: queued, claim: claim, manage: manage, linkOf: linkOf, linkCompany: linkCompany,
   kitchenDoc: kitchenDoc, stubDoc: stubDoc, voidDoc: voidDoc, cleanDoc: cleanDoc
 };

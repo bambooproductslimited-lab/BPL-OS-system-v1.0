@@ -129,7 +129,10 @@ async function jobsFor(hub) {
       "SELECT * FROM restaurant_print_jobs WHERE printer_id = $1 AND ((status = 'queued' AND (attempts = 0 OR sent_at IS NULL OR sent_at < now() - make_interval(secs => 10 * attempts))) " +
       "OR (status = 'printing' AND sent_at < now() - interval '60 seconds')) ORDER BY created_at LIMIT 1", [pr.id])).rows[0];
     if (!job) continue;
-    await pool.query("UPDATE restaurant_print_jobs SET status = 'printing', sent_at = now(), attempts = attempts + 1 WHERE id = $1", [job.id]);
+    // Taken by this call only (two calls at once never both send it).
+    var took = await pool.query(
+      "UPDATE restaurant_print_jobs SET status = 'printing', sent_at = now(), attempts = attempts + 1 WHERE id = $1 AND status = $2 AND attempts = $3 RETURNING id", [job.id, job.status, job.attempts]);
+    if (!took.rowCount) continue;
     out.push({
       id: job.id, mac: pr.mac, ip: pr.last_ip, port: pr.port || 9100, language: printerBytes.languageOf(pr), title: job.title,
       data: (await printerBytes.bytesFor(pr, job.doc, { kick: job.kick })).toString('base64')

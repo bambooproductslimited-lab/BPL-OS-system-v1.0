@@ -193,6 +193,30 @@ test('with nobody at a till: a table\'s QR order sent straight on prints in its 
   await access.saveSettings(tok.kojo, { settings: { qrOrders: { on: true, straightToKitchen: false } } }, IP);
 });
 
+test('a kitchen ticket prints once: a printer asking twice for it gets it once; a summary is not printed where the ticket was', async function () {
+  await printAll(MAC.grill); await printAll(MAC.bar); await printAll(MAC.counter);
+  var tab = await pos.saveTab(tok.yaw, { tableId: t2, waiterId: people.yaw, fulfillment: 'dine_in', items: [{ menuItemId: stew, qty: 1 }] });
+  var p = await poll(MAC.grill);
+  assert.equal(p.jobReady, true);
+  var first = await take(MAC.grill, p.jobToken);
+  assert.equal(first.status, 200);
+  var again = await take(MAC.grill, p.jobToken);
+  assert.equal(again.status, 204, 'asked again at once: not handed out a second time');
+  await done(MAC.grill, p.jobToken);
+  assert.equal((await poll(MAC.grill)).jobReady, false);
+  // The grill printer also prints summaries: it has the whole ticket already.
+  var grillPr = (await pool.query('SELECT id FROM restaurant_printers WHERE mac = $1', [MAC.grill])).rows[0].id;
+  await pool.query('UPDATE restaurant_printers SET stubs = true WHERE id = $1', [grillPr]);
+  try {
+    await pos.saveTab(tok.yaw, { id: tab.id, tableId: t2, waiterId: people.yaw, fulfillment: 'dine_in', items: [{ menuItemId: stew, qty: 2 }] });
+    var g = await printAll(MAC.grill);
+    assert.deepEqual(g.map(function (d) { return d.kind; }), ['kitchen']);
+  } finally { await pool.query('UPDATE restaurant_printers SET stubs = false WHERE id = $1', [grillPr]); }
+  await printAll(MAC.counter);
+  await pos.removeTab(tok.kojo, tab.id).catch(function () {});
+  await printAll(MAC.grill);
+});
+
 test('a printer out of paper or off keeps its tickets, the tills say so, and they print when it is back or again', async function () {
   // Out of paper: told, nothing handed to it.
   var tab = await pos.saveTab(tok.yaw, { tableId: t2, waiterId: people.yaw, fulfillment: 'dine_in', items: [{ menuItemId: stew, qty: 1 }] });
