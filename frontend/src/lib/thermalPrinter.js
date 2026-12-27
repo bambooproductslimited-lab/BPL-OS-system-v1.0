@@ -487,7 +487,10 @@ export function buildBillBytes(tab, companyName, opts) {
     out = out.concat(h === 0 ? [].concat(BOLD_ON, line(row), BOLD_OFF) : line(row));
   }
   out = out.concat(line(rule));
-  out = out.concat(line('Ticket: ' + (tab.tableName || tab.label || tab.name || '')));
+  // The bill and its table, big in the middle.
+  out = out.concat(ALIGN_CENTER, BOLD_ON, DOUBLE_ON);
+  wrapWords('BILL - ' + (tab.tableName || tab.label || tab.name || ''), Math.floor(width / 2)).forEach(function (l) { out = out.concat(line(l)); });
+  out = out.concat(DOUBLE_OFF, BOLD_OFF, ALIGN_LEFT);
   if (tab.waiterName) out = out.concat(line('Served by: ' + tab.waiterName));
   out = out.concat(line(rule), ALIGN_CENTER, BOLD_ON, line(BILL_KIND[tab.fulfillment] || 'FOR HERE'), BOLD_OFF, ALIGN_LEFT, line(rule));
   if (tab.fulfillment === 'delivery') out = out.concat(deliveryBlock(tab, width), ALIGN_LEFT);
