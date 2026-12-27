@@ -579,7 +579,17 @@ async function priceLines(client, companyId, items, allowCustom) {
   if (!Array.isArray(items) || !items.length) fail('invalid', 'Add at least one item.');
   var lines = [];
   var subtotal = 0;
-  var groups = await check.groupsFor(client, Array.from(new Set(items.map(function (it) { return it && it.menuItemId; }).filter(function (id) { return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id); }))));
+  var ids = Array.from(new Set(items.map(function (it) { return it && it.menuItemId; }).filter(function (id) { return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id); })));
+  var groups = await check.groupsFor(client, ids);
+  // Every dish and its sizes in one go, not one trip to the database a dish:
+  // a big order on a database across the network took the till past its wait.
+  var menuById = new Map(), varsOf = new Map();
+  if (ids.length) {
+    (await client.query('SELECT * FROM restaurant_menu_items WHERE id = ANY($1::uuid[]) AND company_id = $2 AND active = true', [ids, companyId])).rows
+      .forEach(function (r) { menuById.set(r.id, r); });
+    (await client.query('SELECT id, menu_item_id, name, price FROM restaurant_menu_item_variations WHERE menu_item_id = ANY($1::uuid[])', [Array.from(menuById.keys())])).rows
+      .forEach(function (v) { if (!varsOf.has(v.menu_item_id)) varsOf.set(v.menu_item_id, []); varsOf.get(v.menu_item_id).push({ id: v.id, name: v.name, price: v.price }); });
+  }
   for (var i = 0; i < items.length; i++) {
     var qty = Math.max(0.01, Number(items[i].qty) || 0);
     var note = cleanText(items[i].note, 140);
@@ -599,13 +609,9 @@ async function priceLines(client, companyId, items, allowCustom) {
       lines.push(cline);
       continue;
     }
-    var menuRes = await client.query(
-      'SELECT * FROM restaurant_menu_items WHERE id = $1 AND company_id = $2 AND active = true',
-      [items[i].menuItemId, companyId]
-    );
-    var m = menuRes.rows[0];
+    var m = menuById.get(items[i].menuItemId);
     if (!m) fail('invalid', 'One of the items in this order is no longer available.');
-    var variationRes = await client.query('SELECT id, name, price FROM restaurant_menu_item_variations WHERE menu_item_id = $1', [m.id]);
+    var variationRes = { rows: varsOf.get(m.id) || [] };
     var name = m.name;
     var unitPrice = Number(m.price);
     var variationId = null;
@@ -958,11 +964,18 @@ async function tabRows(companyId, where, args) {
     var r = res.rows[i];
     var priced = [];
     var gone = 0;
-    for (var j = 0; j < r.items.length; j++) {
-      var it = r.items[j];
-      try {
-        priced.push(Object.assign({ variationId: it.variationId || null }, (await priceLines(pool, companyId, [it], true)).lines[0]));
-      } catch (e) { gone += 1; }
+    // All its dishes priced in one go; only when one is off the menu now,
+    // one by one, to keep the rest (counted as gone).
+    try {
+      priced = (await priceLines(pool, companyId, r.items, true)).lines.map(function (l, j) { return Object.assign({ variationId: r.items[j].variationId || null }, l); });
+    } catch (e0) {
+      priced = [];
+      for (var j = 0; j < r.items.length; j++) {
+        var it = r.items[j];
+        try {
+          priced.push(Object.assign({ variationId: it.variationId || null }, (await priceLines(pool, companyId, [it], true)).lines[0]));
+        } catch (e) { gone += 1; }
+      }
     }
     // Its discounts and service charge as they were given when it was saved.
     var bill;

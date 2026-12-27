@@ -201,11 +201,15 @@ async function fire(client, companyId, o) {
       [companyId, number, o.tabId || null, o.orderId || null, String(o.label || '').slice(0, 80), o.tableName || null, o.waiterName || null, o.guestName || null,
         String(o.note == null ? '' : o.note).trim().slice(0, 300), o.sentBy || null, o.fulfillment || '', String(o.customerPhone || '').slice(0, 40), String(o.deliveryAddress || '').slice(0, 300),
         grp.held ? 'held' : 'cooking', grp.course, grp.held ? null : new Date(), allergy ? String(allergy.note || '').slice(0, 200) : '', allergy ? allergy.list || [] : [], o.guests || null])).rows[0];
-    for (var j = 0; j < grp.items.length; j++) {
-      var r = grp.items[j];
-      await client.query(
-        'INSERT INTO restaurant_kitchen_items (ticket_id, station_id, menu_item_id, variation_id, name, category, qty, note, mods, seat, course, allergens) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
-        [ticket.id, r.station.id, r.line.menuItemId || null, r.line.variationId || null, r.line.name, r.category, r.qty, String(r.line.note || '').slice(0, 140), modsKey(r.line), r.line.seat || null, r.course, r.allergens]);
+    // The ticket's dishes in one write, not one trip to the database a dish.
+    if (grp.items.length) {
+      var vals = [], args = [];
+      grp.items.forEach(function (r) {
+        var at = args.length;
+        vals.push('(' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (x) { return '$' + (at + x); }).join(',') + ')');
+        args.push(ticket.id, r.station.id, r.line.menuItemId || null, r.line.variationId || null, r.line.name, r.category, r.qty, String(r.line.note || '').slice(0, 140), modsKey(r.line), r.line.seat || null, r.course, r.allergens);
+      });
+      await client.query('INSERT INTO restaurant_kitchen_items (ticket_id, station_id, menu_item_id, variation_id, name, category, qty, note, mods, seat, course, allergens) VALUES ' + vals.join(','), args);
     }
     if (offlineAt) {
       await client.query("UPDATE restaurant_kitchen_items SET status = 'done', done_at = now() WHERE ticket_id = $1", [ticket.id]);

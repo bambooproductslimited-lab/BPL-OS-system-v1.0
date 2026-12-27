@@ -132,6 +132,10 @@ function useCountUp(target, durationMs) {
 // 401 (expired or the server restarted, which drops nothing server-side
 // since the token is self-contained, but is still worth handling).
 var SESSION_KEY = 'bamboo.pos.session';
+// How long saving a ticket or a sale waits for the server before keeping it
+// on this till: longer than other calls, as a big order is more work (sent
+// again with the same reference it never makes a second one).
+var SAVE_WAIT_MS = 25000;
 // Kitchen tickets just handed to PassPRNT, to print again if they could not
 // (on the device: PassPRNT may bring the till back in a new tab).
 var KITCHEN_SENT_KEY = 'bamboo.kitchen.sent';
@@ -1580,7 +1584,7 @@ export default function RestaurantPosPage() {
     if (byDish && (offline || isLocal(body.tabId))) { setCheckoutError(tr('No internet: pay by dish needs the server. Take the whole bill, or wait for the internet.')); setCheckingOut(false); return; }
     if (offline || (body.tabId && isLocal(body.tabId))) { keepSale(body, payments); setCheckingOut(false); return; }
     try {
-      const order = await fetchOrGiveUp('POST', '/pos/orders', session.token, resolveIds(body));
+      const order = await fetchOrGiveUp('POST', '/pos/orders', session.token, resolveIds(body), SAVE_WAIT_MS);
       // The order response only carries ids (see restaurantPos.service.js's
       // rowToOrder) — names come from what's already selected here, so the
       // receipt can show them without a second round trip.
@@ -1706,7 +1710,7 @@ export default function RestaurantPosPage() {
       }, who, { tableId: fulfillment === 'dine_in' && tbl && tbl.id ? tbl.id : undefined });
       if (offline || (body.id && isLocal(body.id))) { keepTab(body, tbl); return; }
       let saved;
-      try { saved = await fetchOrGiveUp('POST', '/pos/tabs', session.token, resolveIds(body)); }
+      try { saved = await fetchOrGiveUp('POST', '/pos/tabs', session.token, resolveIds(body), SAVE_WAIT_MS); }
       catch (e) { if (isNetworkError(e)) { goneOffline(); keepTab(body, tbl); return; } throw e; }
       setToast(saved.kitchenTicket
         ? ((saved.kitchenTicket.held || []).length

@@ -360,3 +360,27 @@ test('the shift\'s figures: only the signed-in person\'s own code shows them', a
   await assert.rejects(access.checkOwnPin(tok.ama, PINS.kojo, '10.9.7.9'), function (e) { return e.code === 'invalid' || /not your code/.test(e.message); });
   await assert.rejects(access.checkOwnPin(tok.ama, '0000', '10.9.7.9'), /not your code/);
 });
+
+test('a big order costs the database no more trips than a small one; a dish gone off the menu leaves the rest of the ticket', async function () {
+  var many = [];
+  for (var i = 0; i < 12; i++) many.push((await pool.query("INSERT INTO restaurant_menu_items (company_id, name, category, price, active) VALUES ($1, $2, 'Zqx Mains', $3, true) RETURNING id", [company.id, 'Zqx big ' + i, 90 + i])).rows[0].id);
+  var pg = require('pg');
+  var n = 0, real = pg.Client.prototype.query;
+  var seen = {}; pg.Client.prototype.query = function (q) { n++; var key = String(q && q.text || q).slice(0, 90); seen[key] = (seen[key] || 0) + 1; return real.apply(this, arguments); };
+  var trips = [];
+  try {
+    for (var k of [1, 12]) {
+      n = 0;
+      var t = await pos.saveTab(tok.yaw, { tableText: 'Zqx big ' + k, waiterId: people.yaw, fulfillment: 'dine_in', items: many.slice(0, k).map(function (id) { return { menuItemId: id, qty: 2 }; }) });
+      trips.push(n);
+      if (k === 12) { assert.ok(t.total > 1000, 'over GHS 1,000'); var big = t; }
+    }
+  } finally { pg.Client.prototype.query = real; }
+  if (process.env.SHOW_TRIPS) Object.keys(seen).filter(function (q) { return seen[q] > 2; }).forEach(function (q) { console.log('TRIP', seen[q], q); });
+  assert.equal(trips[1], trips[0], 'twelve dishes, as many trips as one: ' + trips.join(' / '));
+  await pool.query('UPDATE restaurant_menu_items SET active = false WHERE id = $1', [many[3]]);
+  var listed = (await pos.listTabs(tok.yaw)).find(function (x) { return x.id === big.id; });
+  assert.equal(listed.unavailable, 1);
+  assert.equal(listed.lines.length, 11);
+  await pos.removeTab(tok.boss || tok.yaw, big.id).catch(function () {});
+});
