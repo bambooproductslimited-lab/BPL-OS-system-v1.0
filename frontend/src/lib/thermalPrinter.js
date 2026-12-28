@@ -334,66 +334,38 @@ export function printerEscPos(byteArray) {
 export function buildReceiptBytes(order, companyName, cashierName, opts) {
   opts = opts || {};
   var width = opts.lineWidth || LINE_WIDTH_58MM;
-  var out = [];
-  out = out.concat(start(opts));
-  out = out.concat(ALIGN_CENTER, BOLD_ON, DOUBLE_ON);
-  out = out.concat(line(companyName || ''));
-  out = out.concat(DOUBLE_OFF, BOLD_OFF);
-  if (opts.extra) out = out.concat(line(opts.extra));
-  out = out.concat(line('Order ' + order.orderNo + (order.fulfillment ? ' - ' + FULFILLMENT_EN[order.fulfillment] : '')));
-  out = out.concat(line(new Date(order.createdAt).toLocaleString()));
+  var col = function (l, r) { return line(twoColumn(l, r, width)); };
+  var out = [].concat(start(opts), sqHead(companyName, opts.extra, new Date(order.createdAt || Date.now()), width));
+  out = out.concat(sqTitle('RECEIPT - ' + (order.tableName || ('#' + order.orderNo)), width));
+  if (order.tableName) out = out.concat(line('Order #' + order.orderNo));
   // Served by the waiter who looked after the table; the cashier who took
   // the money under it. Without a waiter, the cashier served.
-  out = out.concat(line('Served by ' + (order.waiterName || cashierName || '') + (order.tableName ? ' at ' + order.tableName : '')));
+  out = out.concat(line('Served by: ' + (order.waiterName || cashierName || '')));
   if (order.waiterName && cashierName) out = out.concat(line('Cashier: ' + cashierName));
-  if (order.fulfillment === 'delivery') out = out.concat(deliveryBlock(order, width));
-  else if (order.guestName || order.customerName) out = out.concat(line('Customer: ' + (order.guestName || order.customerName)));
-  out = out.concat(ALIGN_LEFT);
-  out = out.concat(line(new Array(width + 1).join('-')));
-  (order.items || []).forEach(function (it) {
-    out = out.concat(bigDish(it.qty + ' x ' + it.name, money2(it.lineTotal), width));
-    if (it.modifiers && it.modifiers.length) out = out.concat(line('    + ' + modsEn(it.modifiers)));
-    if (it.note) out = out.concat(line('    * ' + it.note));
-    if (it.compReason) out = out.concat(line('    On the house: ' + it.compReason));
-    else if (it.discount > 0 && it.discountName) out = out.concat(line('    ' + it.discountName + ' -' + Number(it.discount).toFixed(2)));
-  });
-  out = out.concat(line(new Array(width + 1).join('-')));
-  // The dishes, their discounts, the service charge and taxes added on top.
-  if (order.discountTotal > 0 || order.serviceCharge > 0 || (order.taxes || []).some(function (t) { return !t.included; })) {
-    out = out.concat(line(twoColumn('Dishes', money2(order.itemsGross != null ? order.itemsGross : order.subtotal), width)));
-    if (order.discountTotal > 0) out = out.concat(line(twoColumn('Discounts', '-' + money2(order.discountTotal), width)));
-    if (order.serviceCharge > 0) out = out.concat(line(twoColumn((order.serviceName || 'Service charge') + (order.serviceRate ? ' ' + order.serviceRate + '%' : ''), money2(order.serviceCharge), width)));
-    (order.taxes || []).filter(function (t) { return !t.included; }).forEach(function (t) { out = out.concat(line(twoColumn(t.name + ' ' + t.rate + '%', money2(t.amount), width))); });
-  }
-  out = out.concat(bigTotal('TOTAL', money2(order.total), width));
-  (order.taxes || []).filter(function (t) { return t.included; }).forEach(function (t) { out = out.concat(line(twoColumn('incl. ' + t.name + ' ' + t.rate + '%', money2(t.amount), width))); });
-  (order.refunds || []).forEach(function (r) {
-    out = out.concat(line(twoColumn('Refunded ' + new Date(r.createdAt).toLocaleDateString(), '-' + money2(r.amount), width)));
-  });
-  if (order.refunds && order.refunds.length) out = out.concat(line(twoColumn('After refunds', money2(order.total - order.refunded), width)));
-  if (order.paymentMethod === 'vip') out = out.concat(line('Paid from VIP balance' + (order.guestName ? ': ' + order.guestName : '')));
-  else if (order.paymentMethod === 'iou') out = out.concat(line(order.iouPaidAt ? 'IOU, paid ' + new Date(order.iouPaidAt).toLocaleDateString() : 'IOU: owed by ' + (order.guestName || 'the guest')));
-  var paidListed = false;
-  if (order.paymentMethod === 'vip' || order.paymentMethod === 'iou') { /* said above */ }
-  else if (order.payments && order.payments.length && (order.payments.length > 1 || order.payments[0].currency !== 'GHS' || order.payments[0].tendered != null)) {
-    // Each way it was paid; foreign money with its rate; change in cedis.
-    paidListed = true;
+  if (order.fulfillment !== 'delivery' && (order.guestName || order.customerName)) out = out.concat(line('Customer: ' + (order.guestName || order.customerName)));
+  out = out.concat(order.fulfillment === 'delivery' ? [].concat(deliveryBlock(order, width), ALIGN_LEFT) : sqKind(order.fulfillment, width));
+  out = out.concat(sqDishes(order.items, width), ruleLine(width), sqTotal(order, order.total, width));
+  (order.refunds || []).forEach(function (r) { out = out.concat(col('Refunded ' + new Date(r.createdAt).toLocaleDateString('en-GB'), cediAmt(-r.amount))); });
+  if (order.refunds && order.refunds.length) out = out.concat(BOLD_ON, col('After refunds', cediAmt(order.total - order.refunded)), BOLD_OFF);
+  // How it was paid, in the same two columns.
+  out = out.concat(ruleLine(width));
+  if (order.paymentMethod === 'vip') out = out.concat(col('Paid from VIP balance', cediAmt(order.total)));
+  else if (order.paymentMethod === 'iou') out = out.concat(line(order.iouPaidAt ? 'IOU, paid ' + new Date(order.iouPaidAt).toLocaleDateString('en-GB') : 'IOU: owed by ' + (order.guestName || 'the guest')));
+  else if (order.payments && order.payments.length) {
     order.payments.forEach(function (p) {
-      out = out.concat(line(twoColumn((p.method === 'other' && p.label) || METHOD_EN[p.method] || p.method, money2(p.amount), width)));
-      if (p.currency !== 'GHS') out = out.concat(line('  ' + (p.currency === 'CNY' ? 'RMB' : p.currency) + ' ' + Number(p.foreignAmount).toFixed(2) + ' @ ' + p.rate));
-      if (p.tendered != null) out = out.concat(line('  Received ' + (p.currency === 'GHS' ? 'GHS' : p.currency === 'CNY' ? 'RMB' : p.currency) + ' ' + Number(p.tendered).toFixed(2)));
+      out = out.concat(col((p.method === 'other' && p.label) || METHOD_EN[p.method] || p.method, cediAmt(p.amount)));
+      var cur = p.currency === 'CNY' ? 'RMB' : p.currency;
+      if (p.currency && p.currency !== 'GHS') out = out.concat(line('  ' + cur + ' ' + Number(p.foreignAmount).toFixed(2) + ' @ ' + p.rate));
+      if (p.tendered != null) out = out.concat(col('  Received', p.currency === 'GHS' || !p.currency ? cediAmt(p.tendered) : cur + ' ' + Number(p.tendered).toFixed(2)));
     });
-    if (order.change > 0) out = out.concat(line(twoColumn('Change', money2(order.change), width)));
-  } else out = out.concat(line('Paid by ' + (order.paymentLabel || METHOD_EN[order.paymentMethod] || String(order.paymentMethod || '').replace('_', ' '))));
-  if (order.vipBalance != null) out = out.concat(line(twoColumn('VIP balance left', money2(order.vipBalance), width)));
-  // The cash received and the change, unless listed with the payments above.
-  if (order.cashTendered != null && !paidListed && !(order.payments && order.payments.length > 1)) {
-    out = out.concat(line(twoColumn('Cash', money2(order.cashTendered), width)));
-    out = out.concat(line(twoColumn('Change', money2(order.change), width)));
+  } else {
+    out = out.concat(col(order.paymentLabel || METHOD_EN[order.paymentMethod] || String(order.paymentMethod || '').replace('_', ' '), cediAmt(order.total)));
+    if (order.cashTendered != null) out = out.concat(col('  Received', cediAmt(order.cashTendered)));
   }
-  out = out.concat(ALIGN_CENTER);
-  out = out.concat(line(''));
-  out = out.concat(line(opts.footer === undefined ? 'Thank you!' : opts.footer));
+  if (order.change > 0) out = out.concat(BOLD_ON, col('Change', cediAmt(order.change)), BOLD_OFF);
+  if (order.vipBalance != null) out = out.concat(col('VIP balance left', cediAmt(order.vipBalance)));
+  var footer = opts.footer === undefined ? 'Thank you!' : opts.footer;
+  if (footer) out = out.concat(ruleLine(width), ALIGN_CENTER, line(''), line(footer));
   out = out.concat(FEED(3));
   if (opts.kickDrawer && !printPractice) out = out.concat(CASH_DRAWER_KICK);
   if (opts.cutAfter !== false) out = out.concat(CUT);
@@ -423,32 +395,12 @@ function wrapWords(text, width, indent) {
   if (cur) out.push(cur);
   return out.length ? out : [''];
 }
-// A dish on a receipt or bill in big letters (double size, as Square
-// prints it): "1 x Coke - Can 330ml", wrapped under its name, its price on
-// the right of the last line, or on a line of its own when it does not fit.
-// A dish on a receipt or bill: in bold, its name on the left and its price
-// on the right of the line, the name going on to the next lines if long.
-function bigDish(text, price, width) {
-  var lines = wrapWords(text, width, '    ');
-  var last = lines[lines.length - 1];
-  if (textWidth(last) + 2 + textWidth(price) <= width) lines[lines.length - 1] = twoColumn(last, price, width);
-  else lines.push(twoColumn('', price, width));
-  var out = BOLD_ON.slice();
-  lines.forEach(function (l) { out = out.concat(line(l)); });
-  return out.concat(BOLD_OFF);
-}
-function bigTotal(label, amount, width) {
-  var half = Math.floor(width / 2);
-  var text = textWidth(label) + 1 + textWidth(amount) <= half ? twoColumn(label, amount, half) : null;
-  if (text) return [].concat(BOLD_ON, DOUBLE_ON, line(text), DOUBLE_OFF, BOLD_OFF);
-  return [].concat(BOLD_ON, DOUBLE_ON, line(label), line(twoColumn('', amount, half)), DOUBLE_OFF, BOLD_OFF);
-}
 // A dish's add-ons in English, as printers print them (no other script).
 function modsEn(mods) {
   return mods.map(function (m) { return m.how === 'no' ? 'No ' + m.name : m.how === 'extra' ? 'Extra ' + m.name : m.how === 'side' ? m.name + ' on the side' : m.name; }).join(', ');
 }
 var FULFILLMENT_EN = { dine_in: 'Dine in', togo: 'To go', pickup: 'Pickup', delivery: 'Delivery' };
-var METHOD_EN = { cash: 'Cash', mobile_money: 'Mobile Money', alipay: 'Alipay', wechat: 'WeChat Pay', vip: 'VIP', iou: 'IOU', other: 'Other', split: 'Split payment', card: 'Card', app: 'Paid on the app', gift_card: 'Gift card' };
+var METHOD_EN = { cash: 'Cash', mobile_money: 'Mobile Money', momo: 'Mobile Money', alipay: 'Alipay', wechat: 'WeChat Pay', vip: 'VIP', iou: 'IOU', other: 'Other', split: 'Split payment', card: 'Card', app: 'Paid on the app', gift_card: 'Gift card' };
 
 // A QR code (ESC/POS GS ( k: model 2, module size, error correction M,
 // stored then printed) — the printers that cannot print one skip it.
@@ -467,40 +419,43 @@ function qrBytes(data, size) {
 // order (not a receipt): its dishes, the service charge and taxes, what
 // guests paid from their phones already, what is left; and opts.payUrl's
 // QR code to pay it from a phone (restaurantTablePay).
-export function buildBillBytes(tab, companyName, opts) {
-  opts = opts || {};
-  var width = opts.lineWidth || LINE_WIDTH_58MM;
-  var bill = tab.bill || {};
-  var rule = new Array(width + 1).join('_');
-  var cedi = function (n) { return (n < 0 ? '-' : '') + '₵' + Math.abs(Number(n || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-  var now = new Date();
-  // The head, as Square's: the restaurant and its address on the left, the
-  // date and time on the right.
+// The bill's and the receipt's shared layout (Square's): money in cedis.
+function cediAmt(n) { return (n < 0 ? '-' : '') + '₵' + Math.abs(Number(n || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function ruleLine(width) { return line(new Array(width + 1).join('_')); }
+// The restaurant and its address on the left, the date and time on the right.
+function sqHead(companyName, address, when, width) {
   var leftW = Math.max(10, width - 20);
   var left = [companyName || ''];
-  String(opts.address || '').split(/\n|·|\|/).map(function (x) { return x.trim(); }).filter(Boolean)
+  String(address || '').split(/\n|·|\|/).map(function (x) { return x.trim(); }).filter(Boolean)
     .forEach(function (x) { left = left.concat(wrapWords(x, leftW)); });
-  var right = [now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })];
-  var out = [].concat(start(opts), ALIGN_LEFT);
+  var right = [when.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })];
+  var out = [].concat(ALIGN_LEFT);
   for (var h = 0; h < Math.max(left.length, right.length); h++) {
     var row = twoColumn(left[h] || '', right[h] || '', width);
     out = out.concat(h === 0 ? [].concat(BOLD_ON, line(row), BOLD_OFF) : line(row));
   }
-  out = out.concat(line(rule));
-  // The bill and its table, big in the middle.
-  out = out.concat(ALIGN_CENTER, BOLD_ON, DOUBLE_ON);
-  wrapWords('BILL - ' + (tab.tableName || tab.label || tab.name || ''), Math.floor(width / 2)).forEach(function (l) { out = out.concat(line(l)); });
-  out = out.concat(DOUBLE_OFF, BOLD_OFF, ALIGN_LEFT);
-  if (tab.waiterName) out = out.concat(line('Served by: ' + tab.waiterName));
-  out = out.concat(line(rule), ALIGN_CENTER, BOLD_ON, line(BILL_KIND[tab.fulfillment] || 'FOR HERE'), BOLD_OFF, ALIGN_LEFT, line(rule));
-  if (tab.fulfillment === 'delivery') out = out.concat(deliveryBlock(tab, width), ALIGN_LEFT);
-  (tab.lines || []).forEach(function (it) {
-    // The dish and its size apart ("Pickled Fish — Small"), as Square prints them.
+  return out.concat(ruleLine(width));
+}
+// "BILL - T9" / "RECEIPT - T9", big in the middle.
+function sqTitle(text, width) {
+  var out = [].concat(ALIGN_CENTER, BOLD_ON, DOUBLE_ON);
+  wrapWords(text, Math.floor(width / 2)).forEach(function (l) { out = out.concat(line(l)); });
+  return out.concat(DOUBLE_OFF, BOLD_OFF, ALIGN_LEFT);
+}
+function sqKind(fulfillment, width) {
+  return [].concat(ruleLine(width), ALIGN_CENTER, BOLD_ON, line(BILL_KIND[fulfillment] || 'FOR HERE'), BOLD_OFF, ALIGN_LEFT, ruleLine(width));
+}
+// Each dish: name (× qty) and price; its size and add-ons under it; any
+// discount as Original Price and Discount; (₵ each) when more than one.
+function sqDishes(lines, width) {
+  var out = [];
+  (lines || []).forEach(function (it) {
     var cut = String(it.name || '').lastIndexOf(' — ');
     var dish = cut > 0 ? it.name.slice(0, cut) : it.name;
     var size = cut > 0 ? it.name.slice(cut + 3) : '';
     var gross = it.gross != null ? it.gross : it.lineTotal;
-    var price = cedi(it.compReason || it.discount > 0 ? it.lineTotal : gross);
+    var off = it.compReason || it.discount > 0;
+    var price = cediAmt(off ? it.lineTotal : gross);
     var name = wrapWords(dish + (it.qty !== 1 ? ' × ' + it.qty : ''), width - textWidth(price) - 2);
     out = out.concat(BOLD_ON, line(twoColumn(name[0], price, width)));
     name.slice(1).forEach(function (l) { out = out.concat(line(l)); });
@@ -508,20 +463,33 @@ export function buildBillBytes(tab, companyName, opts) {
     var under = [size].concat(it.modifiers && it.modifiers.length ? [modsEn(it.modifiers)] : []).filter(Boolean).join(', ');
     if (under) wrapWords(under, width).forEach(function (l) { out = out.concat(line(l)); });
     if (it.note) out = out.concat(line('* ' + it.note));
-    if (it.compReason || it.discount > 0) {
-      out = out.concat(line(twoColumn('Original Price', cedi(gross), width)));
-      out = out.concat(line(twoColumn(it.compReason ? 'On the house' : 'Discount: ' + (it.discountName || ''), cedi(-(it.compReason ? gross : it.discount)), width)));
+    if (off) {
+      out = out.concat(line(twoColumn('Original Price', cediAmt(gross), width)));
+      out = out.concat(line(twoColumn(it.compReason ? 'On the house' : 'Discount: ' + (it.discountName || ''), cediAmt(-(it.compReason ? gross : it.discount)), width)));
     }
-    if (it.qty !== 1 && it.unitPrice != null) out = out.concat(line('(' + cedi(it.unitPrice) + ' each)'));
+    if (it.qty !== 1 && it.unitPrice != null) out = out.concat(line('(' + cediAmt(it.unitPrice) + ' each)'));
   });
-  out = out.concat(line(rule));
-  if (bill.serviceCharge > 0) out = out.concat(line(twoColumn((bill.serviceName || 'Service charge') + (bill.serviceRate ? ' ' + bill.serviceRate + '%' : ''), cedi(bill.serviceCharge), width)));
-  (bill.taxes || []).filter(function (t) { return !t.included; }).forEach(function (t) { out = out.concat(line(twoColumn(t.name + ' ' + t.rate + '%', cedi(t.amount), width))); });
-  out = out.concat(BOLD_ON, line(twoColumn('Total', cedi(tab.total), width)), BOLD_OFF);
+  return out;
+}
+// Service charge and taxes added on top, then the total.
+function sqTotal(b, total, width) {
+  var out = [];
+  if (b.serviceCharge > 0) out = out.concat(line(twoColumn((b.serviceName || 'Service charge') + (b.serviceRate ? ' ' + b.serviceRate + '%' : ''), cediAmt(b.serviceCharge), width)));
+  (b.taxes || []).filter(function (t) { return !t.included; }).forEach(function (t) { out = out.concat(line(twoColumn(t.name + ' ' + t.rate + '%', cediAmt(t.amount), width))); });
+  return out.concat(BOLD_ON, line(twoColumn('Total', cediAmt(total), width)), BOLD_OFF);
+}
+export function buildBillBytes(tab, companyName, opts) {
+  opts = opts || {};
+  var width = opts.lineWidth || LINE_WIDTH_58MM;
+  var out = [].concat(start(opts), sqHead(companyName, opts.address, new Date(), width));
+  out = out.concat(sqTitle('BILL - ' + (tab.tableName || tab.label || tab.name || ''), width));
+  if (tab.waiterName) out = out.concat(line('Served by: ' + tab.waiterName));
+  out = out.concat(tab.fulfillment === 'delivery' ? [].concat(deliveryBlock(tab, width), ALIGN_LEFT) : sqKind(tab.fulfillment, width));
+  out = out.concat(sqDishes(tab.lines, width), ruleLine(width), sqTotal(tab.bill || {}, tab.total, width));
   var paid = (tab.paidAtTable || []).reduce(function (a, p) { return a + p.amount - (p.tip || 0); }, 0);
   if (paid > 0) {
-    out = out.concat(line(twoColumn('Paid from phones', cedi(-paid), width)));
-    out = out.concat(BOLD_ON, line(twoColumn('Left to pay', cedi(Math.max(0, tab.total - paid)), width)), BOLD_OFF);
+    out = out.concat(line(twoColumn('Paid from phones', cediAmt(-paid), width)));
+    out = out.concat(BOLD_ON, line(twoColumn('Left to pay', cediAmt(Math.max(0, tab.total - paid)), width)), BOLD_OFF);
   }
   if (opts.payUrl) {
     out = out.concat(ALIGN_CENTER, line(''), BOLD_ON, line('Scan to pay: card or MoMo'), BOLD_OFF, qrBytes(opts.payUrl, 6));
