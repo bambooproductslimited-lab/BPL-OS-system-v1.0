@@ -336,8 +336,9 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
   var width = opts.lineWidth || LINE_WIDTH_58MM;
   var col = function (l, r) { return line(twoColumn(l, r, width)); };
   var out = [].concat(start(opts), sqHead(companyName, opts.extra, new Date(order.createdAt || Date.now()), width));
-  out = out.concat(sqTitle('RECEIPT - ' + (order.tableName || ('#' + order.orderNo)), width));
-  if (order.tableName) out = out.concat(line('Order #' + order.orderNo));
+  var no = /^\d+$/.test(String(order.orderNo)) ? '#' + order.orderNo : String(order.orderNo || '');
+  out = out.concat(sqTitle('RECEIPT - ' + (order.tableName || no), width));
+  if (order.tableName) out = out.concat(line('Order ' + no));
   // Served by the waiter who looked after the table; the cashier who took
   // the money under it. Without a waiter, the cashier served.
   out = out.concat(line('Served by: ' + (order.waiterName || cashierName || '')));
@@ -355,8 +356,10 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
     order.payments.forEach(function (p) {
       out = out.concat(col((p.method === 'other' && p.label) || METHOD_EN[p.method] || p.method, cediAmt(p.amount)));
       var cur = p.currency === 'CNY' ? 'RMB' : p.currency;
-      if (p.currency && p.currency !== 'GHS') out = out.concat(line('  ' + cur + ' ' + Number(p.foreignAmount).toFixed(2) + ' @ ' + p.rate));
-      if (p.tendered != null) out = out.concat(col('  Received', p.currency === 'GHS' || !p.currency ? cediAmt(p.tendered) : cur + ' ' + Number(p.tendered).toFixed(2)));
+      // Foreign money (only when its amount and rate are known).
+      var foreign = p.currency && p.currency !== 'GHS' && isFinite(Number(p.foreignAmount)) && p.foreignAmount != null && Number(p.rate) > 0;
+      if (foreign) out = out.concat(col('  ' + cur + ' ' + Number(p.foreignAmount).toFixed(2), '@ ' + p.rate));
+      if (p.tendered != null && isFinite(Number(p.tendered))) out = out.concat(col('  Received', !foreign ? cediAmt(p.tendered) : cur + ' ' + Number(p.tendered).toFixed(2)));
     });
   } else {
     out = out.concat(col(order.paymentLabel || METHOD_EN[order.paymentMethod] || String(order.paymentMethod || '').replace('_', ' '), cediAmt(order.total)));
@@ -365,7 +368,10 @@ export function buildReceiptBytes(order, companyName, cashierName, opts) {
   if (order.change > 0) out = out.concat(BOLD_ON, col('Change', cediAmt(order.change)), BOLD_OFF);
   if (order.vipBalance != null) out = out.concat(col('VIP balance left', cediAmt(order.vipBalance)));
   var footer = opts.footer === undefined ? 'Thank you!' : opts.footer;
-  if (footer) out = out.concat(ruleLine(width), ALIGN_CENTER, line(''), line(footer));
+  if (footer) {
+    out = out.concat(ruleLine(width), ALIGN_CENTER, line(''));
+    String(footer).split('\n').forEach(function (p) { wrapWords(p, width).forEach(function (l) { out = out.concat(line(l)); }); });
+  }
   out = out.concat(FEED(3));
   if (opts.kickDrawer && !printPractice) out = out.concat(CASH_DRAWER_KICK);
   if (opts.cutAfter !== false) out = out.concat(CUT);
@@ -424,11 +430,11 @@ function cediAmt(n) { return (n < 0 ? '-' : '') + '₵' + Math.abs(Number(n || 0
 function ruleLine(width) { return line(new Array(width + 1).join('_')); }
 // The restaurant and its address on the left, the date and time on the right.
 function sqHead(companyName, address, when, width) {
-  var leftW = Math.max(10, width - 20);
+  var leftW = Math.max(10, width - 13);
   var left = [companyName || ''];
   String(address || '').split(/\n|·|\|/).map(function (x) { return x.trim(); }).filter(Boolean)
     .forEach(function (x) { left = left.concat(wrapWords(x, leftW)); });
-  var right = [when.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })];
+  var right = [when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })];
   var out = [].concat(ALIGN_LEFT);
   for (var h = 0; h < Math.max(left.length, right.length); h++) {
     var row = twoColumn(left[h] || '', right[h] || '', width);
@@ -1154,6 +1160,9 @@ export function networkPrinter(info, tokenOf) {
     id: info.id,
     paper: mm,
     lineWidth: mm === 80 ? 42 : LINE_WIDTH_58MM,
+    // Receipts and bills: fewer letters a line, printed bigger (the server
+    // enlarges them to the paper's width).
+    receiptWidth: LINE_WIDTH_58MM,
     name: info.name,
     // meta: { kind: 'receipt'|'bill'|'report'|'test', title }.
     write: async function (byteArray, meta) {

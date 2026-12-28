@@ -362,7 +362,7 @@ async function fetchJob(token, q) {
   var mine = q.token && job.id === q.token && job.status === 'printing';
   if (mine) await pool.query('UPDATE restaurant_print_jobs SET sent_at = now() WHERE id = $1', [job.id]);
   else if (!(await claim(pool, job.id))) return null;
-  var pages = await ticketImage.renderDoc(job.doc, { paperMm: pr.paper_mm });
+  var pages = await ticketImage.renderDoc(job.doc, { paperMm: pr.paper_mm, fill: job.kind === 'receipt' || job.kind === 'bill' });
   var headers = { 'Content-Type': 'image/png', 'X-Star-Cut': 'partial; feed=true', 'Cache-Control': 'no-store' };
   if (job.kick) headers['X-Star-CashDrawer'] = 'start';
   return { body: pages[0], headers: headers, jobId: job.id };

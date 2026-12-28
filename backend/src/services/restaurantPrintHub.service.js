@@ -135,7 +135,7 @@ async function jobsFor(hub) {
     if (!took.rowCount) continue;
     out.push({
       id: job.id, mac: pr.mac, ip: pr.last_ip, port: pr.port || 9100, language: printerBytes.languageOf(pr), title: job.title,
-      data: (await printerBytes.bytesFor(pr, job.doc, { kick: job.kick })).toString('base64')
+      data: (await printerBytes.bytesFor(pr, job.doc, { kick: job.kick, fill: job.kind === 'receipt' || job.kind === 'bill' })).toString('base64')
     });
   }
   return out;

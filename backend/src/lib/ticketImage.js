@@ -152,6 +152,14 @@ async function runsFor(pages, opts) {
 // 255 white.
 function drawPage(lines, opts) {
   var W = widthOf(opts.paperMm);
+  // A receipt or bill laid out narrower than the paper (fewer, bigger
+  // letters): drawn at its own width, then enlarged to fill the paper.
+  var cols0 = Math.max(16, Math.min(Number(opts.cols) || (W === 576 ? 42 : 32), Math.floor(W / 12)));
+  if (opts.fill && !opts.inner && cols0 * 12 < W - 120) {
+    var small = drawPage(lines, Object.assign({}, opts, { inner: cols0 * 12 }));
+    return enlarge(small, W - 16, W);
+  }
+  if (opts.inner) W = opts.inner;
   var cols = Math.max(16, Math.min(Number(opts.cols) || (W === 576 ? 42 : 32), Math.floor(W / 12)));
   var left = Math.floor((W - cols * 12) / 2);
   var H = 8 + lines.reduce(function (a, x) { return a + measure(x); }, 0) + 16;
@@ -203,6 +211,22 @@ function drawPage(lines, opts) {
     }
     top += h;
   });
+  return { width: W, height: H, px: px };
+}
+
+// A drawn page made wider (its letters with it), in the middle of a page
+// W dots wide: smoothed, then back to black and white.
+function enlarge(d, toW, W) {
+  var z = toW / d.width, H = Math.round(d.height * z), off = Math.floor((W - toW) / 2);
+  var px = new Uint8Array(W * H).fill(255);
+  for (var y = 0; y < H; y++) {
+    var sy = Math.min(d.height - 1, (y + 0.5) / z - 0.5), y0 = Math.max(0, Math.floor(sy)), y1 = Math.min(d.height - 1, y0 + 1), fy = Math.max(0, sy - y0);
+    for (var x = 0; x < toW; x++) {
+      var sx = Math.min(d.width - 1, (x + 0.5) / z - 0.5), x0 = Math.max(0, Math.floor(sx)), x1 = Math.min(d.width - 1, x0 + 1), fx = Math.max(0, sx - x0);
+      var v = (d.px[y0 * d.width + x0] * (1 - fx) + d.px[y0 * d.width + x1] * fx) * (1 - fy) + (d.px[y1 * d.width + x0] * (1 - fx) + d.px[y1 * d.width + x1] * fx) * fy;
+      if (v < 140) px[y * W + off + x] = 0;
+    }
+  }
   return { width: W, height: H, px: px };
 }
 
