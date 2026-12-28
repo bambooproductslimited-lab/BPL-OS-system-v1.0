@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import PeoplePicker from '../components/PeoplePicker';
+import { staffFor } from '../lib/woStaff';
 import { Section, fmtDate } from '../components/DashKit';
 import { tr } from '../lib/i18n.jsx';
 import { codeLabel } from '../lib/codeLabels.js';
@@ -26,7 +27,7 @@ function dueWords(r) {
 }
 
 // ── a routine: what the work is, for whom, who does it, every how many days ──
-function RoutineForm({ routine, employees, options, busy, error, onSave, onClose }) {
+function RoutineForm({ routine, board, employees, options, busy, error, onSave, onClose }) {
   const r = routine || {};
   const [f, setF] = useState({
     name: r.name || '', description: r.description || '', forCompanyId: r.forCompanyId || '', customerId: r.customerId || '',
@@ -34,7 +35,8 @@ function RoutineForm({ routine, employees, options, busy, error, onSave, onClose
     scheduleNote: r.scheduleNote || '', everyDays: r.everyDays ? String(r.everyDays) : '', lastDoneOn: r.lastDoneOn || '', nextOn: '', notes: r.notes || ''
   });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const staff = employees.slice().sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
+  // Only BPL's staff and this entity's own (lib/woStaff.js); whoever is on it already stays.
+  const staff = staffFor(employees, board, [...(r.assigneeIds || []), r.projectManager && r.projectManager.id]).sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
   const next = f.nextOn || (f.everyDays && f.lastDoneOn ? addDays(f.lastDoneOn, Number(f.everyDays) || 0) : (routine ? r.nextOn || '' : ''));
   // "For": one of our companies, or a customer ("c:<id>").
   const forValue = f.forCompanyId ? f.forCompanyId : f.customerId ? 'c:' + f.customerId : '';
@@ -198,7 +200,7 @@ export default function WoRoutines({ board, canManage, myId, employees, options,
         )}
       </Section>
 
-      {form && <RoutineForm routine={form.routine} employees={employees} options={options} busy={busy} error={formError} onSave={save} onClose={() => setForm(null)} />}
+      {form && <RoutineForm routine={form.routine} board={board} employees={employees} options={options} busy={busy} error={formError} onSave={save} onClose={() => setForm(null)} />}
       {deleting && (
         <div className="dialog-backdrop" onClick={() => setDeleting(null)}>
           <div className="dialog" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>

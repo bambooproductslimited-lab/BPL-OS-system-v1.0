@@ -34,6 +34,7 @@ function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00Z') - new
 // (SBWO-0001). Property Management's jobs are in the same table but are
 // read and written by maintenanceWorkOrders.service.js.
 var entities = require('./woEntities');
+var woStaff = require('./woStaff');
 var duplicates = require('./woDuplicates');
 var BOARDS = ['bpl', 'marketing', 'garden', 'starbar'];
 function boardOf(b) { return BOARDS.indexOf(b) >= 0 ? b : 'bpl'; }
@@ -348,6 +349,9 @@ async function create(ctx, p) {
   // Which entity it is for has to be said: there is no default.
   if (!p.board) fail('invalid', 'Choose which entity the work order is for: ' + BOARDS.map(function (b) { return entities.of(b).name; }).join(', ') + '.');
   var board = V.oneOf(p.board, BOARDS, 'Entity');
+  // Only BPL's staff go across entities (woStaff.js). Nobody picked makes
+  // the WO the creator's, which is no pick.
+  await woStaff.check(null, board, ((p.assigneeIds && p.assigneeIds.length) ? p.assigneeIds : []).concat([f.projectManagerId]));
   var clientKey = p.clientKey ? opt(p.clientKey, 'Request key', 200) : null;
   // The same request again (a retry, a double tap): the WO it made.
   if (clientKey) {
@@ -533,6 +537,9 @@ async function update(ctx, id, p) {
   var stockItems = await woStock.readItems(p.stockItems);
   var assigneeIds = (p.assigneeIds && p.assigneeIds.length) ? p.assigneeIds : was.assigneeIds;
   for (var a = 0; a < assigneeIds.length; a++) await existing('employees', assigneeIds[a], 'A team member');
+  // Those newly put on it only: a WO made before the rule keeps its people.
+  await woStaff.check(null, was.board, assigneeIds.filter(function (x) { return was.assigneeIds.indexOf(x) < 0; })
+    .concat(f.projectManagerId && f.projectManagerId !== was.projectManagerId ? [f.projectManagerId] : []));
 
   var changes = [];
   await withTransaction(async function (client) {
@@ -656,6 +663,8 @@ async function setManager(ctx, ids, projectManagerId, sheetName) {
       fail('forbidden', 'A work order picked is outside your scope.');
     }
   }
+  var boards = Array.from(new Set(rows.map(function (r) { return r.board; })));
+  for (var bi = 0; bi < boards.length; bi++) await woStaff.check(null, boards[bi], [pm.id]);
   var was = await peopleById(rows.map(function (r) { return r.project_manager_id; }));
   var moving = rows.filter(function (r) { return r.project_manager_id !== pm.id || r.pm_name; });
   await withTransaction(async function (client) {

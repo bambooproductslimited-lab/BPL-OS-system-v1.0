@@ -155,6 +155,9 @@ async function list(ctx, params) {
     out.push(rowToEmployee(r, ctx));
   }
   await addDirectoryFacts(ctx, out);
+  // Whose work orders each may be put on (woStaff.js): the forms list only those.
+  var ent = await require('./woStaff').entityOf(out.map(function (e) { return e.id; }));
+  out.forEach(function (e) { e.woEntity = ent[e.id] || 'bpl'; });
   return out;
 }
 

@@ -20,6 +20,7 @@ import {
 import WorkOrdersDays from './WorkOrdersDays';
 import WorkOrdersPresent from './WorkOrdersPresent';
 import WoRoutines from './WoRoutines';
+import { staffFor } from '../lib/woStaff';
 import './EmployeesPage.css';
 import './WorkOrdersPage.css';
 
@@ -593,6 +594,8 @@ export function WorkshopOrders({ board = 'bpl' }) {
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
   const [employees, setEmployees] = useState([]);
+  // Only BPL's staff and this entity's own can be put on its WOs (lib/woStaff.js).
+  const boardStaff = staffFor(employees, board);
   const [options, setOptions] = useState({ companies: [], customers: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1349,8 +1352,8 @@ export function WorkshopOrders({ board = 'bpl' }) {
             <p className="wo-entity-line">{tr('For')}: <b className={'wo-entity is-' + typeOfBoard(board)}>{entityName(board)}</b></p>
             <p className="dk-muted wo-small">{isMk ? tr('Only what needs doing is needed; fill in what you know, and the rest can be added later.') : tr('The same questions as the WO form. Only the description is needed; fill in what you know, and the rest can be added later.')}</p>
             {isMk
-              ? <MkWoForm form={form} setForm={setForm} projects={projects} employees={employees} options={options} />
-              : <WoForm form={form} setForm={setForm} projects={projects} employees={employees} options={options} />}
+              ? <MkWoForm form={form} setForm={setForm} projects={projects} employees={boardStaff} options={options} />
+              : <WoForm form={form} setForm={setForm} projects={projects} employees={boardStaff} options={options} />}
             <p className="dk-muted wo-small">{tr('Everyone you add, and the project manager, gets a notification. The WO gets the next number.')}</p>
             {formError && <div className="error-banner">{formError}</div>}
             {lookAlikes && (
@@ -1372,7 +1375,7 @@ export function WorkshopOrders({ board = 'bpl' }) {
       )}
 
       {pmDialog && (
-        <WoManagerDialog wos={pmDialog.wos} employees={employees} remember={pmDialog.remember} onClose={() => setPmDialog(null)}
+        <WoManagerDialog wos={pmDialog.wos} employees={boardStaff} remember={pmDialog.remember} onClose={() => setPmDialog(null)}
           onDone={(r) => {
             setPmDialog(null); setPicked(new Set()); setPmFilter('');
             const said = r.updated === 1 ? tr('1 work order now managed by {name}.', { name: r.projectManager.name }) : tr('{n} work orders now managed by {name}.', { n: r.updated, name: r.projectManager.name });
@@ -1417,8 +1420,8 @@ export function WorkshopOrders({ board = 'bpl' }) {
               <form onSubmit={saveEdit} className="wo-edit">
                 <h2>{tr('Edit {no}', { no: detail.number })}</h2>
                 {isMk
-                  ? <MkWoForm form={editing} setForm={setEditing} projects={projects} employees={employees} options={options} editing />
-                  : <WoForm form={editing} setForm={setEditing} projects={projects} employees={employees} options={options} editing />}
+                  ? <MkWoForm form={editing} setForm={setEditing} projects={projects} employees={staffFor(employees, board, [...(editing.assigneeIds || []), editing.projectManagerId])} options={options} editing />
+                  : <WoForm form={editing} setForm={setEditing} projects={projects} employees={staffFor(employees, board, [...(editing.assigneeIds || []), editing.projectManagerId])} options={options} editing />}
                 <div className="dialog-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>{tr('Cancel')}</button>
                   <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? tr('Saving…') : tr('Save changes')}</button>

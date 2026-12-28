@@ -1,4 +1,5 @@
 var { pool, withTransaction } = require('../db/pool');
+var woStaff = require('./woStaff');
 var { fail } = require('../utils/errors');
 var { audit } = require('../utils/audit');
 var { notify } = require('../utils/notify');
@@ -393,6 +394,13 @@ async function personOr(client, id, name) {
   }
   return { id: null, name: text(name, 80) };
 }
+// Who does a property job or routine: Property Management's staff or BPL's
+// only (woStaff.js). Whoever already had it keeps it.
+async function doerOr(client, id, name, wasId) {
+  var who = await personOr(client, id, name);
+  if (who.id && who.id !== wasId) await woStaff.check(client, 'property', [who.id]);
+  return who;
+}
 
 async function tellAssigned(client, ctx, row, verb) {
   if (!row.assigned_to_id || row.assigned_to_id === ctx.employee.id) return;
@@ -472,7 +480,7 @@ async function create(ctx, body) {
   return withTransaction(async function (client) {
     var match = await companyMatcher(client);
     var location = placeText(body.location);
-    var who = manage ? await personOr(client, body.assignedToId, body.assignedToName) : { id: null, name: '' };
+    var who = manage ? await doerOr(client, body.assignedToId, body.assignedToName) : { id: null, name: '' };
     var asker = manage && (body.requestedById || body.requestedByName)
       ? await personOr(client, body.requestedById, body.requestedByName) : { id: ctx.employee.id, name: '' };
     var scheduled = manage ? dayOr(body.scheduledOn, 'Scheduled date') : null;
@@ -529,7 +537,7 @@ async function update(ctx, id, body) {
       f.requested_by_id = asker.id; f.requested_by_name = asker.name;
     }
     if (body.assignedToId !== undefined || body.assignedToName !== undefined) {
-      var who = await personOr(client, body.assignedToId, body.assignedToName);
+      var who = await doerOr(client, body.assignedToId, body.assignedToName, was.assigned_to_id);
       f.assigned_to_id = who.id; f.assigned_to_name = who.name;
     }
     if (body.scheduledOn !== undefined) f.scheduled_on = dayOr(body.scheduledOn, 'Scheduled date');
@@ -665,7 +673,7 @@ async function saveRoutine(ctx, id, body) {
     if (has('scheduleNote')) f.schedule_note = text(body.scheduleNote, 80);
     if (has('timeOfDay')) f.time_of_day = partOr(body.timeOfDay) || null;
     if (!was || body.assignedToId !== undefined || body.assignedToName !== undefined) {
-      var who = await personOr(client, body.assignedToId, body.assignedToName);
+      var who = await doerOr(client, body.assignedToId, body.assignedToName, was && was.assigned_to_id);
       f.assigned_to_id = who.id; f.assigned_to_name = who.name;
     }
     if (has('everyDays')) {
@@ -830,7 +838,7 @@ async function giveJob(ctx, id, body) {
   return withTransaction(async function (client) {
     var was = (await loadOrder(ctx, id, client)).row;
     if (was.status === 'completed' || was.status === 'cancelled') fail('conflict', 'This job is ' + (was.status === 'completed' ? 'done' : 'called off') + ': it cannot be given to someone else.');
-    var who = await personOr(client, body.assignedToId);
+    var who = await doerOr(client, body.assignedToId, undefined, was.assigned_to_id);
     if (!who.id) fail('invalid', 'Choose who does it.');
     if (who.id === was.assigned_to_id) return (await loadOrder(ctx, id, client)).order;
     var row = (await client.query(
@@ -931,7 +939,7 @@ async function addJob(ctx, body) {
   if (body.assignedToId && !manage) fail('forbidden', 'Only work order managers and supervisors can give a job to someone else.');
   return withTransaction(async function (client) {
     // A manager or supervisor may give it to someone (assignedToId).
-    var to = body.assignedToId ? (await personOr(client, body.assignedToId)).id : null;
+    var to = body.assignedToId ? (await doerOr(client, body.assignedToId)).id : null;
     var forMe = !to && body.forMe !== false;
     var who = to || (forMe ? ctx.employee.id : null);
     var location = placeText(body.location);
@@ -1004,7 +1012,7 @@ async function saveMyRoutine(ctx, id, body) {
     var pl = placeFrom(body);
     if (pl) Object.assign(f, pl);
     // Who does it: whoever adds it, or the one a manager gives it to.
-    if (body.assignedToId) { f.assigned_to_id = (await personOr(client, body.assignedToId)).id; f.assigned_to_name = ''; }
+    if (body.assignedToId) { f.assigned_to_id = (await doerOr(client, body.assignedToId, undefined, was && was.assigned_to_id)).id; f.assigned_to_name = ''; }
     var row;
     if (!was) {
       f.ref = await nextRef(client, 'maint_routines', 'RT', 0, 3);

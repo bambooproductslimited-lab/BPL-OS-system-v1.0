@@ -33,6 +33,7 @@ function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00Z') - new
 function day(v) { if (!v) return null; return v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10); }
 function text(v, max) { return String(v == null ? '' : v).replace(/[ \t]+/g, ' ').trim().slice(0, max); }
 function isUuid(v) { return /^[0-9a-f-]{36}$/i.test(String(v || '')); }
+var woStaff = require('./woStaff');
 function boardOf(b) { return BOARDS.indexOf(b) >= 0 ? b : 'bpl'; }
 function leadOf(every) { return every ? Math.max(0, Math.min(LEAD_DAYS, every - 1)) : LEAD_DAYS; }
 function needManage(ctx) { if (!ctx.can('task.manage')) fail('forbidden', 'Your role does not allow this action (task.manage).'); }
@@ -132,6 +133,10 @@ async function save(ctx, id, body) {
       for (var i = 0; i < ids.length; i++) await exists(client, 'employees', ids[i], 'A team member');
       f.assignee_ids = ids;
     }
+    // Only BPL's staff go across entities (woStaff.js); a routine made before
+    // the rule keeps its people.
+    await woStaff.check(client, was ? was.board : boardOf(body.board), (f.assignee_ids || []).filter(function (x) { return !was || (was.assignee_ids || []).indexOf(x) < 0; })
+      .concat(f.project_manager_id && (!was || f.project_manager_id !== was.project_manager_id) ? [f.project_manager_id] : []));
     if (has('priority')) {
       f.priority = body.priority || 'medium';
       if (PRIORITIES.indexOf(f.priority) < 0) fail('invalid', 'Priority must be low, medium or high.');

@@ -11,6 +11,7 @@ import MaintenancePresent from './MaintenancePresent';
 import { DonePhotoField, DonePhotoStrip } from '../components/DonePhotos';
 import { DAY_PARTS, byDayPartPlace, partIcon, partName, partRank } from '../lib/dayParts.js';
 import './MaintenanceOrders.css';
+import { staffFor } from '../lib/woStaff';
 
 // Photos of the problem with a new job: as many as the backend keeps.
 const MAX_JOB_PHOTOS = 4;
@@ -482,7 +483,8 @@ function JobForm({ job, can, myId, employees, places, busy, onSave, onClose }) {
   const [photos, setPhotos] = useState([]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const full = can.manage;
-  const staff = employees.slice().sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
+  // Property Management's staff and BPL's only (lib/woStaff.js); whoever has it already stays.
+  const staff = staffFor(employees, 'property', [job.assignedTo && job.assignedTo.id]).sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
   function save() {
     const body = { description: f.description, location: f.location, categories: f.categories, priority: f.priority, notes: f.notes };
     if (full) Object.assign(body, {
@@ -576,7 +578,7 @@ function RoutineForm({ routine, employees, places, busy, onSave, onClose }) {
     everyDays: r.everyDays ? String(r.everyDays) : '', lastDoneOn: r.lastDoneOn || '', nextOn: '', notes: r.notes || '', link: r.link || ''
   });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const staff = employees.slice().sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
+  const staff = staffFor(employees, 'property', [r.assignedTo && r.assignedTo.id]).sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
   const next = f.nextOn || (f.everyDays && f.lastDoneOn ? addDays(f.lastDoneOn, Number(f.everyDays) || 0) : '');
   function save() {
     const body = { ...f, timeOfDay: f.timeOfDay || null, everyDays: f.everyDays === '' ? null : Number(f.everyDays), assignedToId: f.assignedToId || null, assignedToName: f.assignedToId ? '' : f.assignedToName };
