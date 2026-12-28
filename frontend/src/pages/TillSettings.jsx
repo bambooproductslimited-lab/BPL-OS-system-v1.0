@@ -77,9 +77,10 @@ const PERMISSION = {
   discount: [() => tr('Give discounts'), () => tr('Take money off a dish or a bill, or the service charge off; without it, a manager types their PIN.')],
   comp: [() => tr('Put dishes on the house'), () => tr('Make a dish free, saying why; without it, a manager types their PIN.')],
   bookings: [() => tr('Take bookings'), () => tr('Book tables, answer the website\'s booking requests and run the waitlist.')],
-  giftCards: [() => tr('Sell gift cards'), () => tr('Sell gift cards into their drawer and cancel one (with a manager\'s PIN).')]
+  giftCards: [() => tr('Sell gift cards'), () => tr('Sell gift cards into their drawer and cancel one (with a manager\'s PIN).')],
+  menu: [() => tr('Edit dishes'), () => tr('Change dishes, prices and categories right on the till, and add new ones (removing one is a manager\'s).')]
 };
-const TILL_PERMS = ['charge', 'keepOpen', 'customItem', 'removeTable', 'refund', 'approveRefunds', 'vipTopUp', 'iou', 'iouPaid', 'favorites', 'stock', 'delivery', 'discount', 'comp', 'bookings', 'giftCards'];
+const TILL_PERMS = ['charge', 'keepOpen', 'customItem', 'removeTable', 'refund', 'approveRefunds', 'vipTopUp', 'iou', 'iouPaid', 'favorites', 'stock', 'delivery', 'discount', 'comp', 'bookings', 'giftCards', 'menu'];
 const METHOD = {
   cash: [() => tr('Cash'), () => tr('Into the cashier\'s drawer, in cedis or US dollars.')],
   mobile_money: [() => tr('Mobile Money'), () => tr('Sent to the restaurant\'s number, in cedis only.')],

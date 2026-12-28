@@ -20143,4 +20143,13 @@ export default {
   "{n} tickets did not print": "{n} 张单据未打印",
   "The printer said: {why}": "打印机提示：{why}",
   "Let them all go": "全部放弃",
+  "The menu and the stock": "菜单和库存",
+  "Done: a tap adds a dish to the order again": "完成：点菜品重新加入订单",
+  "Tap a dish to change its name, price or category": "点菜品修改名称、价格或类别",
+  "Done editing": "完成编辑",
+  "Edit dishes": "编辑菜品",
+  "Change dishes, prices and categories right on the till, and add new ones (removing one is a manager's).": "直接在收银机上修改菜品、价格和类别，并添加新菜品（删除菜品需经理操作）。",
+  "Change dishes, prices and categories, and add new ones. Saved, the till shows them at once.": "修改菜品、价格和类别，并添加新菜品。保存后收银机立即显示。",
+  "That did not work. Try again.": "操作未成功，请重试。",
+  "Edit a dish": "编辑菜品",
 };

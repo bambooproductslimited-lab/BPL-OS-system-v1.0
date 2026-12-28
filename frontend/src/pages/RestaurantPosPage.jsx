@@ -75,6 +75,7 @@ import {
 } from './till/tillShared';
 import { payName, saleWay } from './till/tillOther';
 import { statusName } from './delivery/dlShared';
+import QuickMenu from './till/QuickMenu';
 import './till/till.css';
 import { applyTheme, clearTheme, getInitialTheme, saveTheme } from '../lib/theme';
 import ThemeSwitch, { ThemeChoice } from '../components/ThemeSwitch';
@@ -219,13 +220,14 @@ const NO_ADJUST = { discount: null, serviceOff: null, promoCode: null, promo: nu
 // happy: the happy hour's percentage on it now; closedFrom: served only
 // from then (its menu's hours); clash: it has what the order's allergy
 // alert names.
-const MenuTile = memo(function MenuTile({ m, qty, tapped, plusN, canFavorite, onTap, onFavorite, happy, closedFrom, clash }) {
+// editing: Edit dishes is on, a tap opens the dish to change it.
+const MenuTile = memo(function MenuTile({ m, qty, tapped, plusN, canFavorite, onTap, onFavorite, happy, closedFrom, clash, editing }) {
   // A photo that does not load (the file storage refusing it): the tile's letter instead.
   const [broken, setBroken] = useState(false);
   return (
     <button
       type="button"
-      className={'pos-tile' + (qty ? ' is-picked' : '') + (tapped ? ' is-tapped' : '') + (m.stock && m.stock.soldOut ? ' is-out' : '') + (closedFrom ? ' is-closed' : '') + (clash ? ' is-clash' : '')}
+      className={'pos-tile' + (qty ? ' is-picked' : '') + (tapped ? ' is-tapped' : '') + (m.stock && m.stock.soldOut ? ' is-out' : '') + (closedFrom ? ' is-closed' : '') + (clash ? ' is-clash' : '') + (editing ? ' is-editing' : '')}
       style={{ '--c': tileColor(m.name) }}
       onClick={() => onTap(m)}
     >
@@ -252,6 +254,7 @@ const MenuTile = memo(function MenuTile({ m, qty, tapped, plusN, canFavorite, on
         >★</span>
       ) : m.favorite && <span className="pos-tile-star is-on is-fixed" aria-label={tr('Favourite')}>★</span>}
       {m.stock && (m.stock.low || m.stock.soldOut) && <span className={'pos-tile-stock' + (m.stock.soldOut ? ' is-out' : '')}>{m.stock.soldOut ? tr('Sold out') : tr('{n} left', { n: m.stock.left })}</span>}
+      {editing && <span className="pos-tile-edit" aria-hidden="true">✎</span>}
       {!!qty && <span key={'q' + qty} className="pos-tile-qty">{qty}</span>}
       {plusN != null && <span key={'p' + plusN} className="pos-tile-plus" aria-hidden="true">+1</span>}
     </button>
@@ -503,6 +506,8 @@ export default function RestaurantPosPage() {
   const [tabMore, setTabMore] = useState(null); // the order whose ⋯ is open
   const [tabPick, setTabPick] = useState(null); // ids ticked to delete together, or null when not picking
   const [newDish, setNewDish] = useState(false); // opened from ＋ New dish: the menu, at a new dish
+  const [editDishes, setEditDishes] = useState(false); // Edit dishes: a tap on a dish opens it to change
+  const [quickMenu, setQuickMenu] = useState(null); // dishes or stock right on the till (till/QuickMenu.jsx): { tab, editId, startNew }
   const [disputeFor, setDisputeFor] = useState(null); // a problem reported: { orderId?, tabId?, label, customerName }
   const [stockOpen, setStockOpen] = useState(false);
   const [wasteOpen, setWasteOpen] = useState(false);
@@ -522,6 +527,9 @@ export default function RestaurantPosPage() {
   const [idleNote, setIdleNote] = useState(null); // minutes, after signing out for being unused
   const [drawerLeftOpen, setDrawerLeftOpen] = useState(false); // signed out with a drawer open: it stays open
   const can = (k) => !!(tillAccess && tillAccess.can[k]);
+  // The back office: a manager's all of it; a cashier's (Edit dishes, Count
+  // the stock) the menu and the stock, right on the till.
+  const canOffice = !!(tillAccess && tillAccess.role === 'manager') || can('menu') || can('stock');
   // Busy mode's pill: whether the website is busy or paused, every half minute.
   const canDelivery = can('delivery');
   const sessionToken = session && session.token;
@@ -564,6 +572,7 @@ export default function RestaurantPosPage() {
   tileHandlers.current = { tap: tapItem, favorite: toggleFavorite };
   const onTileTap = useCallback((m) => tileHandlers.current.tap(m), []);
   const onTileFavorite = useCallback((e, m) => tileHandlers.current.favorite(e, m), []);
+  const onTileEdit = useCallback((m) => setQuickMenu({ tab: 'menu', editId: m.id }), []);
 
   useEffect(() => {
     applyTheme(theme);
@@ -1971,7 +1980,7 @@ export default function RestaurantPosPage() {
   function renderTile(m) {
     const hh = happyFor(tillSettings, m.category, now);
     const shut = categoryOpen(tillSettings, m.category, now) ? null : hoursOf(tillSettings, m.category).from;
-    return <MenuTile key={m.id} m={m} qty={cartQtyById.get(m.id) || 0} tapped={tappedId === m.id} plusN={plus && plus.id === m.id ? plus.n : null} canFavorite={can('favorites')} onTap={onTileTap} onFavorite={onTileFavorite}
+    return <MenuTile key={m.id} m={m} qty={cartQtyById.get(m.id) || 0} tapped={tappedId === m.id} plusN={plus && plus.id === m.id ? plus.n : null} canFavorite={can('favorites') && !editDishes} onTap={editDishes ? onTileEdit : onTileTap} onFavorite={onTileFavorite} editing={editDishes}
       happy={hh ? hh.percent : 0} closedFrom={shut} clash={clashes(m.allergens, allergy).length > 0} />;
   }
   const themeButton = <ThemeSwitch theme={theme} onChange={setTheme} className="pos-icon-btn" />;
@@ -2057,7 +2066,7 @@ export default function RestaurantPosPage() {
 
   // A manager's back office: reports, the menu and stock, the setup — one
   // tap from the till, and back.
-  if (isManager && officeOpen) {
+  if (canOffice && officeOpen) {
     return (
       <div className="dk pos-shell pos-till pos-office" data-brand={session.companyCode}>
         <ManagerHome token={session.token} companyName={session.companyName} employeeName={session.employeeName} logoUrl={restaurantLogoUrl(session.companyCode)}
@@ -2065,7 +2074,9 @@ export default function RestaurantPosPage() {
             <button type="button" className="btn btn-primary tl-btn mh-back" onClick={() => setOfficeOpen(false)}><Icon name="cash" />{drawer ? tr('Back to the till') : tr('To the till')}</button>
             <DeviceLanguage className="pos-lang" />{themeButton}<button type="button" className="btn btn-secondary tl-btn" onClick={logout}>{tr('Log out')}</button>
           </>}
-          onOpen={(t) => setSettingsOpen(t)} />
+          limited={!isManager} can={tillAccess ? tillAccess.can : {}}
+          onOpen={(t) => (isManager ? setSettingsOpen(t) : setQuickMenu({ tab: t }))} />
+        {quickMenu && <QuickMenu token={session.token} {...quickMenu} isManager={isManager} onClose={() => setQuickMenu(null)} onChanged={() => loadMenu(session.token)} onAuth={onSessionEnded} />}
         {settingsOpen && (
           <TillSettings token={session.token} companyName={session.companyName} logoUrl={restaurantLogoUrl(session.companyCode)} initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined} startNew={newDish}
             onClose={() => { setSettingsOpen(false); if (newDish) { setNewDish(false); loadMenu(session.token); } }} onSaved={() => loadAccess()} onAuth={onSessionEnded} refund={refundFromSettings} />
@@ -2081,7 +2092,7 @@ export default function RestaurantPosPage() {
       <div className="dk pos-shell pos-gate" data-brand={session.companyCode}>
         <span className="pos-orb is-a" aria-hidden="true" /><span className="pos-orb is-b" aria-hidden="true" />
         <div className="pos-gate-top">
-          {isManager && <button type="button" className="btn btn-secondary tl-btn" onClick={() => setOfficeOpen(true)}><Icon name="key" />{tr('Back office')}</button>}
+          {canOffice && <button type="button" className="btn btn-secondary tl-btn" onClick={() => setOfficeOpen(true)}><Icon name="key" />{tr('Back office')}</button>}
           <DeviceLanguage className="pos-lang" />
           {themeButton}
           <button type="button" className="btn btn-secondary tl-btn" onClick={logout}>{tr('Log out')}</button>
@@ -2723,7 +2734,7 @@ export default function RestaurantPosPage() {
               { key: 'rota', group: 'manage', icon: <span className="tl-more-emo">🗓️</span>, tone: 'rota', label: tr('Who is on today'),
                 note: rotaToday ? (rotaToday.length ? rotaToday.map((x) => x.name.split(' ')[0]).slice(0, 4).join(', ') + (rotaToday.length > 4 ? ' +' + (rotaToday.length - 4) : '') : tr('Nobody on the rota')) : tr('The rota'),
                 onClick: () => { loadRota(); setRotaOpen(true); } },
-              isManager ? { key: 'office', group: 'manage', icon: 'key', tone: 'settings', label: tr('Back office'), note: tr('Reports, menu and stock, setup'), onClick: () => setOfficeOpen(true) }
+              canOffice ? { key: 'office', group: 'manage', icon: 'key', tone: 'settings', label: tr('Back office'), note: isManager ? tr('Reports, menu and stock, setup') : tr('The menu and the stock'), onClick: () => setOfficeOpen(true) }
                 : { key: 'settings', group: 'manage', icon: 'key', tone: 'settings', label: tr('Till settings'), note: tr('Sales, activity, roles, payments'), onClick: () => setSettingsOpen(true) },
               can('stock') && { key: 'stock', group: 'manage', icon: 'layers', tone: 'stock', label: tr('Stock'), note: tr('Count it, enter what came in'), onClick: () => setStockOpen(true) },
               (can('till') || can('stock') || can('kds')) && { key: 'prep', group: 'manage', icon: <span className="tl-more-emo">🔪</span>, tone: 'prep', label: tr('Prep list'), note: tr('What to have ready today'), onClick: () => setPrepOpen(true) },
@@ -2772,9 +2783,15 @@ export default function RestaurantPosPage() {
                 <span aria-hidden="true">✦</span>{tr('Not on the menu')}
               </button>
             )}
-            {isManager && (
-              <button type="button" className="btn btn-secondary tl-btn tl-custom-btn tl-newdish-btn" onClick={() => { setNewDish(true); setSettingsOpen('menu'); }} title={tr('Add a dish to the menu, in its category')}>
+            {(isManager || can('menu')) && (
+              <button type="button" className="btn btn-secondary tl-btn tl-custom-btn tl-newdish-btn" onClick={() => setQuickMenu({ tab: 'menu', startNew: true })} title={tr('Add a dish to the menu, in its category')}>
                 <span aria-hidden="true">＋</span>{tr('New dish')}
+              </button>
+            )}
+            {(isManager || can('menu')) && (
+              <button type="button" aria-pressed={editDishes} className={'btn tl-btn tl-custom-btn tl-editdish-btn ' + (editDishes ? 'btn-primary' : 'btn-secondary')} onClick={() => setEditDishes((v) => !v)}
+                title={editDishes ? tr('Done: a tap adds a dish to the order again') : tr('Tap a dish to change its name, price or category')}>
+                <span aria-hidden="true">✎</span>{editDishes ? tr('Done editing') : tr('Edit dishes')}
               </button>
             )}
             <div className="dk-segment pos-seg" role="radiogroup" aria-label={tr('Show')}>
@@ -3517,6 +3534,7 @@ export default function RestaurantPosPage() {
             onClose={() => setSendFor(null)} onDone={(d) => { setSendFor(null); loadKitchen(); loadTabs(); setToast(tr('{ref} is out with {rider}.', { ref: d.ref, rider: d.rider.name })); }} />
         </Suspense>
       )}
+      {quickMenu && <QuickMenu token={session.token} {...quickMenu} isManager={isManager} onClose={() => setQuickMenu(null)} onChanged={() => loadMenu(session.token)} onAuth={onSessionEnded} />}
       {settingsOpen && (
         <TillSettings token={session.token} companyName={session.companyName} logoUrl={restaurantLogoUrl(session.companyCode)} initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined} startNew={newDish}
           onClose={() => { setSettingsOpen(false); if (newDish) { setNewDish(false); loadMenu(session.token); } }} onSaved={() => loadAccess()} onAuth={onSessionEnded} refund={refundFromSettings} />

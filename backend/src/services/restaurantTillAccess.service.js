@@ -59,11 +59,12 @@ var EDITABLE_ROLES = ['cashier', 'waiter', 'kitchen'];
 // discount gives discounts and takes the service charge off a bill, comp
 // puts a dish on the house (migration 0168; anyone else asks a manager);
 // bookings takes bookings and runs the waitlist (migration 0171), giftCards
-// sells gift cards (migration 0173).
-var PERMISSIONS = ['till', 'charge', 'keepOpen', 'customItem', 'removeTable', 'refund', 'approveRefunds', 'vipTopUp', 'iou', 'iouPaid', 'favorites', 'stock', 'delivery', 'kds', 'discount', 'comp', 'bookings', 'giftCards'];
+// sells gift cards (migration 0173). menu changes dishes, prices and
+// categories right on the till (removing one for good stays a manager's).
+var PERMISSIONS = ['till', 'charge', 'keepOpen', 'customItem', 'removeTable', 'refund', 'approveRefunds', 'vipTopUp', 'iou', 'iouPaid', 'favorites', 'stock', 'delivery', 'kds', 'discount', 'comp', 'bookings', 'giftCards', 'menu'];
 function only(keys) { var o = {}; PERMISSIONS.forEach(function (p) { o[p] = keys.indexOf(p) >= 0; }); return o; }
 var ROLE_DEFAULTS = {
-  cashier: only(['till', 'charge', 'keepOpen', 'customItem', 'removeTable', 'refund', 'vipTopUp', 'iou', 'iouPaid', 'favorites', 'delivery', 'kds', 'bookings', 'giftCards']),
+  cashier: only(['till', 'charge', 'keepOpen', 'customItem', 'removeTable', 'refund', 'vipTopUp', 'iou', 'iouPaid', 'favorites', 'delivery', 'kds', 'bookings', 'giftCards', 'menu']),
   waiter: only(['till', 'keepOpen', 'kds', 'bookings']),
   kitchen: only(['kds'])
 };
@@ -151,7 +152,8 @@ var REFUSED = {
   discount: 'Your role on the till cannot give discounts. Ask a manager.',
   comp: 'Your role on the till cannot put a dish on the house. Ask a manager.',
   bookings: 'Your role on the till does not take bookings. Ask a manager.',
-  giftCards: 'Your role on the till cannot sell gift cards. Ask a cashier or a manager.'
+  giftCards: 'Your role on the till cannot sell gift cards. Ask a cashier or a manager.',
+  menu: 'Your role on the till cannot change dishes. Ask a manager.'
 };
 
 function posSession(token) { return require('./restaurantPos.service').verifyPosToken(token); }
@@ -433,7 +435,7 @@ function cleanSettings(p, base) {
     var given = (p.roles && p.roles[r]) || {};
     PERMISSIONS.forEach(function (k) { if (given[k] !== undefined) out.roles[r][k] = !!given[k]; });
     // Taking payments is done at the till.
-    if (out.roles[r].charge || out.roles[r].keepOpen || out.roles[r].customItem || out.roles[r].removeTable || out.roles[r].refund || out.roles[r].vipTopUp || out.roles[r].iouPaid || out.roles[r].iou || out.roles[r].favorites || out.roles[r].stock || out.roles[r].discount || out.roles[r].comp || out.roles[r].bookings || out.roles[r].giftCards) out.roles[r].till = true;
+    if (out.roles[r].charge || out.roles[r].keepOpen || out.roles[r].customItem || out.roles[r].removeTable || out.roles[r].refund || out.roles[r].vipTopUp || out.roles[r].iouPaid || out.roles[r].iou || out.roles[r].favorites || out.roles[r].stock || out.roles[r].discount || out.roles[r].comp || out.roles[r].bookings || out.roles[r].giftCards || out.roles[r].menu) out.roles[r].till = true;
     if (out.roles[r].iou && !out.roles[r].charge) out.roles[r].iou = false;
   });
   if (p.paymentMethods !== undefined) {
@@ -703,7 +705,14 @@ async function disputes(token, p, ip) {
 // | 'save' | 'remove', item, id }.
 async function menu(token, p, ip) {
   p = p || {};
-  var m = await settingsManager(token, p.managerPin, ip);
+  // Anyone whose role may edit dishes, on the till itself; removing a dish
+  // or an add-on group for good, and anyone else, a manager.
+  var session = posSession(token);
+  var a = await accessOf(session.posCompanyId, session.posEmployeeId);
+  var m;
+  if (a.can.menu && p.action !== 'remove' && p.action !== 'removeGroup') {
+    m = { session: session, manager: (await pool.query('SELECT id, first_name, last_name FROM employees WHERE id = $1', [session.posEmployeeId])).rows[0] };
+  } else m = await settingsManager(token, p.managerPin, ip);
   var tm = require('./restaurantTillMenu.service');
   var company = m.session.posCompanyId;
   var saved = null;

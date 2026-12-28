@@ -72,7 +72,15 @@ test.before(async function () {
 test.after(async function () { await cleanup(); await pool.end(); });
 
 test('add-ons: a manager makes the groups; the till prices what is picked; the kitchen sees it', async function () {
-  await assert.rejects(access.menu(tok.ama, { action: 'saveGroup', group: { name: 'x' } }, IP), /type a manager's PIN/);
+  // A waiter cannot change the menu; a cashier (Edit dishes) can, on the
+  // till, without a manager's PIN, but not remove a dish for good.
+  await assert.rejects(access.menu(tok.yaw, { action: 'saveGroup', group: { name: 'x' } }, IP), /type a manager's PIN/);
+  var listed = await access.menu(tok.ama, { action: 'list' }, IP);
+  var juiceItem = listed.items.find(function (i) { return i.id === juice; });
+  var after = await access.menu(tok.ama, { action: 'save', item: Object.assign({}, juiceItem, { price: 22 }) }, IP);
+  assert.equal(after.items.find(function (i) { return i.id === juice; }).price, 22, 'the cashier changed the price');
+  await assert.rejects(access.menu(tok.ama, { action: 'remove', id: juice }, IP), /type a manager's PIN/);
+  await access.menu(tok.ama, { action: 'save', item: Object.assign({}, juiceItem, { price: 20 }) }, IP);
   await assert.rejects(access.menu(tok.kojo, { action: 'saveGroup', group: { name: 'Zqx side', minPick: 1, options: [] } }, IP), /add at least one choice/);
   await access.menu(tok.kojo, { action: 'saveGroup', group: { name: 'Zqx side', minPick: 1, maxPick: 1, options: [{ name: 'Zqx rice', price: 0 }, { name: 'Zqx banku', price: 5 }], itemIds: [rice, stew] } }, IP);
   var m = await access.menu(tok.kojo, { action: 'saveGroup', group: { name: 'Zqx extras', minPick: 0, maxPick: 2, options: [{ name: 'Zqx egg', price: 4 }, { name: 'Zqx pepper', price: 0 }, { name: 'Zqx fish', price: 12 }], itemIds: [rice] } }, IP);

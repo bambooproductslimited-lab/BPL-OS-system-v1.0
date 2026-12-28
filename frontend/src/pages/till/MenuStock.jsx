@@ -24,7 +24,10 @@ function emptyItem(category) { return { name: '', category: category || '', pric
 // Square's item types (backend restaurantTillMenu ITEM_TYPES): the item library downloads in its layout.
 const ITEM_TYPES = [['Prepared food and beverage', msg('Prepared food and drink')], ['Physical good', msg('Physical good')], ['Service', msg('Service')], ['Digital', msg('Digital')], ['Event', msg('Event')], ['Donation', msg('Donation')], ['Membership', msg('Membership')]];
 
-export function MenuTab({ token, pin, onFail, startNew }) {
+// editId / startNew with onDone: the till's quick edit (Edit dishes on the
+// till): straight to that dish, and back to the till once saved or let be.
+// canRemove: removing a dish for good is a manager's.
+export function MenuTab({ token, pin, onFail, startNew, editId, onDone, canRemove = true }) {
   const [data, setData] = useState(null);
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
@@ -39,6 +42,15 @@ export function MenuTab({ token, pin, onFail, startNew }) {
   // Opened from the till's ＋ New dish: straight to a new dish, once.
   const [startedNew, setStartedNew] = useState(false);
   useEffect(() => { if (startNew && data && !startedNew) { setStartedNew(true); setNewCat(false); setEdit(emptyItem('')); } }, [startNew, data, startedNew]);
+  useEffect(() => {
+    if (!editId || !data || startedNew) return;
+    setStartedNew(true);
+    const it = data.items.find((i) => i.id === editId);
+    if (it) open(it); else if (onDone) onDone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId, data, startedNew]);
+  // Done with the dish: back to the menu, or to the till for a quick edit.
+  function close(saved) { setEdit(null); if (onDone) onDone(saved); }
   const shown = useMemo(() => {
     if (!data) return [];
     const s = q.trim().toLowerCase();
@@ -54,7 +66,7 @@ export function MenuTab({ token, pin, onFail, startNew }) {
     setBusy(true);
     try {
       const d = await call({ action: 'save', item: { ...edit, price: Number(edit.price), lowStock: edit.lowStock === '' ? 0 : Number(edit.lowStock), stockQty: edit.stockQty === '' ? undefined : Number(edit.stockQty), combo: comboBodyOf(edit.combo), serves: Number(edit.serves) || 0 } });
-      setData(d); setEdit(null); setFlash(edit.id ? tr('{name} saved. The till shows it now.', { name: edit.name }) : tr('{name} added to the menu.', { name: edit.name }));
+      setData(d); close(true); setFlash(edit.id ? tr('{name} saved. The till shows it now.', { name: edit.name }) : tr('{name} added to the menu.', { name: edit.name }));
     } catch (err) { onFail(err); } finally { setBusy(false); }
   }
   async function remove() {
@@ -90,7 +102,7 @@ export function MenuTab({ token, pin, onFail, startNew }) {
     const startCounting = edit.trackStock && !(data.items.find((i) => i.id === edit.id) || {}).trackStock;
     return (
       <form className="ts-sec ts-mn-edit" onSubmit={save}>
-        <button type="button" className="pos-link ts-back" onClick={() => setEdit(null)}>← {tr('Back to the menu')}</button>
+        <button type="button" className="pos-link ts-back" onClick={() => close(false)}>← {onDone ? tr('Back to the till') : tr('Back to the menu')}</button>
         <h3>{edit.id ? edit.name : tr('A new dish')}</h3>
         <div className="ts-mn-grid">
           <div className="field"><label htmlFor="mn-name">{tr('Name')}</label><input id="mn-name" className="input" required maxLength={100} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></div>
@@ -182,8 +194,8 @@ export function MenuTab({ token, pin, onFail, startNew }) {
           </div>
         )}
         <div className="ts-mn-actions">
-          {edit.id && <button type="button" className="pos-link is-bad" disabled={busy} onClick={remove}>{tr('Remove from the menu')}</button>}
-          <button type="button" className="btn btn-secondary" onClick={() => setEdit(null)}>{tr('Cancel')}</button>
+          {edit.id && canRemove && <button type="button" className="pos-link is-bad" disabled={busy} onClick={remove}>{tr('Remove from the menu')}</button>}
+          <button type="button" className="btn btn-secondary" onClick={() => close(false)}>{tr('Cancel')}</button>
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? tr('Saving…') : edit.id ? tr('Save dish') : tr('Add to the menu')}</button>
         </div>
       </form>

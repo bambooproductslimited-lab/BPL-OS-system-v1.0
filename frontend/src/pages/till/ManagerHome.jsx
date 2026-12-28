@@ -27,12 +27,18 @@ const SECTIONS = [
 
 function dayISO(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
 
-export default function ManagerHome({ token, companyName, employeeName, logoUrl, tools, onOpen }) {
+// limited: a cashier's back office (Edit dishes, Count the stock): the menu
+// and the stock only, opened right on the till.
+export default function ManagerHome({ token, companyName, employeeName, logoUrl, tools, onOpen, limited, can = {} }) {
   const [live, setLive] = useState({});
   useEffect(() => {
     let on = true;
     const today = dayISO(new Date());
     const ask = (path, body, key, pick) => posFetch('POST', path, token, body).then((d) => on && setLive((l) => ({ ...l, [key]: pick(d) }))).catch(() => {});
+    if (limited) {
+      if (can.stock) ask('/pos/stock', { action: 'list' }, 'stock', (d) => ({ low: d.menu.concat(d.supplies, d.ingredients).filter((i) => i.isLow).length, items: d.menu.length }));
+      return () => { on = false; };
+    }
     ask('/pos/settings/sales', { from: today, to: today, limit: 1 }, 'sales', (d) => d.totals);
     ask('/pos/settings/drawers', {}, 'drawers', (d) => d.drawers.filter((x) => x.session.status === 'open'));
     ask('/pos/settings/disputes', { filter: { status: 'open' } }, 'disputes', (d) => d.totals);
@@ -48,7 +54,7 @@ export default function ManagerHome({ token, companyName, employeeName, logoUrl,
     ask('/pos/settings/timecards', { action: 'week' }, 'timecards', (d) => ({ onNow: d.staff.filter((p) => p.onNow).length, hours: d.hours, missed: d.missed.length, late: d.late }));
     ask('/pos/settings/purchasing', { action: 'list' }, 'purchasing', (d) => ({ sent: d.orders.filter((o) => o.status === 'sent').length, drafts: d.orders.filter((o) => o.status === 'draft').length }));
     return () => { on = false; };
-  }, [token]);
+  }, [token, limited, can.stock]);
 
   function figure(k) {
     const s = live.sales, dr = live.drawers, dp = live.disputes, ac = live.accounts, st = live.stock, sc = live.screens, fb = live.feedback, tp = live.tips, fc = live.costs;
@@ -95,7 +101,7 @@ export default function ManagerHome({ token, companyName, employeeName, logoUrl,
       <header className="mh-top">
         <div className="mh-who">
           {logoUrl && <span className="pos-top-logo-wrap"><img className="pos-top-logo" src={logoUrl} alt="" /></span>}
-          <div><strong>{companyName}</strong><small>{employeeName} · {tr('Manager')}</small></div>
+          <div><strong>{companyName}</strong><small>{employeeName} · {limited ? tr('Cashier') : tr('Manager')}</small></div>
         </div>
         <div className="mh-tools">{tools}</div>
       </header>
@@ -103,10 +109,10 @@ export default function ManagerHome({ token, companyName, employeeName, logoUrl,
         <span className="mh-hero-ico" aria-hidden="true"><Icon name="key" /></span>
         <div>
           <h1>{tr('Back office')}</h1>
-          <p>{tr('Reports, the menu and stock, and the till\'s setup. Orders and money are on the till: open your own drawer there when the cashier on duty is away.')}</p>
+          <p>{limited ? tr('Change dishes, prices and categories, and add new ones. Saved, the till shows them at once.') : tr('Reports, the menu and stock, and the till\'s setup. Orders and money are on the till: open your own drawer there when the cashier on duty is away.')}</p>
         </div>
       </section>
-      {SECTIONS.map(([g, title, note, tiles]) => (
+      {(limited ? SECTIONS.filter(([g]) => g === 'menu').map(([g, t, n, tiles]) => [g, t, n, tiles.filter(([k]) => (k === 'menu' && can.menu) || (k === 'stock' && can.stock))]) : SECTIONS).map(([g, title, note, tiles]) => (
         <section key={g} className={'mh-sec is-' + g}>
           <h2>{tr(title)}<small>{tr(note)}</small></h2>
           <div className="mh-tiles">
