@@ -1320,8 +1320,9 @@ export default function RestaurantPosPage() {
     setPrinting(true);
     setPrinterError(null);
     try {
-      const bytes = buildDrawerReportBytes(report, session.companyName, session.employeeName, { lineWidth: printer.lineWidth });
-      await printer.write(bytes);
+      const bytes = buildDrawerReportBytes(report, session.companyName, session.employeeName, { lineWidth: printer.receiptWidth || printer.lineWidth });
+      // (As a receipt: laid out narrower, printed big across the paper.)
+      await printer.write(bytes, { kind: 'receipt', title: 'Drawer report' });
     } catch (err) {
       setPrinterError(tr('Could not print: {message}', { message: err.message }));
     } finally {

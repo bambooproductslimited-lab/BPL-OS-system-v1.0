@@ -632,39 +632,47 @@ export function buildKitchenReportBytes(r, companyName, opts) {
 export function buildDrawerReportBytes(report, companyName, cashierName, opts) {
   opts = opts || {};
   var width = opts.lineWidth || LINE_WIDTH_58MM;
-  var out = [];
-  out = out.concat(start(opts));
-  out = out.concat(ALIGN_LEFT, BOLD_ON);
-  out = out.concat(line('Drawer Report: ' + (cashierName || '')));
-  out = out.concat(BOLD_OFF);
+  var thin = function () { return line(new Array(width + 1).join('-')); };
+  var row = function (label, amount, bold) { return bold ? [].concat(BOLD_ON, line(twoColumn(label, amount, width)), BOLD_OFF) : line(twoColumn(label, amount, width)); };
+  var signed = function (n) { return (n < 0 ? '-' : '') + money2(Math.abs(n)); };
+  var day = function (d) { return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  var clock = function (d) { return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
   var opened = new Date(report.session.openedAt);
   var closed = report.session.closedAt ? new Date(report.session.closedAt) : null;
-  out = out.concat(line(opened.toLocaleString() + (closed ? ' -' : '')));
-  if (closed) out = out.concat(line(closed.toLocaleString()));
-  out = out.concat(line(companyName || ''));
-  out = out.concat(line(new Array(width + 1).join('-')));
-  out = out.concat(line(twoColumn('Starting Cash', money2(report.startingCash), width)));
-  out = out.concat(line(twoColumn('Cash Sales', money2(report.cashSales), width)));
-  if (report.iouPaidCash > 0) out = out.concat(line(twoColumn('IOUs paid in cash', money2(report.iouPaidCash), width)));
-  if (report.vipTopUpsCash > 0) out = out.concat(line(twoColumn('VIP money in cash', money2(report.vipTopUpsCash), width)));
-  out = out.concat(line(twoColumn('Cash Refunds', money2(report.cashRefunds), width)));
-  out = out.concat(line(twoColumn('Paid In/Out', (report.netPaidInOut < 0 ? '-' : '') + money2(Math.abs(report.netPaidInOut)), width)));
-  if (report.safeDrops > 0) out = out.concat(line(twoColumn('Into the safe', '-' + money2(report.safeDrops), width)));
-  if (report.pettyCash > 0) out = out.concat(line(twoColumn('Petty cash', '-' + money2(report.pettyCash), width)));
-  out = out.concat(line(twoColumn('Expected in Drawer', money2(report.expected), width)));
-  out = out.concat(line(twoColumn('Actual in Drawer', report.actual == null ? '' : money2(report.actual), width)));
-  out = out.concat(line(twoColumn('Difference', report.difference == null ? '' : ((report.difference < 0 ? '-' : '') + money2(Math.abs(report.difference))), width)));
-  out = out.concat(line(new Array(width + 1).join('-')));
-  if (report.movements.length) {
-    out = out.concat(BOLD_ON, line('PAID IN/OUT'), BOLD_OFF);
-    report.movements.forEach(function (m) {
-      var label = (m.direction === 'in' ? 'Paid in at ' : 'Paid out at ') + new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      out = out.concat(line(label));
-      if (m.note) out = out.concat(line(m.note));
-      out = out.concat(line(twoColumn('', (m.direction === 'out' ? '-' : '') + money2(m.amount), width)));
-    });
-    out = out.concat(line(twoColumn('Total Paid In/Out', (report.netPaidInOut < 0 ? '-' : '') + money2(Math.abs(report.netPaidInOut)), width)));
+  // Laid out as the receipt: the restaurant and today, the title big in the
+  // middle, then who and when, the money in two columns, the totals bold.
+  var out = [].concat(start(opts), sqHead(companyName, '', closed || new Date(), width), sqTitle('DRAWER REPORT', width));
+  out = out.concat(ALIGN_LEFT, thin());
+  out = out.concat(BOLD_ON, line(twoColumn('Cashier', String(cashierName || '').slice(0, width - 9), width)), BOLD_OFF);
+  out = out.concat(line(twoColumn('Opened', day(opened) + ' ' + clock(opened), width)));
+  out = out.concat(line(twoColumn('Closed', closed ? day(closed) + ' ' + clock(closed) : 'Still open', width)));
+  out = out.concat(ruleLine(width));
+  out = out.concat(row('Starting cash', money2(report.startingCash)), row('Cash sales', money2(report.cashSales)));
+  if (report.iouPaidCash > 0) out = out.concat(row('IOUs paid in cash', money2(report.iouPaidCash)));
+  if (report.vipTopUpsCash > 0) out = out.concat(row('VIP money in cash', money2(report.vipTopUpsCash)));
+  out = out.concat(row('Cash refunds', '-' + money2(report.cashRefunds)), row('Paid in/out', signed(report.netPaidInOut)));
+  if (report.safeDrops > 0) out = out.concat(row('Into the safe', '-' + money2(report.safeDrops)));
+  if (report.pettyCash > 0) out = out.concat(row('Petty cash', '-' + money2(report.pettyCash)));
+  out = out.concat(ruleLine(width));
+  out = out.concat(row('Expected', money2(report.expected), true));
+  out = out.concat(row('Counted', report.actual == null ? '-' : money2(report.actual), true));
+  out = out.concat(ruleLine(width));
+  if (report.difference != null) {
+    var diff = Number(report.difference);
+    var verdict = Math.abs(diff) < 0.005 ? 'DRAWER BALANCED' : diff < 0 ? 'SHORT ' + money2(Math.abs(diff)) : 'OVER ' + money2(diff);
+    out = out.concat(ALIGN_CENTER, BOLD_ON, DOUBLE_ON);
+    wrapWords(verdict, Math.floor(width / 2)).forEach(function (l) { out = out.concat(line(l)); });
+    out = out.concat(DOUBLE_OFF, BOLD_OFF, ALIGN_LEFT, ruleLine(width));
   }
+  if (report.movements.length) {
+    out = out.concat(ALIGN_CENTER, BOLD_ON, line('PAID IN / OUT'), BOLD_OFF, ALIGN_LEFT);
+    report.movements.forEach(function (m) {
+      out = out.concat(row((m.direction === 'in' ? 'In  ' : 'Out ') + clock(new Date(m.createdAt)), (m.direction === 'out' ? '-' : '') + money2(m.amount)));
+      if (m.note) wrapWords(m.note, width - 2).forEach(function (l) { out = out.concat(line('  ' + l)); });
+    });
+    out = out.concat(thin(), row('Total paid in/out', signed(report.netPaidInOut), true), ruleLine(width));
+  }
+  out = out.concat(ALIGN_CENTER, line('Printed ' + day(new Date()) + ' ' + clock(new Date())), ALIGN_LEFT);
   out = out.concat(FEED(3));
   if (opts.cutAfter !== false) out = out.concat(CUT);
   return out;
