@@ -20152,4 +20152,5 @@ export default {
   "Change dishes, prices and categories, and add new ones. Saved, the till shows them at once.": "修改菜品、价格和类别，并添加新菜品。保存后收银机立即显示。",
   "That did not work. Try again.": "操作未成功，请重试。",
   "Edit a dish": "编辑菜品",
+  "Ticket printed again at the kitchen, marked REPRINT.": "已在厨房重新打印，标为“重印”。",
 };

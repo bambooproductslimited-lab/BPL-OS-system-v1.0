@@ -156,6 +156,15 @@ test('a waiter sends an order: each kitchen prints its own dishes, the counter t
   assert.equal(c.length, 1);
   assert.equal(c[0].kind, 'stub');
   assert.ok(/ORDER SENT/.test(c[0].text) && /> ZPR GRILL/.test(c[0].text) && /> ZPR BAR PRINTER/.test(c[0].text) && /2 x Zpr groundnut stew/.test(c[0].text));
+  // Printed again from the till: the same ticket on the same kitchens, marked REPRINT; no summary.
+  assert.equal((await pos.reprintKitchen(tok.yaw, { id: tab.id })).printed, 2);
+  var g2 = await printAll(MAC.grill);
+  assert.equal(g2.length, 1);
+  assert.ok(/\*\* REPRINT \*\*/.test(g2[0].text) && /NOT A NEW ORDER/.test(g2[0].text) && /ZPR T1/.test(g2[0].text) && /#\d+/.test(g2[0].text) && /2 x Zpr groundnut stew/.test(g2[0].text) && /Waiter: Yaw Zpr/.test(g2[0].text));
+  assert.ok(!/undefined/.test(g2[0].text));
+  assert.equal((await printAll(MAC.bar)).length, 1);
+  assert.equal((await printAll(MAC.counter)).length, 0);
+  await assert.rejects(pos.reprintKitchen(tok.yaw, { id: 'nope' }), /Choose the order/);
   // The cashier's till hears of it; the waiter's own does not tell the waiter.
   var cashier = await tables.inbox(tok.ama);
   assert.equal(cashier.sent.length, 1);

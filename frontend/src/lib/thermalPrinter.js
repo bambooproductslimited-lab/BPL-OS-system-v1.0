@@ -554,7 +554,7 @@ export function buildKitchenChitBytes(chit, companyName, opts) {
   var rule = new Array(width + 1).join('-');
   var out = [].concat(start(opts), ALIGN_CENTER);
   out = out.concat(BOLD_ON, line(String(chit.station || 'Kitchen').toUpperCase()), BOLD_OFF);
-  out = out.concat(BOLD_ON, DOUBLE_ON, line('#' + chit.number), DOUBLE_OFF);
+  out = out.concat(BOLD_ON, DOUBLE_ON, chit.number != null && chit.number !== '' ? line('#' + chit.number) : [], DOUBLE_OFF);
   var where = chit.fulfillment === 'togo' ? 'TO GO' : chit.fulfillment === 'pickup' ? 'COUNTER' : chit.fulfillment === 'delivery' ? 'DELIVERY' : (chit.tableName || chit.label || 'COUNTER');
   out = out.concat(DOUBLE_ON, line(where.toUpperCase().slice(0, 16)), DOUBLE_OFF, BOLD_OFF);
   if (opts.courseName) out = out.concat(BOLD_ON, line('** ' + opts.courseName.toUpperCase() + ' **'), BOLD_OFF);

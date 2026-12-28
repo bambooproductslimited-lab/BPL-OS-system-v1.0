@@ -1178,6 +1178,18 @@ async function fireCourse(token, id, p) {
   return Object.assign((await tabRows(company, ' AND t.id = $2', [id]))[0], out);
 }
 
+// POST /pos/kitchen-reprint { id } — an open order's or a sale's kitchen
+// tickets printed again on the kitchens' printers, marked REPRINT, in the
+// same layout as the first time. { printed: 0 } when no kitchen printer has
+// them (the till then prints them itself).
+async function reprintKitchen(token, p) {
+  var session = await access.need(token, 'till');
+  var id = p && p.id;
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) fail('invalid', 'Choose the order to print again.');
+  var printed = await withTransaction(function (client) { return printers().reprintKitchen(client, session.posCompanyId, id); });
+  return { printed: printed };
+}
+
 async function removeTab(token, id) {
   var session = await access.need(token, 'removeTable');
   var paidOnline = [];
@@ -1967,6 +1979,7 @@ async function removeTillDrawers(ctx, companyId) {
 }
 
 module.exports = {
+  reprintKitchen: reprintKitchen,
   removeTillDrawers: removeTillDrawers, tillSales: tillSales, voidTillSales: voidTillSales,
   moveDishes: moveDishes, mergeTabs: mergeTabs, moveTab: moveTab, approve: approve, sendReceipt: sendReceipt, publicReceipt: publicReceipt, phoneDigits: phoneDigits,
   login: login, openKds: openKds, menuForSession: menuForSession, createOrder: createOrder,

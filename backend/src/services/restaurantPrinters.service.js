@@ -124,7 +124,9 @@ function kitchenDoc(printer, t, items, o) {
   var cols = colsOf(printer.paper_mm);
   var when = t.fired_at || t.created_at;
   var extra = t.course && o.courseNames ? [L('** ' + String(o.courseNames[t.course - 1] || 'Course ' + t.course).toUpperCase() + ' **', { align: 'center', bold: true })] : [];
-  var lines = topOf(t, cols, String(printer.name || 'Kitchen').toUpperCase(), when, extra).concat(allergyLines(t, cols));
+  // Printed again (reprintKitchen): the same ticket, marked so nobody cooks it twice.
+  var lines = (o.reprint ? [big('** REPRINT **', { align: 'center' }), L('NOT A NEW ORDER', { align: 'center', bold: true })] : [])
+    .concat(topOf(t, cols, String(printer.name || 'Kitchen').toUpperCase(), when, extra)).concat(allergyLines(t, cols));
   if (peopleLine(t)) lines.push(L(peopleLine(t)));
   lines.push({ t: 'feed', n: 1 });
   items.forEach(function (it, i) {
@@ -244,7 +246,7 @@ async function sendKitchen(db, companyId, ticketIds, o) {
   var tickets = (await db.query('SELECT * FROM restaurant_kitchen_tickets WHERE id = ANY($1::uuid[]) ORDER BY course, created_at', [ticketIds])).rows;
   var items = (await db.query(
     "SELECT i.*, s.name AS station_name FROM restaurant_kitchen_items i LEFT JOIN restaurant_kds_stations s ON s.id = i.station_id " +
-    "WHERE i.ticket_id = ANY($1::uuid[]) AND i.status = 'cooking' ORDER BY s.sort_order, s.name, i.seat NULLS FIRST, i.created_at", [ticketIds])).rows;
+    "WHERE i.ticket_id = ANY($1::uuid[]) AND " + (o.reprint ? "i.status <> 'cancelled'" : "i.status = 'cooking'") + " ORDER BY s.sort_order, s.name, i.seat NULLS FIRST, i.created_at", [ticketIds])).rows;
   if (!items.length) return 0;
   var settings = await access.settingsOf(companyId, db);
   var courseNames = settings.courses && settings.courses.on ? settings.courses.names || [] : null;
@@ -257,13 +259,13 @@ async function sendKitchen(db, companyId, ticketIds, o) {
     for (var p = 0; p < printers.length; p++) {
       var pr = printers[p];
       var here = mine.filter(function (it) { return (pr.station_ids || []).indexOf(it.station_id) >= 0; });
-      if (here.length) made += await addJob(db, pr, 'kitchen', '#' + t.number + ' ' + whereOf(t), kitchenDoc(pr, t, here, { courseNames: courseNames, byName: byName }), { ticketId: t.id, by: t.sent_by });
+      if (here.length) made += await addJob(db, pr, 'kitchen', '#' + t.number + ' ' + whereOf(t), kitchenDoc(pr, t, here, { courseNames: courseNames, byName: byName, reprint: !!o.reprint }), { ticketId: t.id, by: t.sent_by });
     }
   }
   // The summary: one per round, with every ticket of it.
   // (Not on a printer that has just printed this round's kitchen ticket: it has it all already.)
   var gotTicket = new Set(printers.filter(function (pr) { return items.some(function (it) { return (pr.station_ids || []).indexOf(it.station_id) >= 0; }); }).map(function (pr) { return pr.id; }));
-  var stubs = printers.filter(function (pr) { return pr.stubs && !gotTicket.has(pr.id); });
+  var stubs = o.reprint ? [] : printers.filter(function (pr) { return pr.stubs && !gotTicket.has(pr.id); });
   if (stubs.length) {
     var first = tickets[0];
     var groups = [];
@@ -278,6 +280,16 @@ async function sendKitchen(db, companyId, ticketIds, o) {
     for (var s = 0; s < stubs.length; s++) made += await addJob(db, stubs[s], 'stub', 'Order #' + first.number + ' ' + whereOf(first), stubDoc(stubs[s], first, groups, { byName: stubBy }), { ticketId: first.id, by: first.sent_by });
   }
   return made;
+}
+
+// The kitchen tickets of an open order or a sale printed again on the
+// kitchens' printers, exactly as they first came out but marked REPRINT
+// (the till's Tickets and Transactions). Dishes taken off are left out, and
+// a course still waiting is not printed. Returns how many were printed.
+async function reprintKitchen(db, companyId, id, o) {
+  var ids = (await db.query("SELECT id FROM restaurant_kitchen_tickets WHERE company_id = $1 AND (tab_id = $2 OR order_id = $2) AND status <> 'held'", [companyId, id])).rows
+    .map(function (r) { return r.id; });
+  return sendKitchen(db, companyId, ids, Object.assign({}, o || {}, { reprint: true }));
 }
 
 // Dishes taken off after the kitchen had them ([{ ticketId, stationId,
@@ -667,7 +679,7 @@ async function manage(token, p, ip, origin) {
 }
 
 module.exports = {
-  poll: poll, fetchJob: fetchJob, finishJob: finishJob, sendKitchen: sendKitchen, sendVoids: sendVoids, summary: summary, sentByOthers: sentByOthers,
+  poll: poll, fetchJob: fetchJob, finishJob: finishJob, sendKitchen: sendKitchen, reprintKitchen: reprintKitchen, sendVoids: sendVoids, summary: summary, sentByOthers: sentByOthers,
   tillStatus: tillStatus, tillPrint: tillPrint, printAgain: printAgain, cancelJob: cancelJob, letGoFailed: letGoFailed, queued: queued, claim: claim, manage: manage, linkOf: linkOf, linkCompany: linkCompany,
   kitchenDoc: kitchenDoc, stubDoc: stubDoc, voidDoc: voidDoc, cleanDoc: cleanDoc
 };

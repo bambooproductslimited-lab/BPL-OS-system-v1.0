@@ -313,6 +313,10 @@ router.post('/tabs/:id/join', posAuth, async function (req, res, next) {
 router.post('/tabs/:id/move', posAuth, async function (req, res, next) {
   try { res.json(await restaurantPosService.moveTab(req.posToken, req.params.id, req.body)); } catch (e) { next(e); }
 });
+// An order's kitchen tickets printed again, as they first came out, marked REPRINT.
+router.post('/kitchen-reprint', posAuth, async function (req, res, next) {
+  try { res.json(await restaurantPosService.reprintKitchen(req.posToken, req.body)); } catch (e) { next(e); }
+});
 // The next course called: what waited at the kitchen is cooked now.
 router.post('/tabs/:id/fire', posAuth, async function (req, res, next) {
   try { res.json(await restaurantPosService.fireCourse(req.posToken, req.params.id, req.body)); } catch (e) { next(e); }

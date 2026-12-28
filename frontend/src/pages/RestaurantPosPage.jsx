@@ -1919,7 +1919,17 @@ export default function RestaurantPosPage() {
   // The kitchen ticket of a sale, printed again from Transactions (marked as
   // a reprint): its dishes, its table and waiter, on the kitchen's printer
   // (or the till's own); with no printer, shown to print.
+  // First on the kitchens' own printers, in the same layout as the ticket
+  // that first came out (marked REPRINT); true when they printed it.
+  async function reprintOnKitchen(id) {
+    try {
+      const r = await posFetch('POST', '/pos/kitchen-reprint', session.token, { id });
+      if (r && r.printed > 0) { setToast(tr('Ticket printed again at the kitchen, marked REPRINT.')); return true; }
+    } catch (err) { if (err.status === 401) throw err; }
+    return false;
+  }
   async function reprintTicket(r) {
+    if (r.id && await reprintOnKitchen(r.id)) { setTxnOpen(false); return; }
     const chit = {
       station: 'Kitchen', number: r.orderNo, reprint: true, fulfillment: r.fulfillment === 'dine_in' ? '' : (r.fulfillment || ''),
       tableName: r.table || '', waiterName: r.waiter || '', guestName: r.customer || '', sentAt: r.at,
@@ -1931,8 +1941,9 @@ export default function RestaurantPosPage() {
   // An open ticket's dishes printed again for the kitchen, marked as a
   // reprint so nobody cooks them twice (Tickets list).
   async function reprintTab(t) {
+    if (await reprintOnKitchen(t.id)) { setTabsOpen(false); return; }
     const chit = {
-      station: 'Kitchen', number: t.name, reprint: true, fulfillment: t.fulfillment === 'dine_in' ? '' : (t.fulfillment || ''),
+      station: 'Kitchen', number: t.kitchenTicket ? t.kitchenTicket.number : '', reprint: true, fulfillment: t.fulfillment === 'dine_in' ? '' : (t.fulfillment || ''),
       tableName: tablePlace(t.tableName, t.label) !== t.name ? tablePlace(t.tableName, t.label) : '', waiterName: t.waiterName || '', guestName: t.guestName || t.customerName || '', sentAt: t.createdAt,
       items: (t.lines || []).filter((l) => !l.fee).map((l) => ({ name: l.name, qty: Number(l.qty), note: l.note || '', mods: l.modifiers || [], seat: l.seat || null }))
     };
