@@ -20153,4 +20153,8 @@ export default {
   "That did not work. Try again.": "操作未成功，请重试。",
   "Edit a dish": "编辑菜品",
   "Ticket printed again at the kitchen, marked REPRINT.": "已在厨房重新打印，标为“重印”。",
+  "Off: this order is served from the counter, so the kitchen screens and printers do not get it.": "关闭：此订单从柜台直接出餐，厨房屏幕和打印机不会收到。",
+  "Not for the kitchen": "不送厨房",
+  "Send to the kitchen": "送厨房",
+  "Not for the kitchen: served from the counter": "不送厨房：柜台直接出餐",
 };

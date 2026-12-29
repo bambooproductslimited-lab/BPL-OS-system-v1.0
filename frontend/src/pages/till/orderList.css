@@ -114,3 +114,8 @@
 .sc-dlg .pos-pin { justify-content: center; margin: 14px 0 6px; }
 .sc-dlg .pos-keypad { margin: 8px auto 0; max-width: 300px; }
 .pos-stat.is-sales .pos-stat-hidden { letter-spacing: 3px; }
+
+/* This order to the kitchen or not (served from the counter). */
+.pos-kds-toggle { display: flex; align-items: center; gap: 10px; margin: 6px 0 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid #cfe3d3; background: #eef8f0; font-weight: 600; cursor: pointer; }
+.pos-kds-toggle input { width: 20px; height: 20px; accent-color: #2e7d4f; }
+.pos-kds-toggle.is-off { border-color: #f0c9c2; background: #fdf0ed; color: #9a3b2a; }

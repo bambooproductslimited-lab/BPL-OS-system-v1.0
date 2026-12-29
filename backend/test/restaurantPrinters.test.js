@@ -206,6 +206,24 @@ test('a table orders again: the kitchen prints only the new dishes, not the whol
   await printAll(MAC.grill); await printAll(MAC.bar); await printAll(MAC.counter);
 });
 
+test('an order not for the kitchen: nothing printed or on the screens, and a later round sends only what is new', async function () {
+  var tab = await pos.saveTab(tok.yaw, { tableId: t2, waiterId: people.yaw, fulfillment: 'dine_in', noKitchen: true, items: [{ menuItemId: stew, qty: 1 }, { menuItemId: juice, qty: 1 }] });
+  assert.deepEqual(await printAll(MAC.grill), []);
+  assert.deepEqual(await printAll(MAC.bar), []);
+  assert.deepEqual(await printAll(MAC.counter), []);
+  assert.deepEqual(tab.chits || [], []);
+  var cooking = (await pool.query("SELECT count(*)::int AS n FROM restaurant_kitchen_tickets WHERE tab_id = $1 AND status <> 'served'", [tab.id])).rows[0].n;
+  assert.equal(cooking, 0, 'nothing on the kitchen screens');
+  // Called again, this time for the kitchen: only the new stew goes.
+  await pos.saveTab(tok.yaw, { id: tab.id, tableId: t2, waiterId: people.yaw, fulfillment: 'dine_in', items: [{ menuItemId: stew, qty: 2 }, { menuItemId: juice, qty: 1 }] });
+  var g = await printAll(MAC.grill);
+  assert.equal(g.length, 1);
+  assert.ok(/1 x Zpr groundnut stew/.test(g[0].text), g[0].text);
+  assert.deepEqual(await printAll(MAC.bar), []);
+  await pos.removeTab(tok.ama, tab.id).catch(function () {});
+  await printAll(MAC.grill); await printAll(MAC.bar); await printAll(MAC.counter);
+});
+
 test('with nobody at a till: a table\'s QR order sent straight on prints in its kitchens; an order removed prints its voids', async function () {
   await access.saveSettings(tok.kojo, { settings: { qrOrders: { on: true, straightToKitchen: true } } }, IP);
   await tables.place('zprqrtable0001', { items: [{ menuItemId: stew, qty: 1 }, { menuItemId: juice, qty: 2 }] }, '10.9.7.40');

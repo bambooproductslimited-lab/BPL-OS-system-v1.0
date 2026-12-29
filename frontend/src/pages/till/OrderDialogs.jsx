@@ -137,7 +137,7 @@ export function DeliveryDialog({ value, customer, pickup, onSave, onClose, onPic
 // dish taken off is called out — the kitchen stops it.
 // courseFor(line): its course and whether it waits for the waiter's call
 // ({ name, waits }), when courses are on; allergy: the order's alert.
-export function SendConfirmDialog({ cart, sent, total: billTotal, fulfillment, where, customer, waiter, delivery, kitchenNote, busy, error, onConfirm, onClose, courseFor, allergy }) {
+export function SendConfirmDialog({ noKitchen, cart, sent, total: billTotal, fulfillment, where, customer, waiter, delivery, kitchenNote, busy, error, onConfirm, onClose, courseFor, allergy }) {
   const before = new Map((sent || []).map((l) => [lineKey(l), l.qty]));
   const now = new Map(cart.map((l) => [lineKey(l), l]));
   const going = [];
@@ -160,7 +160,7 @@ export function SendConfirmDialog({ cart, sent, total: billTotal, fulfillment, w
         {fulfillment === 'delivery' && delivery && (
           <p className="tl-send-deliver"><Icon name="send" /><span><b>{delivery.address}</b><br />{delivery.name} · {delivery.phone}</span></p>
         )}
-        <h3 className="tl-send-h">{going.length ? tr('Going to the kitchen now') : tr('Nothing new for the kitchen')}</h3>
+        <h3 className="tl-send-h">{noKitchen && going.length ? '🚫 ' + tr('Not for the kitchen: served from the counter') : going.length ? tr('Going to the kitchen now') : tr('Nothing new for the kitchen')}</h3>
         {going.length > 0 && (
           <ul className="tl-send-list">
             {going.map((l) => (

@@ -323,6 +323,8 @@ export default function RestaurantPosPage() {
   const [allergy, setAllergy] = useState(null);
   const [allergyOpen, setAllergyOpen] = useState(false);
   const [chits, setChits] = useState(null);
+  // This order's dishes not for the kitchen screens or printers (served from the counter): the cashier's choice, each order.
+  const [noKitchen, setNoKitchen] = useState(false);
 
   // Table/waiter/guest — all optional, attached to the CURRENT in-progress
   // order only (like the cart itself: reset after each sale, never
@@ -1587,6 +1589,7 @@ export default function RestaurantPosPage() {
       payments: payments,
       tabId: currentTab ? currentTab.id : undefined,
       kitchenNote: kitchenNote.trim() || undefined,
+      noKitchen: noKitchen || undefined,
       adjust: adjustBody(),
       tip: tip > 0 ? tip : undefined,
       clientRef: newRef()
@@ -1684,7 +1687,7 @@ export default function RestaurantPosPage() {
     setCurrentTab(null);
     setSentLines([]);
     setBillAdjust(NO_ADJUST);
-    setGuests(null); setSeat(null); setAllergy(null);
+    setGuests(null); setSeat(null); setAllergy(null); setNoKitchen(false);
     setDelivery({ name: '', phone: '', address: '' });
     setFulfillment(tillSettings.defaultFulfillment || 'dine_in');
   }
@@ -1715,6 +1718,7 @@ export default function RestaurantPosPage() {
         id: currentTab ? currentTab.id : undefined, label: label || pickupLabel() || '',
         items: cart.map(lineBody),
         kitchenNote: kitchenNote.trim() || undefined,
+        noKitchen: noKitchen || undefined,
         adjust: adjustBody(),
         clientRef: currentTab ? undefined : newRef()
       }, who, { tableId: fulfillment === 'dine_in' && tbl && tbl.id ? tbl.id : undefined });
@@ -1777,7 +1781,7 @@ export default function RestaurantPosPage() {
   // to print. → 'hub', { failed }, 'printed', or null (no kitchens set up).
   async function kitchenOffline(dishes, meta) {
     const o = outageLoad(coRef.current);
-    if (!o || !dishes.length) return null;
+    if (!o || !dishes.length || noKitchen) return null;
     const english = (x, v) => (v ? x.replace('{n}', v.n) : x);
     const categoryOf = (l) => (l.custom ? l.custom.category : l.category || (menuById.get(l.menuItemId) || {}).category || '');
     const cf = sendCourseFor();
@@ -2577,6 +2581,12 @@ export default function RestaurantPosPage() {
               </button>
             )}
           </div>
+        )}
+        {cart.length > 0 && !appOrder && (
+          <label className={'pos-kds-toggle' + (noKitchen ? ' is-off' : '')} title={tr('Off: this order is served from the counter, so the kitchen screens and printers do not get it.')}>
+            <input type="checkbox" checked={!noKitchen} onChange={(e) => setNoKitchen(!e.target.checked)} />
+            <span>{noKitchen ? '🚫 ' + tr('Not for the kitchen') : '🍳 ' + tr('Send to the kitchen')}</span>
+          </label>
         )}
         <div className="pos-order-actions">
           {can('keepOpen') && !appOrder && <button type="button" className="btn btn-secondary pos-send" disabled={!cart.length || savingTab} onClick={sendToKitchen} title={tr('Send to the kitchen and keep the order open to pay later')}>
@@ -3462,7 +3472,7 @@ export default function RestaurantPosPage() {
           onSave={(d) => { setDelivery(d); if (fulfillment !== 'pickup') setFulfillment('delivery'); setDeliveryOpen(false); }} />
       )}
       {sendConfirm && (
-        <SendConfirmDialog cart={cart} sent={sentLines} total={bill.total} fulfillment={fulfillment} allergy={allergy} courseFor={sendCourseFor()}
+        <SendConfirmDialog noKitchen={noKitchen} cart={cart} sent={sentLines} total={bill.total} fulfillment={fulfillment} allergy={allergy} courseFor={sendCourseFor()}
           where={fulfillment === 'dine_in' ? (selectedTable ? selectedTable.name : (keepDialog && keepDialog.label) || (currentTab && currentTab.name) || (selectedGuest && selectedGuest.name) || '') : whereText()}
           customer={fulfillment === 'pickup' ? [pickupWho().name, pickupWho().phone].filter(Boolean).join(' · ') : selectedGuest ? selectedGuest.name : fulfillment === 'delivery' ? delivery.name : null}
           waiter={fulfillment === 'dine_in' && selectedWaiter ? selectedWaiter.name : null} delivery={delivery} kitchenNote={kitchenNote.trim()}

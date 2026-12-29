@@ -794,7 +794,7 @@ async function chargeOrder(session, p, clientRef) {
       await client.query('UPDATE restaurant_open_tabs SET items = $2, adjust = $3, updated_at = now() WHERE id = $1', [tab.id, JSON.stringify(rest), JSON.stringify(keptAdjust)]);
     } else ticket = await kitchen.fire(client, session.posCompanyId, Object.assign({
       lines: lines, tabId: tab ? tab.id : null, orderId: order.id, label: tab ? (tab.label || names.tableName || names.guestName || orderNo) : app ? apps().labelOf(app) : (type.customerName || orderNo),
-      note: p.kitchenNote, sentBy: session.posEmployeeId, settings: tillSettings, allergy: allergy, guests: guests, voided: voided,
+      note: p.kitchenNote, sentBy: session.posEmployeeId, settings: tillSettings, allergy: allergy, guests: guests, voided: voided, noKitchen: p.noKitchen === true,
       offlineAt: clientRef ? offlineAtOf(p) : null
     }, names));
     // A sale sent straight to the kitchen: the customer gets it on WhatsApp too.
@@ -1128,7 +1128,7 @@ async function keepTab(session, p, clientRef, opts) {
     var names = await refNames(client, refs, type);
     var voided = [];
     var ticket = await kitchen.fire(client, company, Object.assign({
-      lines: priced.lines, tabId: id, label: label || names.tableName || names.guestName || '', note: p.kitchenNote, sentBy: session.posEmployeeId,
+      lines: priced.lines, tabId: id, label: label || names.tableName || names.guestName || '', note: p.kitchenNote, sentBy: session.posEmployeeId, noKitchen: p.noKitchen === true,
       settings: session.access.settings, hold: hold, firedCourse: stored ? stored.fired_course : 0, allergy: allergy, guests: guests, voided: voided,
       // Sent from a till with no internet: the kitchen had it then.
       offlineAt: p.offlineAt ? offlineAtOf({ offlineAt: p.offlineAt }) : null
@@ -1143,7 +1143,7 @@ async function keepTab(session, p, clientRef, opts) {
     await printers().sendVoids(client, company, voided, { by: session.posEmployeeId });
     await activity.log(client, { companyId: company, employeeId: session.posEmployeeId, app: 'till', action: 'till.kitchen',
       summary: (ticket && ticket.offline ? 'Taken with no internet at ' + offlineAtOf({ offlineAt: p.offlineAt }).toISOString().slice(11, 16) + ' (the kitchen had it then), kept as #' + ticket.number + ': '
-        : ticket ? 'Sent to the kitchen as #' + ticket.number + ': ' : 'Kept open (nothing new for the kitchen): ') + (label || names.tableName || names.guestName || 'order') +
+        : ticket && ticket.noKitchen ? 'Kept open, not sent to the kitchen (served from the counter): ' : ticket ? 'Sent to the kitchen as #' + ticket.number + ': ' : 'Kept open (nothing new for the kitchen): ') + (label || names.tableName || names.guestName || 'order') +
         (type.fulfillment ? ' · ' + FULFILLMENT_NAME[type.fulfillment] : '') + ' · ' + bill.total.toFixed(2) + '.' + discountWords(bill),
       amount: bill.total, refType: 'tab', refId: id, details: { dishes: ticket ? ticket.dishes : [], fulfillment: type.fulfillment, kitchenTicket: ticket ? ticket.number : null, approvedBy: bill.approvals } });
     return { id: id, ticket: ticket, chits: chits, whatsapp: whatsapp };

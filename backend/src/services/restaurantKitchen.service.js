@@ -172,7 +172,11 @@ async function fire(client, companyId, o) {
   // already served: no course waits, nothing is printed again, nothing new
   // shows on the kitchen screens.
   var offlineAt = o.offlineAt instanceof Date && !isNaN(o.offlineAt.getTime()) ? o.offlineAt : null;
-  if (offlineAt) o.hold = false;
+  // Not for the kitchen (o.noKitchen, the cashier's choice at the till:
+  // served from the counter): kept for the record as served, so a later
+  // round sends only what is new — nothing on the screens, nothing printed.
+  var noKitchen = !offlineAt && !!o.noKitchen;
+  if (offlineAt || noKitchen) o.hold = false;
   // What is cooked now, and the courses that wait to be called.
   var firedCourse = Number(o.firedCourse) || 0;
   if (o.hold) {
@@ -215,6 +219,10 @@ async function fire(client, companyId, o) {
       await client.query("UPDATE restaurant_kitchen_items SET status = 'done', done_at = now() WHERE ticket_id = $1", [ticket.id]);
       await client.query("UPDATE restaurant_kitchen_tickets SET status = 'served', served_at = now(), fired_at = $2, offline_at = $2 WHERE id = $1", [ticket.id, offlineAt]);
     }
+    if (noKitchen) {
+      await client.query("UPDATE restaurant_kitchen_items SET status = 'done', done_at = now() WHERE ticket_id = $1", [ticket.id]);
+      await client.query("UPDATE restaurant_kitchen_tickets SET status = 'served', ready_at = now(), served_at = now(), chit_printed_at = now() WHERE id = $1", [ticket.id]);
+    }
     made.push({ id: ticket.id, held: grp.held, course: grp.course });
   }
   var first0 = made.find(function (m) { return !m.held; }) || made[0];
@@ -225,6 +233,7 @@ async function fire(client, companyId, o) {
   });
   // Taken offline: nothing to print or tell the kitchen now (ids empty).
   if (offlineAt) return { id: first0.id, number: number, ids: [], held: [], firedCourse: firedCourse, offline: true, dishes: dishes };
+  if (noKitchen) return { id: first0.id, number: number, ids: [], held: [], firedCourse: firedCourse, noKitchen: true, dishes: dishes };
   return { id: first0.id, number: number, ids: made.filter(function (m) { return !m.held; }).map(function (m) { return m.id; }),
     held: made.filter(function (m) { return m.held; }).map(function (m) { return m.course; }), firedCourse: firedCourse, dishes: dishes };
 }
