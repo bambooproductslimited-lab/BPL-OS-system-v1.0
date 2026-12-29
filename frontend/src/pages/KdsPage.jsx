@@ -322,7 +322,11 @@ export default function KdsPage() {
         const added = ids.filter((id) => !seenRef.current.has(id));
         if (added.length) {
           ring();
-          printNew(b.cooking.filter((t) => added.includes(t.id) && t.status === 'cooking'), b.courses || []);
+          // Only what was just sent: a ticket moved here with the dishes of an
+          // order joined, moved or partly paid keeps when it was first sent,
+          // and is not printed again (that is the old order).
+          const nowMs = new Date(b.now).getTime();
+          printNew(b.cooking.filter((t) => added.includes(t.id) && t.status === 'cooking' && nowMs - new Date(t.firedAt || t.createdAt).getTime() < 3 * 60 * 1000), b.courses || []);
           setFresh((f) => new Set([...f, ...added]));
           setTimeout(() => setFresh((f) => { const n = new Set(f); added.forEach((id) => n.delete(id)); return n; }), 8000);
         }

@@ -187,6 +187,25 @@ test('a waiter sends an order: each kitchen prints its own dishes, the counter t
   assert.deepEqual(await printAll(MAC.grill), []);
 });
 
+test('a table orders again: the kitchen prints only the new dishes, not the whole order', async function () {
+  var tab = await pos.saveTab(tok.yaw, { tableId: t2, waiterId: people.yaw, fulfillment: 'dine_in', items: [{ menuItemId: stew, qty: 1 }] });
+  assert.equal((await printAll(MAC.grill)).length, 1);
+  await printAll(MAC.bar); await printAll(MAC.counter);
+  // Called again: one more stew and a drink, the first stew still on the order.
+  var again = await pos.saveTab(tok.yaw, { id: tab.id, tableId: t2, waiterId: people.yaw, fulfillment: 'dine_in', items: [{ menuItemId: stew, qty: 2 }, { menuItemId: juice, qty: 1 }] });
+  var g = await printAll(MAC.grill);
+  assert.equal(g.length, 1);
+  assert.ok(/1 x Zpr groundnut stew/.test(g[0].text) && !/2 x/.test(g[0].text), 'only the one new stew: ' + g[0].text);
+  var b = await printAll(MAC.bar);
+  assert.equal(b.length, 1);
+  assert.ok(/1 x Zpr sobolo/.test(b[0].text));
+  var c = await printAll(MAC.counter);
+  assert.ok(c.every(function (x) { return !/2 x Zpr groundnut stew/.test(x.text); }), 'the summary has only the new round');
+  assert.ok((again.chits || []).every(function (ch) { return ch.items.every(function (i) { return Number(i.qty) === 1; }); }));
+  await pos.removeTab(tok.ama, tab.id).catch(function () {});
+  await printAll(MAC.grill); await printAll(MAC.bar); await printAll(MAC.counter);
+});
+
 test('with nobody at a till: a table\'s QR order sent straight on prints in its kitchens; an order removed prints its voids', async function () {
   await access.saveSettings(tok.kojo, { settings: { qrOrders: { on: true, straightToKitchen: true } } }, IP);
   await tables.place('zprqrtable0001', { items: [{ menuItemId: stew, qty: 1 }, { menuItemId: juice, qty: 2 }] }, '10.9.7.40');
