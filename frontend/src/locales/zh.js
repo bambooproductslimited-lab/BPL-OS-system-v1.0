@@ -20157,4 +20157,9 @@ export default {
   "Not for the kitchen": "不送厨房",
   "Send to the kitchen": "送厨房",
   "Not for the kitchen: served from the counter": "不送厨房：柜台直接出餐",
+  "One order with dishes for several kitchens": "一个订单含多个厨房的菜品",
+  "How the kitchen ticket comes out on this printer, so each kitchen tears off only its own dishes.": "此打印机如何打印厨房单，让每个厨房只撕走自己的菜品。",
+  "A ticket for each kitchen": "每个厨房一张单",
+  "A ticket for each menu category": "每个菜单类别一张单",
+  "All on one ticket": "全部打在一张单上",
 };

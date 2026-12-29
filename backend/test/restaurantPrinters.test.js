@@ -224,6 +224,40 @@ test('an order not for the kitchen: nothing printed or on the screens, and a lat
   await printAll(MAC.grill); await printAll(MAC.bar); await printAll(MAC.counter);
 });
 
+test('one printer for two kitchens: a ticket for each kitchen, or for each menu category, or one ticket', async function () {
+  var soup = (await pool.query("INSERT INTO restaurant_menu_items (company_id, name, category, price, active) VALUES ($1, 'Zpr pepper soup', 'Zpr Soups', 40, true) RETURNING id", [company.id])).rows[0].id;
+  await printers.manage(tok.kojo, { action: 'save', id: ids.grill, name: 'Zpr Grill', stationIds: [grill, bar], voids: true }, IP, base);
+  await printers.manage(tok.kojo, { action: 'save', id: ids.bar, name: 'Zpr Bar printer', stationIds: [], voids: true, paper: 58 }, IP, base);
+  var order = function () { return pos.saveTab(tok.yaw, { tableId: t2, waiterId: people.yaw, fulfillment: 'dine_in', items: [{ menuItemId: stew, qty: 1 }, { menuItemId: soup, qty: 1 }, { menuItemId: juice, qty: 1 }] }); };
+  var clear = async function (tab) { await pos.removeTab(tok.ama, tab.id).catch(function () {}); for (var m of ['grill', 'bar', 'counter']) await printAll(MAC[m]); };
+  // As set up: a ticket for each kitchen.
+  var tab = await order();
+  var g = (await printAll(MAC.grill)).filter(function (x) { return x.kind === 'kitchen'; });
+  assert.equal(g.length, 2, 'one for the kitchen, one for the bar');
+  assert.ok(g.some(function (x) { return /ZPR KITCHEN/.test(x.text) && /groundnut stew/.test(x.text) && /pepper soup/.test(x.text) && !/sobolo/.test(x.text); }));
+  assert.ok(g.some(function (x) { return /ZPR BAR/.test(x.text) && /sobolo/.test(x.text) && !/stew/.test(x.text); }));
+  await clear(tab);
+  // A ticket for each menu category.
+  await printers.manage(tok.kojo, { action: 'save', id: ids.grill, name: 'Zpr Grill', stationIds: [grill, bar], voids: true, splitBy: 'category' }, IP, base);
+  tab = await order();
+  g = (await printAll(MAC.grill)).filter(function (x) { return x.kind === 'kitchen'; });
+  assert.equal(g.length, 3);
+  assert.ok(g.some(function (x) { return /ZPR SOUPS/.test(x.text) && /pepper soup/.test(x.text) && !/stew/.test(x.text); }));
+  assert.ok(g.some(function (x) { return /ZPR MAINS/.test(x.text) && /groundnut stew/.test(x.text) && !/soup/.test(x.text); }));
+  await clear(tab);
+  // All on one ticket.
+  await printers.manage(tok.kojo, { action: 'save', id: ids.grill, name: 'Zpr Grill', stationIds: [grill, bar], voids: true, splitBy: 'none' }, IP, base);
+  tab = await order();
+  g = (await printAll(MAC.grill)).filter(function (x) { return x.kind === 'kitchen'; });
+  assert.equal(g.length, 1);
+  assert.ok(/ZPR GRILL/.test(g[0].text) && /stew/.test(g[0].text) && /sobolo/.test(g[0].text));
+  await clear(tab);
+  // As it was for the tests after this one.
+  await printers.manage(tok.kojo, { action: 'save', id: ids.grill, name: 'Zpr Grill', stationIds: [grill], voids: true, splitBy: 'station' }, IP, base);
+  await printers.manage(tok.kojo, { action: 'save', id: ids.bar, name: 'Zpr Bar printer', stationIds: [bar], voids: true, paper: 58 }, IP, base);
+  await pool.query('UPDATE restaurant_menu_items SET active = false WHERE id = $1', [soup]);
+});
+
 test('with nobody at a till: a table\'s QR order sent straight on prints in its kitchens; an order removed prints its voids', async function () {
   await access.saveSettings(tok.kojo, { settings: { qrOrders: { on: true, straightToKitchen: true } } }, IP);
   await tables.place('zprqrtable0001', { items: [{ menuItemId: stew, qty: 1 }, { menuItemId: juice, qty: 2 }] }, '10.9.7.40');

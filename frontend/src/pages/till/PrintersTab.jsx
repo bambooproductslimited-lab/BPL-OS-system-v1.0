@@ -96,7 +96,7 @@ function KitchenEditor({ k, kitchens, categories, printers, busy, onSave, onCanc
 }
 
 function Editor({ p, stations, busy, onSave, onCancel, onNewKitchen }) {
-  const [f, setF] = useState({ name: p.name || '', paper: p.paper || 80, stationIds: p.stationIds || [], stubs: !!p.stubs, receipts: !!p.receipts, voids: p.voids !== false, copies: p.copies || 1, commandSet: p.commandSet || '' });
+  const [f, setF] = useState({ name: p.name || '', paper: p.paper || 80, stationIds: p.stationIds || [], stubs: !!p.stubs, receipts: !!p.receipts, voids: p.voids !== false, copies: p.copies || 1, commandSet: p.commandSet || '', splitBy: p.splitBy || 'station' });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const toggleStation = (id) => set('stationIds', f.stationIds.includes(id) ? f.stationIds.filter((x) => x !== id) : f.stationIds.concat([id]));
   const row = (k, title, note) => (
@@ -128,6 +128,17 @@ function Editor({ p, stations, busy, onSave, onCancel, onNewKitchen }) {
           </div>
         )}
       </div>
+      {f.stationIds.length > 0 && (
+        <div className="tpr-block">
+          <h5>✂️ {tr('One order with dishes for several kitchens')}</h5>
+          <p>{tr('How the kitchen ticket comes out on this printer, so each kitchen tears off only its own dishes.')}</p>
+          <div className="tpr-quick">
+            {[['station', tr('A ticket for each kitchen')], ['category', tr('A ticket for each menu category')], ['none', tr('All on one ticket')]].map(([v, label]) => (
+              <button key={v} type="button" role="radio" aria-checked={f.splitBy === v} className={'tpr-chip' + (f.splitBy === v ? ' is-on' : '')} onClick={() => set('splitBy', v)}>{label}</button>
+            ))}
+          </div>
+        </div>
+      )}
       {row('stubs', '🧾 ' + tr('Order summary for the cashier'), tr('Every order sent to the kitchen prints here too: all its dishes, which kitchen each went to and who sent it.'))}
       {row('receipts', '💵 ' + tr('Receipts and bills'), tr('Every till with no printer of its own prints its receipts, bills and drawer reports here by itself, and opens the cash drawer plugged into it: iPads need no app and nothing set up on them.'))}
       {row('voids', '🚫 ' + tr('Void tickets'), tr('A dish taken off after it was sent prints VOID at its kitchen, so it is not made.'))}

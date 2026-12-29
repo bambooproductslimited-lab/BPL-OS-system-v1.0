@@ -120,13 +120,29 @@ function peopleLine(t) {
 }
 
 // One kitchen's ticket: its dishes of one order (Square's kitchen ticket).
+// A ticket's dishes on one printer, cut into slips: by kitchen (station),
+// by menu category, or one slip (none). [{ title, items }], in order.
+function splitFor(printer, items) {
+  if (!items.length) return [];
+  var how = printer.split_by || 'station';
+  if (how === 'none') return [{ title: '', items: items }];
+  var parts = [];
+  items.forEach(function (it) {
+    var key = how === 'category' ? String(it.category || '').trim().toLowerCase() || '-' : String(it.station_id || '');
+    var title = how === 'category' ? String(it.category || '').trim() || 'Other' : it.station_name || 'Kitchen';
+    var g = parts.find(function (x) { return x.key === key; });
+    if (!g) parts.push(g = { key: key, title: title, items: [] });
+    g.items.push(it);
+  });
+  return parts;
+}
 function kitchenDoc(printer, t, items, o) {
   var cols = colsOf(printer.paper_mm);
   var when = t.fired_at || t.created_at;
   var extra = t.course && o.courseNames ? [L('** ' + String(o.courseNames[t.course - 1] || 'Course ' + t.course).toUpperCase() + ' **', { align: 'center', bold: true })] : [];
   // Printed again (reprintKitchen): the same ticket, marked so nobody cooks it twice.
   var lines = (o.reprint ? [big('** REPRINT **', { align: 'center' }), L('NOT A NEW ORDER', { align: 'center', bold: true })] : [])
-    .concat(topOf(t, cols, String(printer.name || 'Kitchen').toUpperCase(), when, extra)).concat(allergyLines(t, cols));
+    .concat(topOf(t, cols, String(o.title || printer.name || 'Kitchen').toUpperCase(), when, extra)).concat(allergyLines(t, cols));
   if (peopleLine(t)) lines.push(L(peopleLine(t)));
   lines.push({ t: 'feed', n: 1 });
   items.forEach(function (it, i) {
@@ -259,7 +275,13 @@ async function sendKitchen(db, companyId, ticketIds, o) {
     for (var p = 0; p < printers.length; p++) {
       var pr = printers[p];
       var here = mine.filter(function (it) { return (pr.station_ids || []).indexOf(it.station_id) >= 0; });
-      if (here.length) made += await addJob(db, pr, 'kitchen', '#' + t.number + ' ' + whereOf(t), kitchenDoc(pr, t, here, { courseNames: courseNames, byName: byName, reprint: !!o.reprint }), { ticketId: t.id, by: t.sent_by });
+      // One slip a kitchen (station) or a menu category, as the printer is set
+      // (split_by): each kitchen tears off only its own dishes.
+      var parts = splitFor(pr, here);
+      for (var q = 0; q < parts.length; q++) {
+        made += await addJob(db, pr, 'kitchen', '#' + t.number + ' ' + whereOf(t) + (parts.length > 1 ? ' · ' + parts[q].title : ''),
+          kitchenDoc(pr, t, parts[q].items, { courseNames: courseNames, byName: byName, reprint: !!o.reprint, title: parts.length > 1 ? parts[q].title : null }), { ticketId: t.id, by: t.sent_by });
+      }
     }
   }
   // The summary: one per round, with every ticket of it.
@@ -416,7 +438,7 @@ function printerOut(p, stations, counts) {
   var c = counts.get(p.id) || { waiting: 0, failed: 0 };
   return {
     id: p.id, name: p.name, mac: p.mac, isNew: !p.name, paper: p.paper_mm, stationIds: p.station_ids || [], stations: (p.station_ids || []).map(function (id) { return stations.get(id); }).filter(Boolean),
-    stubs: p.stubs, receipts: p.receipts, voids: p.voids, copies: p.copies, lastSeenAt: p.last_seen_at, ip: p.last_ip, statusText: p.status_code || '',
+    stubs: p.stubs, receipts: p.receipts, voids: p.voids, copies: p.copies, splitBy: p.split_by || 'station', lastSeenAt: p.last_seen_at, ip: p.last_ip, statusText: p.status_code || '',
     // How it is reached: asking by itself (CloudPRNT) or through the print
     // hub (restaurantPrintHub.service.js), and what it is.
     via: p.via || 'cloudprnt', make: p.make || '', model: p.model || '', port: p.port || null, hubId: p.hub_id || null,
@@ -640,8 +662,9 @@ async function manage(token, p, ip, origin) {
     // The printer language (a printer found by the hub): as its make says,
     // or Star raster / ESC/POS when a test print comes out wrong.
     var lang = p.commandSet === undefined ? pr.command_set : ['star', 'escpos'].indexOf(p.commandSet) >= 0 ? p.commandSet : '';
-    await pool.query('UPDATE restaurant_printers SET name = $2, paper_mm = $3, station_ids = $4, stubs = $5, receipts = $6, voids = $7, copies = $8, command_set = $9, updated_at = now() WHERE id = $1',
-      [pr.id, name, Number(p.paper) === 58 ? 58 : 80, ids, !!p.stubs, !!p.receipts, p.voids !== false, Math.max(1, Math.min(3, Math.round(Number(p.copies) || 1))), lang]);
+    var split = ['station', 'category', 'none'].indexOf(p.splitBy) >= 0 ? p.splitBy : (pr.split_by || 'station');
+    await pool.query('UPDATE restaurant_printers SET name = $2, paper_mm = $3, station_ids = $4, stubs = $5, receipts = $6, voids = $7, copies = $8, command_set = $9, split_by = $10, updated_at = now() WHERE id = $1',
+      [pr.id, name, Number(p.paper) === 58 ? 58 : 80, ids, !!p.stubs, !!p.receipts, p.voids !== false, Math.max(1, Math.min(3, Math.round(Number(p.copies) || 1))), lang, split]);
     await log('settings.printer', (pr.name ? 'Changed the printer ' : 'Set up a new printer as ') + name + ': ' +
       [ids.length ? 'kitchen tickets for ' + stations.filter(function (s) { return ids.indexOf(s.id) >= 0; }).map(function (s) { return s.name; }).join(', ') : '', p.stubs ? 'the order summary' : '', p.receipts ? 'receipts and bills' : '']
         .filter(Boolean).join('; ') + '.', pr.id);
