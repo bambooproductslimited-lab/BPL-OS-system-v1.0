@@ -1310,6 +1310,10 @@ export default function RestaurantPosPage() {
       setDrawer(null);
       setCloseDrawerOpen(false);
       setDrawerPanelOpen(false);
+      // The drawer report prints by itself as the drawer closes: on the
+      // till's printer, else through the device's print dialog.
+      if (printer) printDrawerReportThermal(report);
+      else setTimeout(() => { try { window.print(); } catch { /* the Print report button is there */ } }, 400);
     } catch (err) {
       if (err.status === 401) { localStorage.removeItem(SESSION_KEY); setSession(null); }
       else setCloseDrawerError(err.message);
