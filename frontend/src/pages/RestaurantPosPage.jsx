@@ -1322,6 +1322,16 @@ export default function RestaurantPosPage() {
     }
   }
 
+  // The cashier's last closed drawer, its report printed again (the printout lost).
+  async function reprintLastDrawer() {
+    setOpenDrawerError(null);
+    try {
+      const report = await posFetch('GET', '/pos/drawer/last', session.token);
+      setClosedReport(report);
+      if (printer) printDrawerReportThermal(report);
+      else setTimeout(() => { try { window.print(); } catch { /* the Print report button is there */ } }, 400);
+    } catch (err) { setOpenDrawerError(err.message); }
+  }
   async function printDrawerReportThermal(report) {
     setPrinting(true);
     setPrinterError(null);
@@ -2157,6 +2167,7 @@ export default function RestaurantPosPage() {
               {openingDrawer ? tr('Opening…') : tr('Open drawer and start selling')}
             </button>
             {isManager && <button type="button" className="pos-link pos-skip" onClick={() => setOrdersOnly(true)}>{tr('Not now: take orders without a drawer')}</button>}
+            <button type="button" className="pos-link pos-skip" onClick={reprintLastDrawer}>🖨 {tr('Reprint my last drawer report')}</button>
           </form>
         </div>
       </div>
@@ -2218,7 +2229,7 @@ export default function RestaurantPosPage() {
         </div>
         <div className="pos-done-side">
           <span className={'pos-done-mark is-' + (diffTone || 'good')}><Icon name={diffTone === 'bad' || diffTone === 'warn' ? 'warn' : 'check'} /></span>
-          <h1 className="pos-gate-title">{tr('Drawer closed')}</h1>
+          <h1 className="pos-gate-title">{r.reprint ? tr('Drawer report (reprint)') : tr('Drawer closed')}</h1>
           <p className="pos-done-big">
             {diffTone === 'good' ? tr('The count matches exactly.') : r.difference < 0 ? tr('{amount} short', { amount: money(-r.difference) }) : tr('{amount} over', { amount: money(r.difference) })}
           </p>
@@ -2231,7 +2242,9 @@ export default function RestaurantPosPage() {
                 {printing ? tr('Printing…') : tr('Print via {name}', { name: printer.name })}
               </button>
             )}
-            <button type="button" className="btn btn-primary" onClick={logout}>{tr('Done, log out')}</button>
+            {r.reprint
+              ? <button type="button" className="btn btn-primary" onClick={() => setClosedReport(null)}>{tr('Back')}</button>
+              : <button type="button" className="btn btn-primary" onClick={logout}>{tr('Done, log out')}</button>}
           </div>
         </div>
       </div>

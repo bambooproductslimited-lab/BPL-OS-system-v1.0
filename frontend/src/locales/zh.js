@@ -20162,4 +20162,6 @@ export default {
   "A ticket for each kitchen": "每个厨房一张单",
   "A ticket for each menu category": "每个菜单类别一张单",
   "All on one ticket": "全部打在一张单上",
+  "Reprint my last drawer report": "重新打印我上次的钱箱报告",
+  "Drawer report (reprint)": "钱箱报告（重印）",
 };

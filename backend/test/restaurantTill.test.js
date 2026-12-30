@@ -120,7 +120,14 @@ test('the shift counts this cashier\'s sales since the drawer opened, by method,
   assert.equal(s.recent[0].tableName, 'Zqt Table 4');
   assert.equal(s.recent.length, 3);
   assert.equal(s.lastClosed, null);
-  await pos.closeDrawerSession(token, { actualCash: 360 });
+  await assert.rejects(pos.lastDrawerReport(token), /no closed drawer/);
+  var closedNow = await pos.closeDrawerSession(token, { actualCash: 360 });
+  // The printout lost: the same report again, marked a reprint.
+  var again = await pos.lastDrawerReport(token);
+  assert.equal(again.reprint, true);
+  assert.equal(again.actual, closedNow.actual);
+  assert.equal(again.expected, closedNow.expected);
+  assert.equal(again.difference, closedNow.difference);
   var after = await pos.shiftSummary(token);
   assert.equal(after.orders, 0);                    // no drawer open, nothing counted
   assert.equal(after.lastClosed.counted, 360);

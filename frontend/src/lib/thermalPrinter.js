@@ -642,6 +642,8 @@ export function buildDrawerReportBytes(report, companyName, cashierName, opts) {
   // Laid out as the receipt: the restaurant and today, the title big in the
   // middle, then who and when, the money in two columns, the totals bold.
   var out = [].concat(start(opts), sqHead(companyName, '', closed || new Date(), width), sqTitle('DRAWER REPORT', width));
+  // Printed again later (the printout lost): marked a copy.
+  if (report.reprint) out = out.concat(ALIGN_CENTER, BOLD_ON, line('** REPRINT - COPY **'), BOLD_OFF);
   out = out.concat(ALIGN_LEFT, thin());
   out = out.concat(BOLD_ON, line(twoColumn('Cashier', String(cashierName || '').slice(0, width - 9), width)), BOLD_OFF);
   out = out.concat(line(twoColumn('Opened', day(opened) + ' ' + clock(opened), width)));

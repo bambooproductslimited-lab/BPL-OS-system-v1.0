@@ -1786,6 +1786,17 @@ async function addDrawerMovement(token, p) {
   return buildReport(drawer);
 }
 
+// The cashier's last closed drawer, its report again (lost the printout:
+// signed in again to print it once more).
+async function lastDrawerReport(token) {
+  var session = await access.need(token, ['charge', 'till']);
+  var row = (await pool.query("SELECT * FROM restaurant_drawer_sessions WHERE cashier_id = $1 AND company_id = $2 AND status = 'closed' ORDER BY closed_at DESC LIMIT 1",
+    [session.posEmployeeId, session.posCompanyId])).rows[0];
+  if (!row) fail('notfound', 'You have no closed drawer to print.');
+  var report = await buildReport(row, pool);
+  report.reprint = true;
+  return report;
+}
 async function closeDrawerSession(token, p) {
   var session = await access.need(token, 'charge');
   return withTransaction(async function (client) {
@@ -1986,7 +1997,7 @@ module.exports = {
   listOrders: listOrders, getOrder: getOrder, voidOrder: voidOrder,
   toggleFavorite: toggleFavorite, mostlyBought: mostlyBought,
   getOpenDrawerSession: getOpenDrawerSession, openDrawerSession: openDrawerSession,
-  addDrawerMovement: addDrawerMovement, closeDrawerSession: closeDrawerSession,
+  addDrawerMovement: addDrawerMovement, closeDrawerSession: closeDrawerSession, lastDrawerReport: lastDrawerReport,
   listDrawerSessions: listDrawerSessions, getDrawerSession: getDrawerSession,
   tablesForSession: tablesForSession, waitersForSession: waitersForSession,
   guestsForSession: guestsForSession, createGuestForSession: createGuestForSession, guestContact: guestContact,
