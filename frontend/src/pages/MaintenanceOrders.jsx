@@ -484,7 +484,7 @@ function JobForm({ job, can, myId, employees, places, busy, onSave, onClose }) {
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const full = can.manage;
   // Property Management's staff and BPL's only (lib/woStaff.js); whoever has it already stays.
-  const staff = staffFor(employees, 'property', [job.assignedTo && job.assignedTo.id]).sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
+  const staff = staffFor(employees, 'property', [job && job.assignedTo && job.assignedTo.id]).sort((a, b) => (a.firstName + a.lastName).localeCompare(b.firstName + b.lastName));
   function save() {
     const body = { description: f.description, location: f.location, categories: f.categories, priority: f.priority, notes: f.notes };
     if (full) Object.assign(body, {
